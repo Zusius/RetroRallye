@@ -137,7 +137,12 @@ var input_handbrake: float = 0.0
 @export var power_slide_full_deg: float = 18.0
 @export var power_slide_end_deg: float = 32.0
 ## Beruhigt den Driftwinkel im Power-Slide (N*m pro rad/s Winkelaenderung); haelt ihn nicht fest.
-@export var power_slide_damping: float = 1000.0
+@export var power_slide_damping: float = 3000.0
+## Ab dieser Gasstellung wirkt der Power-Slide voll.
+@export_range(0.1, 1.0) var power_slide_full_throttle: float = 0.55
+## Voller Gegenlenk-Ausschlag im Power-Slide = Schwimmwinkel + dieser Wert (Grad);
+## kleiner = zu viel Gegenlenken reisst den Drift nicht mehr ab.
+@export var power_slide_countersteer_deg: float = -4.0
 ## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.
 @export_range(0.0, 0.5) var load_sensitivity: float = 0.08
 ## Wechselt der Untergrund auf der Fahrbahn, gleicht sich der Grip jedes Rads
@@ -341,6 +346,7 @@ class Wheel:
 var _wheels: Array[Wheel] = []
 var _static_load: float = 2700.0
 var _wheelbase: float = 2.55
+var _slide_power: float = 0.0      # 0..1, Power-Slide im letzten Tick
 var _prev_beta: float = 0.0        # Schwimmwinkel im letzten Tick (rad)
 var _steer_angle: float = 0.0      # Radeinschlag (rad), + = rechts
 var _reversing: bool = false
@@ -444,7 +450,7 @@ func _physics_process(delta: float) -> void:
 		beta_fwd_deg = clampf(slip_angle_deg, -90.0, 90.0)
 		# Gegenlenken (in Richtung des Rutschens) darf ueber das Tempo-Limit hinaus.
 		if input_steer != 0.0 and signf(input_steer) == signf(beta_fwd_deg):
-			max_angle = maxf(max_angle, minf(absf(beta_fwd_deg) + countersteer_margin_deg, max_steer_low_deg))
+			max_angle = maxf(max_angle, minf(absf(beta_fwd_deg) + lerpf(countersteer_margin_deg, power_slide_countersteer_deg, _slide_power), max_steer_low_deg))
 	max_angle *= 1.0 - steering_lock_loss * float(damage["steering"])
 	var steer_deg := input_steer * max_angle
 	var driver_steer_rad := deg_to_rad(steer_deg)
@@ -551,7 +557,7 @@ func _physics_process(delta: float) -> void:
 
 	# --- Kraefte pro Rad ---------------------------------------------------
 	var hb := input_handbrake
-	var drift_power := drive_input * smoothstep(power_slide_start_deg, power_slide_full_deg, absf(beta_fwd_deg)) \
+	var drift_power := smoothstep(0.0, power_slide_full_throttle, drive_input) * smoothstep(power_slide_start_deg, power_slide_full_deg, absf(beta_fwd_deg)) \
 			* (1.0 - smoothstep(power_slide_end_deg, power_slide_end_deg + 15.0, absf(beta_fwd_deg)))
 	for w in _wheels:
 		if not w.grounded:
@@ -668,7 +674,8 @@ func _physics_process(delta: float) -> void:
 	var beta_rate := wrapf(beta - _prev_beta, -PI, PI) / delta
 	_prev_beta = beta
 	var slide := float(_wheels[2].params.get("power_slide", 0.0))
-	if slide > 0.0 and drift_power > 0.0 and is_grounded:
+	_slide_power = drift_power if slide > 0.0 and is_grounded else 0.0
+	if _slide_power > 0.0:
 		var t_slide := -clampf(beta_rate, -3.0, 3.0) * power_slide_damping * drift_power
 		apply_torque(up * t_slide)
 		_ext_yaw_torque += t_slide
@@ -1100,6 +1107,7 @@ func reset_to(t: Transform3D) -> void:
 	is_drifting = false
 	slip_angle_deg = 0.0
 	_prev_beta = 0.0
+	_slide_power = 0.0
 	_reversing = false
 	_reverse_timer = 0.0
 	_shift_timer = 0.0
