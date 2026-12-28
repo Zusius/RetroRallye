@@ -82,6 +82,16 @@ var input_handbrake: float = 0.0
 ## Stabilisator vorne / hinten (N/m Federwegdifferenz).
 @export var anti_roll_front: float = 14000.0
 @export var anti_roll_rear: float = 9000.0
+## Ab dieser Einfederung (m) setzt der progressive Endanschlag ein.
+@export var bump_stop_start: float = 0.22
+## Endanschlag: Kraft = k * (Einfederung - Start)^2 (N/m^2).
+@export var bump_stop_stiffness: float = 3000000.0
+## Zusaetzliche Daempfung im Endanschlag beim Einfedern (N*s/m).
+@export var bump_stop_damping: float = 15000.0
+## Obergrenze der Federbeinkraft pro Rad (N); verhindert Katapulte, wenn das Auto im Boden steckt.
+@export var max_suspension_force: float = 90000.0
+## Raycast beginnt so weit ueber dem Federbein, damit er auch bei tief eingetauchtem Auto trifft (m).
+@export var ray_start_offset: float = 0.4
 ## Begrenzung der Radlast fuer den Grip (Vielfaches der statischen Last), z. B. bei harten Landungen.
 @export var max_load_factor: float = 2.5
 ## Schwerpunkt relativ zum Ursprung (tief = stabiler).
@@ -97,7 +107,7 @@ var input_handbrake: float = 0.0
 ## Grip-Faktor Vorderachse (hoeher = mehr Biss beim Einlenken).
 @export var front_grip_factor: float = 1.0
 ## Grip-Faktor Hinterachse (niedriger = Heck kommt eher).
-@export var rear_grip_factor: float = 1.0
+@export var rear_grip_factor: float = 1.03
 ## Grip-Abfall nach dem Peak: Breite in Vielfachen des Peak-Schraeglaufs.
 @export var tire_falloff_width: float = 3.0
 ## Unterhalb dieses Tempos (m/s) wird der Schraeglaufwinkel stabilisiert (kein Zittern im Stand).
@@ -114,9 +124,9 @@ var input_handbrake: float = 0.0
 ## kleiner = Heck kommt frueher), tail (Grip weit nach dem Peak, hoeher = Drift haltbarer),
 ## rolling (Rollwiderstand), drag (geschwindigkeitsabh. Zusatzbremsung, Matsch).
 @export var surfaces: Dictionary = {
-	"gravel": {"grip": 1.2, "peak_slip": 8.0, "peak_slip_rear": 7.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0},
-	"mud": {"grip": 0.92, "peak_slip": 10.0, "peak_slip_rear": 8.5, "tail": 0.9, "rolling": 0.04, "drag": 0.003},
-	"snow": {"grip": 0.72, "peak_slip": 7.0, "peak_slip_rear": 5.0, "tail": 0.88, "rolling": 0.02, "drag": 0.0},
+	"gravel": {"grip": 1.2, "peak_slip": 8.0, "peak_slip_rear": 8.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0},
+	"mud": {"grip": 0.92, "peak_slip": 10.0, "peak_slip_rear": 9.5, "tail": 0.9, "rolling": 0.04, "drag": 0.003},
+	"snow": {"grip": 0.72, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.88, "rolling": 0.02, "drag": 0.0},
 }
 
 @export_group("Lenkung")
@@ -201,6 +211,9 @@ var input_handbrake: float = 0.0
 @export var downforce_coefficient: float = 0.6
 
 @export_group("Diverses")
+## Arcade-Hilfe in der Luft: daempft Nick- und Rollrate (1/s), damit das Auto nach Kuppen
+## nicht auf die Nase faellt. Gieren bleibt frei.
+@export var air_stabilization: float = 1.5
 ## Ab diesem Schwimmwinkel gilt das Auto als driftend (Grad).
 @export var drift_threshold_deg: float = 12.0
 ## Mindesttempo fuer is_drifting (km/h).
@@ -336,7 +349,8 @@ func _physics_process(delta: float) -> void:
 	wheels_on_ground = 0
 	for w in _wheels:
 		var from := global_transform * w.mount
-		var q := PhysicsRayQueryParameters3D.create(from, from - up * ray_len, 1, [get_rid()])
+		var origin := from + up * ray_start_offset
+		var q := PhysicsRayQueryParameters3D.create(origin, from - up * ray_len, 1, [get_rid()])
 		var hit := space.intersect_ray(q)
 		var prev := w.compression
 		if hit.is_empty():
@@ -348,10 +362,16 @@ func _physics_process(delta: float) -> void:
 		wheels_on_ground += 1
 		w.contact = hit.position
 		w.normal = hit.normal
-		w.compression = clampf(ray_len - from.distance_to(hit.position), 0.0, ray_len)
+		var dist := origin.distance_to(hit.position) - ray_start_offset
+		w.compression = clampf(ray_len - dist, 0.0, ray_len + ray_start_offset)
 		var comp_vel := (w.compression - prev) / delta
 		var damping := damping_compression if comp_vel > 0.0 else damping_rebound
-		w.spring_force = maxf(spring_stiffness * w.compression + damping * comp_vel, 0.0)
+		var f_susp := spring_stiffness * minf(w.compression, ray_len) + damping * comp_vel
+		# Progressiver Endanschlag: faengt harte Landungen ab, bevor die Karosserie aufsetzt
+		var over := minf(w.compression, ray_len) - bump_stop_start
+		if over > 0.0:
+			f_susp += bump_stop_stiffness * over * over + bump_stop_damping * maxf(comp_vel, 0.0)
+		w.spring_force = clampf(f_susp, 0.0, max_suspension_force)
 		var col: Object = hit.collider
 		w.surface = str(col.get_meta("surface", "gravel")) if col != null else "gravel"
 		if not surfaces.has(w.surface):
@@ -444,6 +464,12 @@ func _physics_process(delta: float) -> void:
 	apply_central_force(-vel * vel.length() * drag_coefficient)
 	if wheels_on_ground > 0:
 		apply_central_force(-up * downforce_coefficient * fwd_speed * fwd_speed)
+
+	# --- In der Luft: Nicken/Rollen daempfen --------------------------------
+	if wheels_on_ground == 0 and air_stabilization > 0.0:
+		var lw := b.inverse() * angular_velocity
+		var inert := custom_inertia if custom_inertia != Vector3.ZERO else Vector3(1400.0, 1800.0, 450.0)
+		apply_torque(b * Vector3(-lw.x * inert.x, 0.0, -lw.z * inert.z) * air_stabilization)
 
 	# --- Lenkhilfe: Uebersteuern daempfen ----------------------------------
 	# Mit gezogener Handbremse will der Fahrer das Heck bewusst rumwerfen -> Hilfe aus.
@@ -618,7 +644,7 @@ func _update_wheel_visuals(delta: float) -> void:
 	for w in _wheels:
 		if w.steer_node == null:
 			continue
-		w.steer_node.position.y = -(suspension_rest_length - w.compression)
+		w.steer_node.position.y = -(suspension_rest_length - minf(w.compression, bump_stop_start + 0.1))
 		if w.front:
 			w.steer_node.rotation.y = -_steer_angle
 		var omega := w.long_speed / wheel_radius
