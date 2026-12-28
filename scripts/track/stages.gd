@@ -24,6 +24,8 @@ extends RefCounted
 ## peaks: große Gipfel [von Lauflänge m aus, Grad zur Fahrtrichtung (+ = rechts), Abstand m, Höhe m].
 ## meadows: [von m, bis m] offene Wiesen statt Wald. fences: [von, bis, Seite].
 
+## Nicht in ORDER: "service" = Zufahrt zum Serviceplatz der Rallye, ohne Zeitmessung
+##   (service_at = Mitte der Box, Lauflänge m).
 const ORDER := ["forstweg", "talrunde", "moorpfad", "seestrasse", "passstrasse", "talfahrt", "test_track"]
 
 ## Zustände: Winter wie gebaut, Sommer = trockener Asphalt statt Schnee, Regen = alles nass.
@@ -429,6 +431,24 @@ const DATA := {
 			[150.0, -60.0, "snow", 1.0],
 			[130.0, 40.0, "snow", 1.0],
 			[240.0, 0.0, "snow", 0.0],
+		],
+	},
+	"service": {
+		"title": "SERVICEPLATZ", "length_km": "0.5", "seed": 1212, "terrain": "open", "menu_dist": 428.0,
+		"service_at": 428.0, "junction": 4, "cones": 2, "birch": 0.1,
+		"spectators": [[5, 18.0, 20.0, -1]], "hay": [],
+		"houses": [[40.0, 1.0, 22.0, "house"], [70.0, -1.0, 23.0, "barn"], [150.0, 1.0, 24.0, "house"], [205.0, -1.0, 23.0, "house"],
+			[120.0, -1.0, 46.0, "church"]],
+		"props": [], "peaks": [[0.0, 8.0, 1300.0, 560.0], [430.0, 10.0, 1300.0, 600.0]],
+		"meadows": [[300.0, 470.0]], "fences": [],
+		"layout": [
+			# --- Durchs Dorf, dann rechts auf die Festwiese ---
+			[80.0, 0.0, "snow", 0.0],
+			[90.0, -30.0, "snow", 0.0],
+			[90.0, 35.0, "snow", 0.0],
+			[50.0, 0.0, "snow", 0.0],
+			[40.0, -75.0, "gravel", 0.0],
+			[110.0, 0.0, "gravel", 0.0],
 		],
 	},
 	"test_track": {

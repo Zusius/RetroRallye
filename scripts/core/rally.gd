@@ -67,6 +67,11 @@ static func leg_condition() -> String:
 	return LEGS[legs.size()][1]
 
 
+## Zustand auf der Zufahrt zum Service: wie auf der Etappe davor.
+static func service_condition() -> String:
+	return LEGS[legs.size() - 1][1]
+
+
 static func leg_title(i: int) -> String:
 	return Stages.title(LEGS[i][0]) + " " + String(LEGS[i][1]).to_upper()
 

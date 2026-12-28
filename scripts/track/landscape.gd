@@ -566,6 +566,8 @@ func build_near() -> void:
 	# Platz für den Heuballen hinter dem Ziel
 	var last := tb.points.size() - 1
 	_blocked.append([_v2(tb.points[last] + tb.forwards[last] * 8.0), 19.0])
+	if tb.service_park:
+		_blocked.append([_v2(tb.service_park.position), 17.0])
 	if not _lake.is_empty():
 		_build_lake()
 	if not _stream.is_empty():

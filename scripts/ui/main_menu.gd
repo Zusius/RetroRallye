@@ -122,7 +122,7 @@ func _items() -> Array:
 
 ## Was nach dem Zwischenstand bzw. Service kommt
 func _next_label() -> String:
-	return "SERVICE" if Rally.service_due and page != Page.SERVICE else "ETAPPE %d" % (Rally.legs.size() + 1)
+	return "ZUM SERVICE" if Rally.service_due and page != Page.SERVICE else "ETAPPE %d" % (Rally.legs.size() + 1)
 
 
 func _go(p: Page, item := 0) -> void:
@@ -277,21 +277,15 @@ func _activate() -> void:
 		if page == Page.SERVICE:
 			Rally.do_service(_planned())
 			rally_leg_requested.emit()
-		elif Rally.service_due:
-			_go(Page.SERVICE)
 		else:
-			rally_leg_requested.emit()
+			rally_leg_requested.emit()   # steht ein Service an, führt das erst dorthin
 		return
 	match item:
 		"RALLYE": _go(Page.RALLY)
 		"STARTEN", "NEUE RALLYE":
 			Rally.start_new()
 			rally_leg_requested.emit()
-		"WEITERFAHREN":
-			if Rally.service_due:
-				_go(Page.SERVICE)
-			else:
-				rally_leg_requested.emit()
+		"WEITERFAHREN": rally_leg_requested.emit()
 		"AUFGEBEN": menu_requested.emit()
 		"ZEITJAGD": _go(Page.STAGES, maxi(0, Stages.ORDER.find(Stages.current)))
 		"BESTENLISTE": _go(Page.BOARD)
@@ -340,7 +334,7 @@ func _layout() -> void:
 			Page.STANDING:
 				_rects.append(Rect2(180, 243, 120, 21) if _items().size() == 1 else Rect2(116 + i * 128, 243, 120, 21))
 			Page.SERVICE:
-				_rects.append(Rect2(76, 48 + i * 32, 328, 30) if i < 4 else Rect2(116 + (i - 4) * 128, 243, 120, 21))
+				_rects.append(Rect2(0, 44 + i * 32, 206, 30) if i < 4 else Rect2(0, 210 + (i - 4) * 21, 160, 21))
 			Page.BOARD:
 				_rects.append(Rect2(180, 243, 120, 21))
 			_:
@@ -362,9 +356,6 @@ func _paint(p: PixelCanvas) -> void:
 	if page == Page.STANDING:
 		_paint_standing(p)
 		return
-	if page == Page.SERVICE:
-		_paint_service(p)
-		return
 	var k := 1.0 - clampf(_open_t / SLIDE_TIME, 0.0, 1.0)
 	p.g.draw_set_transform(Vector2(roundf(-340.0 * k * k), 0))
 	_band(p, -260, 274, p.INK)
@@ -378,6 +369,8 @@ func _paint(p: PixelCanvas) -> void:
 		_paint_stages(p)
 	elif page == Page.RALLY:
 		_paint_rally(p)
+	elif page == Page.SERVICE:
+		_paint_service(p)
 	else:
 		p.text("GROUP", 16, 16, 6, p.WHITE)
 		p.text("P", 16, 66, 10, p.RED)
@@ -390,7 +383,7 @@ func _paint(p: PixelCanvas) -> void:
 			_item(p, i, 152 + i * 20)
 	var pad := not Input.get_connected_joypads().is_empty()
 	var hint := "X: OK" if pad else "ENTER: OK"
-	if page != Page.MAIN:
+	if page != Page.MAIN and page != Page.SERVICE:
 		hint += "   O: " if pad else "   ESC: "
 		hint += "WEITER" if page == Page.PAUSE else "ZURÜCK"
 	p.text(hint, 16, 257, 1, p.GREY)
@@ -536,39 +529,38 @@ func _gap_color(p: PixelCanvas, ms: int) -> Color:
 	return p.GREEN if ms <= 0 else p.RED
 
 
+## Links die Liste, rechts steht das Auto im Teamzelt.
 func _paint_service(p: PixelCanvas) -> void:
-	FlipBoard.case(p, Rect2i(74, 14, 332, 222))
-	p.text("SERVICE %d/%d" % [Rally.service_ms.size() + 1, Rally.SERVICE_AFTER.size()], 84, 22, 2, p.YELLOW)
-	p.text("ZEIT: %d MINUTEN" % Rally.BUDGET, 396, 26, 1, p.GREY, false, 2)
+	p.text("SERVICE %d/%d" % [Rally.service_ms.size() + 1, Rally.SERVICE_AFTER.size()], 16, 12, 3, p.WHITE)
+	p.text("DU HAST %d MINUTEN" % Rally.BUDGET, 16, 35, 1, p.GREY)
 	for i in Rally.PARTS.size():
 		var part: String = Rally.PARTS[i]
-		var y := 48 + i * 32
+		var y := 44 + i * 32
 		var need := Rally.minutes_for(part)
 		var dmg := Rally.damage_of(part) if need > 0 else 0.0
 		var on: bool = _repairs.get(part, false)
 		if i == sel:
-			p.box(76, y, 328, 30, p.YELLOW)
-			p.box(78, y + 2, 324, 26, FlipBoard.COL_CASE)
-		p.text(PART_NAMES[part], 84, y + 4, 2, p.WHITE)
-		p.text(PART_EFFECTS[part] if need > 0 else "HEIL", 84, y + 20, 1, p.GREY if need > 0 else p.GREEN)
+			p.box(0, y, 206, 30, p.YELLOW)
+			p.box(0, y + 2, 204, 26, Color("26272e"))
+		if need > 0:
+			p.box(8, y + 5, 14, 14, p.GREY)
+			p.box(9, y + 6, 12, 12, p.GREEN if on else p.INK)
+		p.text(PART_NAMES[part], 28, y + 4, 2, p.WHITE)
+		p.text("%d MIN" % need if need > 0 else "HEIL", 198, y + 8, 1, p.WHITE if need > 0 else p.GREEN, false, 2)
 		for k in 10:
 			var c := COL_OFF
 			if k < ceili(dmg * 10.0):
 				c = p.GREEN if on else (p.RED if dmg >= 0.5 else p.ORANGE)
-			p.box(214 + k * 9, y + 9, 7, 12, c)
+			p.box(28 + k * 7, y + 21, 6, 5, c)
 		if need > 0:
-			p.text("%d MIN" % need, 360, y + 11, 1, p.WHITE, false, 2)
-			p.box(376, y + 7, 16, 16, p.INK)
-			p.box(378, y + 9, 12, 12, p.GREEN if on else COL_OFF)
-	p.box(84, 180, 312, 1, Color("4a4c55"))
+			p.text(PART_EFFECTS[part], 102, y + 20, 1, p.GREY)
 	var used := Rally.minutes(_planned())
 	var over := Rally.service_penalty_ms(_planned()) / 1000
-	p.text("GEPLANT %d MIN" % used, 84, 188, 2, p.RED if over > 0 else p.WHITE)
-	p.text("STRAFE +%d S" % over, 396, 188, 2, p.RED if over > 0 else p.GREY, false, 2)
-	p.text("JEDE MINUTE ÜBER %d KOSTET %d SEKUNDEN" % [Rally.BUDGET, Rally.PENALTY_PER_MINUTE], 84, 212, 1, p.GREY)
+	p.text("GEPLANT %d MIN" % used, 16, 177, 1, p.RED if over > 0 else p.WHITE)
+	p.text("STRAFE +%d S" % over, 182, 177, 1, p.RED if over > 0 else p.GREY, false, 2)
+	p.text("JE MINUTE ÜBER %d: +%d S" % [Rally.BUDGET, Rally.PENALTY_PER_MINUTE], 16, 190, 1, p.GREY)
 	for i in [4, 5]:
-		_button(p, i)
-
+		_item(p, i, 214 + (i - 4) * 21, 160)
 
 func _paint_board(p: PixelCanvas) -> void:
 	var entries: Array = boards.get(board_stage, [])

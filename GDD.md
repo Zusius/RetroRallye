@@ -144,6 +144,7 @@ Einstellbar in den Optionen:
 | 5 | Talfahrt | Winter |
 | 6 | Passstraße | Sturm (schwer) |
 
+- **Fahrt zum Service:** Nach dem Zwischenstand fährt man ohne Zeitmessung rund 400 m durchs Dorf zum Serviceplatz, im Wetter der Etappe davor und mit dem kaputten Auto. Im Teamzelt in der Box anhalten, dann steht die Mannschaft am Auto. Schaden unterwegs zählt mit. Wer durchs Zelt schießt, landet im Heuballen; Zurücksetzen kostet hier nichts
 - **Service-Halt:** 20 Minuten Zeit. Ein ganz kaputtes Teil kostet: Motor 15, Lenkung 10, Federung 10, Karosserie 5 Minuten; weniger Schaden kostet anteilig weniger. Jede Minute über dem Budget kostet 10 Strafsekunden. Kern-Entscheidung: *Was repariere ich, und womit fahre ich weiter?*
 - **Jede Etappe zählt beim ersten Versuch:** kein Neustart. Zurücksetzen auf die Strecke geht und kostet Strafzeit
 - **Zwischenstand** nach jeder Etappe: Etappenzeiten, Gesamtzeit, Abstand zur eigenen besten Rallye
@@ -254,7 +255,7 @@ Einstellbar in den Optionen:
 **Menüs**
 - Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
 - Zeitjagd: Strecke wählen, mit Länge und eigener Bestzeit
-- Rallye: Übersicht der sechs Etappen, Starten oder Weiterfahren; danach Zwischenstand und Service als Tafeln
+- Rallye: Übersicht der sechs Etappen, Starten oder Weiterfahren; danach Zwischenstand als Tafel; Service als Liste neben dem Auto im Teamzelt
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
 - Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
 - Optionen: Lautstärken (gebaut); später Steuerung, Fahrhilfen, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)

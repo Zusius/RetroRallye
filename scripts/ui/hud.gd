@@ -181,13 +181,32 @@ func _on_penalty_added(seconds: float, _total: float) -> void:
 # --- Zeichnen (480x270-Raster) -----------------------------------------------
 
 func _paint(p: PixelCanvas) -> void:
-	_paint_time(p)
-	_paint_progress(p)
+	var park: Node3D = _track.get("service_park") if is_instance_valid(_track) else null
+	if park:
+		_paint_service_way(p, park)
+	else:
+		_paint_time(p)
+		_paint_progress(p)
 	if timer.state != StageTimer.State.FINISHED:   # Platz fuer die Bestenliste
 		_paint_boost(p)
 	_paint_rpm(p)
 	_paint_damage(p)
 	_paint_center(p)
+
+
+## Zufahrt zum Service: keine Zeit, nur wohin
+func _paint_service_way(p: PixelCanvas, park: Node3D) -> void:
+	var m := 0.0
+	if is_instance_valid(_car):
+		m = float(_track.get("def").service_at) - float(_track.call("project_distance", _car.global_position))
+	p.text("SERVICE", 240, 12, 3, p.YELLOW, true, 1)
+	if m > 12.0:
+		p.text("%d M" % (ceili(m / 10.0) * 10), 240, 38, 2, p.WHITE, true, 1)
+	elif m > -4.0:
+		p.text("IN DER BOX ANHALTEN", 240, 38, 2, p.WHITE, true, 1)
+	else:
+		p.text("ZU WEIT!", 240, 38, 2, p.RED, true, 1)
+		p.text("ZURÜCKSETZEN BRINGT DICH VOR DIE BOX", 240, 56, 1, p.WHITE, true, 1)
 
 
 func _paint_time(p: PixelCanvas) -> void:

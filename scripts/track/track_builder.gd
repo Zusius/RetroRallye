@@ -28,6 +28,7 @@ const TREE_MIN_EDGE_DIST := SHOULDER + 0.6   ## Mindestabstand Hindernis <-> Fah
 const HANG_SIDE := -1.0           ## Hangseite (links) im Schnee-Abschnitt, dort Leitplanke
 
 const Stages := preload("res://scripts/track/stages.gd")
+const ServicePark := preload("res://scripts/track/service_park.gd")
 const Landscape := preload("res://scripts/track/landscape.gd")
 
 const FinishBale := preload("res://scripts/track/finish_bale.gd")
@@ -86,6 +87,7 @@ var run_id := ""                         ## Kennung für Bestenliste und Ghosts
 var snowy := true
 var _land: Landscape
 var start_dist := START_DIST
+var service_park: ServicePark = null       ## nur auf der Zufahrt zum Service
 var finish_dist := 0.0
 
 var _flat_curve: Curve3D
@@ -272,7 +274,11 @@ func build() -> void:
 	_build_terrain()
 	_build_finish_bale()
 	_place_markers()
-	_build_banners()
+	service_park = null
+	if def.has("service_at"):
+		_build_service_park()
+	else:
+		_build_banners()
 	_build_spectator_zones()
 	_build_hay_bales()
 	var snow := _snow_ranges()
@@ -467,6 +473,20 @@ func _use_stub(k: int) -> void:
 	stub_points = _stubs[k].points
 	_stub_curve = _stubs[k].curve
 	_stub_forward = _stubs[k].forward
+
+
+## Zufahrt zum Service: Zelt mit Mannschaft, davor ein Tor. Keine Start- und Ziellinie.
+func _build_service_park() -> void:
+	service_park = ServicePark.new()
+	service_park.name = "ServicePark"
+	service_park.transform = transform_at(def.service_at)
+	_gen.add_child(service_park)
+	service_park.build(self)
+	_gate(float(def.service_at) - 45.0, "SERVICE", false)
+	for n in ["StartLine", "FinishLine"]:
+		var area := get_node_or_null(n) as Area3D
+		if area:
+			area.position.y -= 1000.0
 
 
 func _build_finish_bale() -> void:
@@ -1334,7 +1354,8 @@ func _tex_gate_banner(text: String) -> Image:
 		for s: Array in [[0, 14, GATE_RED], [14, 6, GATE_YELLOW], [20, 3, GATE_WHITE]]:
 			img.fill_rect(Rect2i(o + s[0], y, s[1], 1), s[2])
 			img.fill_rect(Rect2i(150 - o - s[0] - s[1], y, s[1], 1), s[2])
-	_paint_text(img, text, 2, 3, GATE_WHITE)
+	var size := 3 if text.length() < 6 else 2
+	_paint_text(img, text, 2 if size == 3 else 5, size, GATE_WHITE)
 	return img
 
 
@@ -1433,10 +1454,11 @@ func _spectator_tex(variant: int, arms_up: bool) -> ImageTexture:
 
 func _build_spectator_zones() -> void:
 	# [Lauflänge Mitte, Länge, Seite (0 = beide)]
-	var zones := [[start_dist + 6.0, 34.0, 0]]
+	var zones := [] if service_park else [[start_dist + 6.0, 34.0, 0]]
 	for e: Array in def.spectators:
 		zones.append([segment_start[int(e[0])] + float(e[1]), e[2], e[3]])
-	zones.append([finish_dist - 6.0, 34.0, 0])
+	if not service_park:
+		zones.append([finish_dist - 6.0, 34.0, 0])
 	var textures: Array[ImageTexture] = []
 	for v in 12:
 		textures.append(_spectator_tex(v % 6 + (v / 6) * 1, v % 2 == 1))

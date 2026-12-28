@@ -205,6 +205,7 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `Rally.driving` = diese Fahrt gehört zur Rallye. Dann: kein Neustart, kein Ghost, kein Eintrag bei der Zeitjagd, `best_ticks()` liefert die Etappenzeit der besten Rallye.
 - `Rally.on_stage` steht ab der Startlinie in der Datei; wird sie so geladen, ist die Rallye verworfen.
 - Schaden: `Car.get_damage_state()` / `set_damage_state()` (JSON-tauglich, samt Dellen).
+- Zufahrt zum Service: Etappe `"service"` in `Stages.DATA` (nicht in `ORDER`) mit `service_at` = Mitte der Box. `track.service_park` (`service_park.gd`) ist nur dort gesetzt: keine Start-/Ziellinie, kein Beifahrer, HUD zeigt den Weg. `holds(car)` = steht in der Box, dann öffnet `main.gd` (`_arrive_at_service`) die Service-Seite.
 - Ablauf in `main.gd` (`_on_rally_leg`, `_on_run_finished`, `_show_standing`), Seiten `RALLY`, `STANDING`, `SERVICE` in `main_menu.gd`. Eintrag in der Bestenliste mit `legs` und `service_ms`.
 
 ## Etappen und Landschaft

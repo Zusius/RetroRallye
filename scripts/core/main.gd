@@ -142,6 +142,10 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var park := _service_park()
+	if park and not _in_main_menu and Rally.driving and Rally.service_due and park.holds(_car()):
+		_arrive_at_service(park)
+		return
 	_sample_accum += delta
 	if _sample_accum >= sample_interval:
 		_sample_accum = 0.0
@@ -171,6 +175,8 @@ func restart_stage() -> void:
 		else:
 			car.repair_all()
 	get_tree().call_group("stage_timer", "reset_run")
+	if _service_park():
+		_service_park().set_working(false)
 	get_tree().call_group("chase_camera", "snap")
 	last_valid_dist = _dist_of(spawn.global_position)
 	_sample_accum = 0.0
@@ -184,7 +190,7 @@ func reset_to_track() -> void:
 		return
 	var timer := get_tree().get_first_node_in_group("stage_timer")
 	var timer_state := int(timer.get("state")) if timer and "state" in timer else -1
-	if timer_state == StageTimer.State.READY:
+	if timer_state == StageTimer.State.READY and _service_park() == null:
 		var spawn := get_tree().get_first_node_in_group("spawn_point") as Node3D
 		if spawn:
 			car.reset_to(_settled(spawn.global_transform))
@@ -225,7 +231,7 @@ func open_main_menu() -> void:
 			_menu.boards[id] = ghosts.leaderboard.get_entries(id)
 		_menu.boards[Rally.RUN] = ghosts.leaderboard.get_entries(Rally.RUN)
 		Rally.best = ghosts.leaderboard.best_entry(Rally.RUN)
-		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition)
+		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition) if Stages.current in Stages.ORDER else Rally.RUN
 	_menu_t = 0.0
 	_update_menu_camera(0.0)
 	_menu_cam.make_current()
@@ -262,8 +268,12 @@ func _load_stage(id: String, condition: String, sub: String) -> void:
 
 # --- Rallye -----------------------------------------------------------------
 
+## Nächster Abschnitt der Rallye: erst zum Service, falls einer ansteht, sonst die Etappe.
 func _on_rally_leg() -> void:
 	Rally.driving = true
+	if Rally.service_due:
+		_load_stage("service", Rally.service_condition(), "SCHADEN REPARIEREN")
+		return
 	Rally.leg = Rally.legs.size()
 	_load_stage(Rally.leg_id(), Rally.leg_condition(),
 		"ETAPPE %d/%d  %s" % [Rally.leg + 1, Rally.LEGS.size(), Rally.leg_condition().to_upper()])
@@ -289,6 +299,27 @@ func _on_run_finished() -> void:
 		Rally.active = false
 		DirAccess.remove_absolute(Rally.path)
 	_rally_view = RALLY_FINISH_VIEW
+
+
+func _service_park() -> Node3D:
+	var t := _track()
+	return t.service_park if t else null
+
+
+## Auto steht in der Box: ordentlich hinstellen, Mannschaft ran, Service-Seite auf.
+func _arrive_at_service(park: Node3D) -> void:
+	var car := _car()
+	Rally.car_state = car.get_damage_state()   # unterwegs kann noch etwas dazugekommen sein
+	Rally.save()
+	var xf := park.global_transform
+	xf.origin += xf.basis.y * reset_height
+	car.reset_to(_settled(xf))
+	park.set_working(true)
+	_set_driving(false)
+	_menu_t = 0.0
+	_update_menu_camera(0.0)
+	_menu_cam.make_current()
+	_menu.open(MainMenu.Page.SERVICE)
 
 
 func _show_standing() -> void:
@@ -342,14 +373,15 @@ func _set_driving(on: bool) -> void:
 		car.input_brake = 0.0
 		car.input_steer = 0.0
 		car.input_handbrake = 0.0 if on else 1.0
+	var notes := on and _service_park() == null   # auf der Zufahrt zum Service schweigt der Beifahrer
 	for path in ["HUDLayer", "CoDriver/NotesLayer", "GhostSystem/LeaderboardLayer"]:
 		var l := get_node_or_null(path) as CanvasLayer
 		if l:
-			l.visible = on
+			l.visible = notes if path.begins_with("CoDriver") else on
 	for n in ["CoDriver", "GhostSystem"]:
 		var node := get_node_or_null(n)
 		if node:
-			node.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+			node.process_mode = Node.PROCESS_MODE_INHERIT if (notes if n == "CoDriver" else on) else Node.PROCESS_MODE_DISABLED
 
 
 ## Schraeg von vorn, Auto rechts im Bild, langsam schwebend.
@@ -410,6 +442,8 @@ func _track_reset_transform() -> Variant:
 	if t == null or last_valid_dist < 0.0:
 		return null
 	var d := maxf(last_valid_dist - reset_back_distance, 0.0)
+	if t.service_park:
+		d = minf(d, float(t.def.service_at) - 25.0)   # an der Box vorbei: noch mal davor
 	var xf: Transform3D = t.global_transform * t.transform_at(d)
 	xf.basis = xf.basis.orthonormalized()
 	xf.origin += xf.basis.y * reset_height
