@@ -92,7 +92,7 @@ Alle Achsen-Actions mit Deadzone 0.1. Analogwert über `Input.get_action_strengt
 | `steer_right` | Linker Stick X positiv (Achse 0, +1) | D, Pfeil rechts |
 | `throttle` | Rechter Trigger (Achse 5) | W, Pfeil hoch |
 | `brake` | Linker Trigger (Achse 4) | S, Pfeil runter |
-| `handbrake` | RB / rechte Schulter (Button 10) | Leertaste |
+| `handbrake` | X / Kreuz (Button 0) | Leertaste |
 | `camera_toggle` | Y / Dreieck (Button 3) | C |
 | `reset_car` | Back / Select (Button 4) | R |
 | `pause` | Start (Button 6) | Escape |

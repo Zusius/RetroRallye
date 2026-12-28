@@ -72,7 +72,7 @@ Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
 | Lenken | Linker Stick (analog) | A / D oder Pfeiltasten |
 | Gas | Rechter Trigger (analog) | W / ↑ |
 | Bremse / Rückwärts | Linker Trigger (analog) | S / ↓ |
-| Handbremse | Schultertaste (RB/R1) | Leertaste |
+| Handbremse | X (PS) / A (Xbox) | Leertaste |
 | Kamera wechseln | Y / Dreieck | C |
 | Zurücksetzen auf Strecke | Select / Back | R |
 | Pause | Start | Esc |
