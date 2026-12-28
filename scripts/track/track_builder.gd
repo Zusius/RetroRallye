@@ -119,6 +119,20 @@ var _gen: Node3D
 var _mats := {}
 var _reserved: Array[Vector3] = []
 
+# --- Laufzeit: umfahrbare Pfosten/Hütchen und nachgebende Bäume/Masten/Schilder ---
+const PROP_LAYER := 8             ## Layer 4 "props": kollidiert mit Welt, nicht mit dem Auto
+var knockables: Array[RigidBody3D] = []   ## Leitpfosten + Hütchen
+var _knock_start := {}            ## RigidBody3D -> Start-Transform (lokal)
+var _knock_cool := {}             ## RigidBody3D -> Sperrzeit bis zum nächsten Treffer
+var _bendables: Array[Dictionary] = []
+var _active_bend: Array[Dictionary] = []
+var _mm_by_name := {}
+var _car: Node3D
+var _car_has_signal := false
+var _car_prev := Vector3.ZERO
+var _car_vel := Vector3.ZERO
+var _timer_node: Node
+
 
 func _ready() -> void:
 	build()
@@ -225,6 +239,12 @@ func build() -> void:
 	_noise.frequency = 0.035
 	_noise.fractal_octaves = 3
 	tree_positions.clear()
+	knockables.clear()
+	_knock_start.clear()
+	_knock_cool.clear()
+	_bendables.clear()
+	_active_bend.clear()
+	_mm_by_name.clear()
 	furniture_positions.clear()
 	guardrail_points.clear()
 	rock_positions.clear()
@@ -241,8 +261,10 @@ func build() -> void:
 	_build_hay_bales()
 	_build_snow_road_furniture()
 	_build_junction()
+	_build_cones()
 	_build_rocks()
 	_build_trees()
+	_finalize_bendables()
 	if not Engine.is_editor_hint():
 		print("TrackBuilder: Strecke %.0f m in %d ms aufgebaut (%d Bäume)." % [
 			total_length, Time.get_ticks_msec() - t0, tree_positions.size()])
@@ -1263,21 +1285,7 @@ func _build_snow_road_furniture() -> void:
 			if not _free_spot(p, 1.5):
 				continue
 			p.y = terrain_height_at(p.x, p.z)
-			var body := RigidBody3D.new()
-			body.name = "Leitpfosten"
-			body.collision_layer = 1
-			body.collision_mask = 1
-			body.mass = 3.0
-			body.can_sleep = true
-			body.sleeping = true
-			body.position = p + Vector3.UP * 0.505
-			var mi := MeshInstance3D.new()
-			mi.mesh = post_mesh
-			body.add_child(mi)
-			var cs := CollisionShape3D.new()
-			cs.shape = post_shape
-			body.add_child(cs)
-			root.add_child(body)
+			_add_knockable(root, "Leitpfosten", post_mesh, post_shape, p + Vector3.UP * 0.505, 0.06)
 			furniture_positions.append(p)
 			_reserved.append(p)
 		d += 25.0
@@ -1335,6 +1343,7 @@ func _build_snow_road_furniture() -> void:
 
 	# --- Kurvenwarnschilder vor den Wechselkurven ---
 	var sign_body := _static_body("Signs", "")
+	sign_body.set_meta("bendable", true)
 	var pole_shape := CylinderShape3D.new()
 	pole_shape.radius = 0.05
 	pole_shape.height = 2.4
@@ -1364,6 +1373,7 @@ func _build_snow_road_furniture() -> void:
 		var f := Vector3(forwards[i].x, 0.0, forwards[i].z).normalized()
 		holder.transform = Transform3D(Basis.looking_at(f, Vector3.UP), p)
 		root.add_child(holder)
+		_bendables.append(_bend_record(p, [], holder, Color(0.6, 0.6, 0.62)))
 		var pole := MeshInstance3D.new()
 		pole.mesh = pole_mesh
 		pole.position = Vector3.UP * 1.2
@@ -1387,6 +1397,7 @@ func _build_snow_road_furniture() -> void:
 
 	# --- Telegrafenmasten mit Leitungen (Talseite gegenüber dem Hang) ---
 	var mast_body := _static_body("Masts", "")
+	mast_body.set_meta("bendable", true)
 	var mast_shape := CylinderShape3D.new()
 	mast_shape.radius = 0.15
 	mast_shape.height = 7.5
@@ -1411,6 +1422,8 @@ func _build_snow_road_furniture() -> void:
 			p.y = terrain_height_at(p.x, p.z) - 0.2
 			var f := Vector3(forwards[i].x, 0.0, forwards[i].z).normalized()
 			var b := Basis.looking_at(f, Vector3.UP)
+			_bendables.append(_bend_record(p, [["MastMeshes", mast_xf.size(), Transform3D(b, p + Vector3.UP * 3.75)],
+				["MastBars", mast_xf.size(), Transform3D(b, p + Vector3.UP * 7.2)]], null, Color(0.85, 0.9, 0.98)))
 			mast_xf.append(Transform3D(b, p + Vector3.UP * 3.75))
 			bar_xf.append(Transform3D(b, p + Vector3.UP * 7.2))
 			tops.append([p + b.x * 0.7 + Vector3.UP * 7.25, p - b.x * 0.7 + Vector3.UP * 7.25])
@@ -1565,20 +1578,7 @@ func _build_junction() -> void:
 			if not _free_spot(p, 1.5):
 				continue
 			p.y = terrain_height_at(p.x, p.z)
-			var rb := RigidBody3D.new()
-			rb.name = "Leitpfosten"
-			rb.collision_layer = 1
-			rb.collision_mask = 1
-			rb.mass = 3.0
-			rb.sleeping = true
-			rb.position = p + Vector3.UP * 0.505
-			var mi := MeshInstance3D.new()
-			mi.mesh = dpost
-			rb.add_child(mi)
-			var cs := CollisionShape3D.new()
-			cs.shape = dshape
-			rb.add_child(cs)
-			root.add_child(rb)
+			_add_knockable(root, "Leitpfosten", dpost, dshape, p + Vector3.UP * 0.505, 0.06)
 			furniture_positions.append(p)
 			_reserved.append(p)
 
@@ -1644,6 +1644,7 @@ func _build_trees() -> void:
 	shape.radius = 0.3
 	shape.height = 4.0
 	var body := _static_body("Trees", "")
+	body.set_meta("bendable", true)
 	var xf_normal: Array[Transform3D] = []
 	var xf_snow: Array[Transform3D] = []
 	var d := 3.0
@@ -1695,8 +1696,10 @@ func _try_tree(d: float, side: float, lat: float, xf_normal: Array[Transform3D],
 	var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.9, 1.2), s))
 	var t := Transform3D(b, p)
 	if q.surface == "snow":
+		_bendables.append(_bend_record(p, [["SnowTreeMeshes", xf_snow.size(), t]], null, Color(0.92, 0.95, 1.0)))
 		xf_snow.append(t)
 	else:
+		_bendables.append(_bend_record(p, [["TreeMeshes", xf_normal.size(), t]], null, Color(0.16, 0.34, 0.2)))
 		xf_normal.append(t)
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
@@ -1767,3 +1770,298 @@ func _multimesh(n: String, mesh: Mesh, xf: Array[Transform3D]) -> void:
 	mmi.name = n
 	mmi.multimesh = mm
 	_gen.add_child(mmi)
+	_mm_by_name[n] = mm
+
+
+# =====================================================================
+# Umfahrbare Leitpfosten / Hütchen, nachgebende Bäume / Masten / Schilder
+# =====================================================================
+
+## Leichter RigidBody auf dem Props-Layer: liegt mit der Welt in Kontakt,
+## bremst das Auto nicht (Auto-Mask = world). Treffer werden per Abstand zum
+## Auto erkannt und mit einem Abflug-Impuls beantwortet.
+func _add_knockable(root: Node3D, n: String, mesh: Mesh, shape: Shape3D, pos: Vector3, _radius: float) -> RigidBody3D:
+	var rb := RigidBody3D.new()
+	rb.name = n
+	rb.collision_layer = PROP_LAYER
+	rb.collision_mask = 1 | PROP_LAYER
+	rb.mass = 1.8
+	rb.linear_damp = 0.05
+	rb.angular_damp = 0.1
+	rb.can_sleep = true
+	rb.sleeping = true
+	rb.position = pos
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	rb.add_child(mi)
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	rb.add_child(cs)
+	root.add_child(rb)
+	knockables.append(rb)
+	_knock_start[rb] = rb.transform
+	return rb
+
+
+func _tex_cone() -> ImageTexture:
+	var img := Image.create(4, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.95, 0.42, 0.08))
+	for y in [5, 6, 9, 10]:
+		for x in 4:
+			img.set_pixel(x, y, Color(0.96, 0.96, 0.94))
+	return _img_tex(img)
+
+
+## Orange Verkehrshütchen an der Abzweig-Einmündung und vor der Haarnadel.
+func _build_cones() -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.03
+	mesh.bottom_radius = 0.2
+	mesh.height = 0.55
+	mesh.radial_segments = 8
+	mesh.rings = 1
+	mesh.material = _mat(_tex_cone())
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.14
+	shape.height = 0.55
+	var root := Node3D.new()
+	root.name = "Cones"
+	_gen.add_child(root)
+	var spots: Array[Vector3] = []
+	# Abzweig: Reihe vor dem Absperrband auf der gesperrten Straße
+	if stub_points.size() > 1:
+		var right := Vector3(-_stub_forward.z, 0.0, _stub_forward.x)
+		var lat := -(SNOW_HALF_WIDTH + SHOULDER)
+		while lat <= SNOW_HALF_WIDTH + SHOULDER:
+			spots.append(stub_points[0] + _stub_forward * 16.0 + right * lat)
+			lat += 1.6
+	# Haarnadel-Einfahrt: Außenseite (rechts)
+	var hd := segment_start[HAIRPIN_SEGMENT] - 26.0
+	while hd <= segment_start[HAIRPIN_SEGMENT] - 2.0:
+		var i := _index_at(hd)
+		spots.append(_point_at(hd) + _right_at(i) * (half_widths[i] + SHOULDER + 0.75))
+		hd += 4.0
+	for p in spots:
+		if not _free_spot(p, 1.2):
+			continue
+		p.y = terrain_height_at(p.x, p.z)
+		_add_knockable(root, "Huetchen", mesh, shape, p + Vector3.UP * 0.28, 0.2)
+		obstacle_positions.append(p)
+		_reserved.append(p)
+
+
+func _bend_record(foot: Vector3, parts: Array, node: Node3D, fx_color: Color) -> Dictionary:
+	return {"pos": foot, "parts": parts, "node": node, "color": fx_color,
+		"tilt": Vector2.ZERO, "wob_dir": Vector2.ZERO, "wob_amp": 0.0, "t": 0.0, "cool": 0.0}
+
+
+func _finalize_bendables() -> void:
+	for rec in _bendables:
+		var mms := []
+		for part: Array in rec.parts:
+			var mm: MultiMesh = _mm_by_name.get(part[0])
+			if mm != null:
+				mms.append([mm, int(part[1]), part[2]])   # Basis selbst gemerkt (Headless liefert keine Instanzdaten)
+		rec["mms"] = mms
+		if rec.node != null:
+			rec["node_base"] = (rec.node as Node3D).transform
+
+
+func _apply_bend(rec: Dictionary, tilt_deg: Vector2) -> void:
+	var b := Basis()
+	var ang := deg_to_rad(tilt_deg.length())
+	if ang > 0.0001:
+		var lean := Vector3(tilt_deg.x, 0.0, tilt_deg.y).normalized()
+		b = Basis(Vector3.UP.cross(lean).normalized(), ang)
+	var pivot: Vector3 = rec.pos
+	var around := Transform3D(b, pivot - b * pivot)
+	rec["bend_basis"] = b   ## zuletzt angewendete Neigung (für Tests/Debug)
+	for e: Array in rec.mms:
+		(e[0] as MultiMesh).set_instance_transform(e[1], around * (e[2] as Transform3D))
+	if rec.node != null:
+		var nb: Transform3D = rec.node_base
+		(rec.node as Node3D).transform = Transform3D(b * nb.basis, nb.origin)
+
+
+## Treffer: Neigung weg vom Auto (3–15° je nach Tempo, Summe max. 20°) plus Nachwippen.
+func bend_hit(rec: Dictionary, away: Vector2, impact_speed: float) -> void:
+	if impact_speed < 2.0 or float(rec.cool) > 0.0:
+		return
+	var add := lerpf(3.0, 15.0, clampf((impact_speed - 2.0) / 18.0, 0.0, 1.0))
+	var tilt: Vector2 = rec.tilt + away * add
+	if tilt.length() > 20.0:
+		tilt = tilt.normalized() * 20.0
+	rec.tilt = tilt
+	rec.wob_dir = away
+	rec.wob_amp = add * 0.8 + 3.0
+	rec.t = 0.0
+	rec.cool = 0.4
+	if not _active_bend.has(rec):
+		_active_bend.append(rec)
+	var top: Vector3 = rec.pos + Vector3.UP * (3.0 if rec.parts.size() == 1 and rec.node == null else 2.0)
+	_spawn_particles(top, rec.color)
+
+
+func _spawn_particles(at: Vector3, color: Color) -> void:
+	var cp := CPUParticles3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.12, 0.12)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = color
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	quad.material = m
+	cp.mesh = quad
+	cp.amount = 18
+	cp.lifetime = 1.0
+	cp.one_shot = true
+	cp.explosiveness = 0.9
+	cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	cp.emission_sphere_radius = 1.0
+	cp.direction = Vector3.UP
+	cp.spread = 70.0
+	cp.initial_velocity_min = 1.0
+	cp.initial_velocity_max = 3.0
+	cp.gravity = Vector3(0, -6, 0)
+	cp.position = at
+	_gen.add_child(cp)
+	cp.emitting = true
+	get_tree().create_timer(2.0).timeout.connect(cp.queue_free)
+
+
+func _launch(rb: RigidBody3D, car_pos: Vector3, car_vel: Vector3, car_right: Vector3) -> void:
+	if float(_knock_cool.get(rb, 0.0)) > 0.0:
+		return
+	_knock_cool[rb] = 0.3
+	var rel := to_local(rb.global_position) - car_pos
+	var side := signf(rel.dot(car_right))
+	if side == 0.0:
+		side = 1.0
+	var sp := car_vel.length()
+	var v: Vector3
+	if sp < 2.0:
+		v = Vector3(rel.x, 0.0, rel.z).normalized() * 2.5 + Vector3.UP * 2.0
+	else:
+		v = car_vel * _rng.randf_range(0.7, 1.0) + car_right * side * _rng.randf_range(1.0, 3.0) \
+			+ Vector3.UP * _rng.randf_range(3.0, 6.0)
+	rb.sleeping = false
+	rb.linear_velocity = global_basis * v
+	rb.angular_velocity = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)).normalized() \
+		* _rng.randf_range(6.0, 14.0)
+
+
+## Alles wieder aufstellen (Neustart der Etappe / reset_car).
+func reset_props() -> void:
+	for rb in knockables:
+		if not is_instance_valid(rb):
+			continue
+		var t: Transform3D = _knock_start[rb]
+		rb.linear_velocity = Vector3.ZERO
+		rb.angular_velocity = Vector3.ZERO
+		rb.transform = t
+		var gt := rb.global_transform
+		PhysicsServer3D.body_set_state(rb.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, gt)
+		PhysicsServer3D.body_set_state(rb.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
+		PhysicsServer3D.body_set_state(rb.get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+		rb.sleeping = true
+	_knock_cool.clear()
+	for rec in _bendables:
+		rec.tilt = Vector2.ZERO
+		rec.wob_amp = 0.0
+		rec.cool = 0.0
+		_apply_bend(rec, Vector2.ZERO)
+	_active_bend.clear()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not Engine.is_editor_hint() and event.is_action_pressed("reset_car"):
+		reset_props()   # Main setzt das Auto zurück; hier nur die Kulisse
+
+
+func _connect_runtime() -> void:
+	if _car == null or not is_instance_valid(_car):
+		_car = get_tree().get_first_node_in_group("player_car") as Node3D
+		_car_has_signal = false
+		if _car != null:
+			_car_prev = to_local(_car.global_position)
+			_car_vel = Vector3.ZERO
+			if _car.has_signal("collided"):
+				_car.connect("collided", _on_car_collided)
+				_car_has_signal = true
+	if _timer_node == null or not is_instance_valid(_timer_node):
+		_timer_node = get_tree().get_first_node_in_group("stage_timer")
+		if _timer_node != null and _timer_node.has_signal("run_reset") \
+				and not _timer_node.is_connected("run_reset", reset_props):
+			_timer_node.connect("run_reset", reset_props)
+
+
+func _on_car_collided(body: Node, point: Vector3, _normal: Vector3, impact_speed: float) -> void:
+	if body is RigidBody3D and _knock_start.has(body):
+		var cx := global_transform.affine_inverse() * _car.global_transform
+		_launch(body, cx.origin, _car_vel, cx.basis.x.normalized())
+		return
+	if body == null or not body.has_meta("bendable"):
+		return
+	var lp := to_local(point)
+	var best: Dictionary = {}
+	var bd := 3.0
+	for rec in _bendables:
+		var dd := Vector2(lp.x - rec.pos.x, lp.z - rec.pos.z).length()
+		if dd < bd:
+			bd = dd
+			best = rec
+	if best.is_empty():
+		return
+	var car_p := to_local(_car.global_position)
+	var away := Vector2(best.pos.x - car_p.x, best.pos.z - car_p.z).normalized()
+	bend_hit(best, away, impact_speed)
+
+
+func _physics_process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
+	_connect_runtime()
+	for rb in _knock_cool.keys():
+		_knock_cool[rb] = float(_knock_cool[rb]) - delta
+	# Nachwippen
+	for k in range(_active_bend.size() - 1, -1, -1):
+		var rec: Dictionary = _active_bend[k]
+		rec.t = float(rec.t) + delta
+		rec.cool = float(rec.cool) - delta
+		var t: float = rec.t
+		var wob := float(rec.wob_amp) * exp(-5.0 * t) * sin(TAU * 2.4 * t)
+		_apply_bend(rec, rec.tilt + rec.wob_dir * wob)
+		if t > 1.2:
+			_apply_bend(rec, rec.tilt)
+			rec.cool = 0.0
+			_active_bend.remove_at(k)
+	if _car == null:
+		return
+	var cx := global_transform.affine_inverse() * _car.global_transform
+	var cp := cx.origin
+	_car_vel = (cp - _car_prev) / maxf(delta, 0.0001)
+	if _car_vel.length() > 120.0:
+		_car_vel = Vector3.ZERO   # Teleport (Reset)
+	_car_prev = cp
+	var inv := cx.affine_inverse()
+	var right := cx.basis.x.normalized()
+	# Pfosten/Hütchen: Treffer, wenn sie in der Karosserie-Box stecken
+	for rb in knockables:
+		var pp := to_local(rb.global_position)
+		if pp.distance_squared_to(cp) > 36.0:
+			continue
+		var lp := inv * pp
+		if absf(lp.x) < 1.1 and absf(lp.z) < 2.3 and lp.y > -1.0 and lp.y < 1.6:
+			_launch(rb, cp, _car_vel, right)
+	# Ohne collided-Signal: Bäume/Masten/Schilder ebenfalls per Abstand erkennen
+	if not _car_has_signal:
+		for rec in _bendables:
+			var fp: Vector3 = rec.pos
+			if Vector2(fp.x - cp.x, fp.z - cp.z).length_squared() > 16.0:
+				continue
+			var lp := inv * (fp + Vector3.UP * 1.0)
+			if absf(lp.x) < 1.25 and absf(lp.z) < 2.4:
+				var away := Vector2(fp.x - cp.x, fp.z - cp.z).normalized()
+				var spd := maxf(0.0, _car_vel.dot(Vector3(away.x, 0.0, away.y)))
+				bend_hit(rec, away, spd)
