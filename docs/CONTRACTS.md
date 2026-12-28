@@ -172,7 +172,7 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 `penalty_ticks`, `add_penalty(seconds)` (nur RUNNING), `total_ticks()`, `penalty_seconds()`, Signal `penalty_added(seconds, total_penalty_sec)`. Bestzeit, Delta, `elapsed_seconds()` und `run_finished(time_sec, …)` = Gesamtzeit inkl. Strafen. `auto_reset_on_respawn` standardmäßig aus.
 
 ### Beifahrer (`Codriver`, Gruppe `codriver`)
-`notes`, `call_log`, `upcoming(n)`, `car_distance()`, `set_mode()`, `cycle_mode()` (F4), `has_voice()`, `voice_name()`, `babble_for(index)` (−1 = Ziel), Signale `note_called(index, text, dist_to_entry, speed_ms)`, `babble_started(index, text)`, `mode_changed`. Modi `both` (Standard) / `symbols` / `babble` / `off`. Ton: prozedurales Funk-Brabbeln (`scripts/codriver/babble.gd`, `RadioBabble`), keine Sprachausgabe; eigener Audio-Bus `CoDriver` (zur Laufzeit angelegt), `@export babble_volume_db` (−9). Symbole im Band y 100–185 des 960x540-Canvas.
+`notes`, `call_log`, `upcoming(n)`, `car_distance()`, `set_mode()`, `cycle_mode()` (F4), `has_voice()`, `voice_name()`, `babble_for(index)` (−1 = Ziel), Signale `note_called(index, text, dist_to_entry, speed_ms)`, `babble_started(index, text)`, `mode_changed`. Modi `both` (Standard) / `symbols` / `babble` / `off`. Ton: prozedurales Funk-Brabbeln (`scripts/codriver/babble.gd`, `RadioBabble`), keine Sprachausgabe; eigener Audio-Bus `CoDriver` (zur Laufzeit angelegt), `@export babble_volume_db` (−18). Symbole im Band y 100–185 des 960x540-Canvas.
 
 ### Fahrzeug – Stabilität bei Tempo
 `@export hs_stability_start_kmh` (90), `hs_stability_full_kmh` (150), `hs_yaw_damping` (9000), `hs_rear_grip_bonus` (0,06), `hs_rear_grip_start_kmh` (110); optionaler Schlüssel `tail_rear` in `surfaces`.

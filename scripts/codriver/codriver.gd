@@ -30,7 +30,7 @@ const BUS_NAME := "CoDriver"
 @export var min_call_dist := 40.0
 @export var max_call_dist := 200.0
 ## Lautstärke des Brabbelns (dB) auf dem Bus "CoDriver" – unter dem Motor halten.
-@export var babble_volume_db := -9.0:
+@export var babble_volume_db := -18.0:
 	set(v):
 		babble_volume_db = v
 		var bi := AudioServer.get_bus_index(BUS_NAME)
