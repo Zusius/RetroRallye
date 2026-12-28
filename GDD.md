@@ -108,7 +108,7 @@ Treffer (Bäume, Felsen, Zäune, Überschläge) beschädigen das Auto. Der Schad
 Der Beifahrer sagt kommende Kurven an, zum Beispiel „Links 3, eng, über Kuppe!“. Kurvenstärke von 1 (sehr eng) bis 6 (fast gerade), dazu Zusätze wie *eng*, *öffnet*, *Kuppe*, *nicht schneiden*.
 
 Einstellbar in den Optionen:
-- **Stimme:** kurz und knackig, leicht verrauscht im Funk-Stil
+- **Funk-Brabbeln:** keine echte Sprache, sondern unverständliche Retro-Sprechlaute durch ein 80er-Funkgerät (prozedural erzeugt). Rhythmus folgt der Ansage, Dringlichkeit ist hörbar (Haarnadel/Abzweig höher und schneller, Kuppe steigend). Entscheidung nach Test: Computerstimme (Windows-Sprachausgabe) klang zu schlecht.
 - **Symbole:** Pixel-Pfeile mit Kurvenstärke oben am Bildschirm
 - **Beides** (Standard)
 - **Aus:** für Spieler, die Strecken auswendig lernen wollen
