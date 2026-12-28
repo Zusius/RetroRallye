@@ -1296,6 +1296,15 @@ func _build_snow_road_furniture() -> void:
 	var rail_st := SurfaceTool.new()
 	rail_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rail_body := _static_body("Guardrail", "")
+	# Kollision: glatte, durchgehende senkrechte Wand (Trimesh) auf der Planken-
+	# linie, dahinter überlappende, dem Gefälle folgende Pufferboxen (gegen
+	# Durchtunneln). Unelastisch, wenig Reibung -> Auto schrammt entlang statt
+	# abzuprallen.
+	var rail_mat := PhysicsMaterial.new()
+	rail_mat.bounce = 0.0
+	rail_mat.friction = 0.3
+	rail_body.physics_material_override = rail_mat
+	var wall_faces := PackedVector3Array()
 	var rail_posts: Array[Transform3D] = []
 	var rv := 0
 	var prev := Vector3.ZERO
@@ -1317,20 +1326,45 @@ func _build_snow_road_furniture() -> void:
 			rail_st.add_index(rv + 1); rail_st.add_index(rv + 3); rail_st.add_index(rv + 2)
 			rv += 4
 			u = u2
-			# Kollision je Teilstück
-			var mid := (prev + p) * 0.5 + Vector3.UP * 0.45
+			# Wand: Quad von 0,6 m unter bis 1,1 m über Gelände, gemeinsame Kanten
+			var a0 := prev + Vector3.DOWN * 0.6
+			var a1 := prev + Vector3.UP * 1.1
+			var b0 := p + Vector3.DOWN * 0.6
+			var b1 := p + Vector3.UP * 1.1
+			wall_faces.append_array([a0, b0, a1, a1, b0, b1])
+			# Puffer: 1 m tief hinter der Wand, entlang des Gefälles geneigt,
+			# 0,3 m Überlappung je Ende, Vorderseite 0,08 m hinter der Wand
 			var dir := p - prev
-			var flat_dir := Vector3(dir.x, 0.0, dir.z)
+			var flat_dir := Vector3(dir.x, 0.0, dir.z).normalized()
+			var to_road := -_right_at(i) * HANG_SIDE
+			to_road = (to_road - flat_dir * to_road.dot(flat_dir)).normalized()
+			var fwd := dir.normalized()
+			var up := fwd.cross(to_road).normalized()
+			if up.y < 0.0:
+				up = -up
+			var side := up.cross(fwd).normalized()
+			if side.dot(to_road) < 0.0:
+				side = -side
+			var depth := 1.0
+			var mid := (prev + p) * 0.5 + Vector3.UP * 0.25 - side * (0.08 + depth * 0.5)
 			var cs := CollisionShape3D.new()
 			var box := BoxShape3D.new()
-			box.size = Vector3(0.2, 0.9, flat_dir.length() + 0.05)
+			box.size = Vector3(depth, 1.7, dir.length() + 0.6)
 			cs.shape = box
-			cs.transform = Transform3D(Basis.looking_at(flat_dir.normalized(), Vector3.UP), mid)
+			cs.transform = Transform3D(Basis(side, up, -fwd), mid)
 			rail_body.add_child(cs)
 		if int(roundf(d - rail_a)) % 4 == 0:
 			rail_posts.append(Transform3D(Basis(), p + Vector3.UP * 0.4))
 		prev = p
 		d += 2.0
+	if wall_faces.size() > 0:
+		var wall := ConcavePolygonShape3D.new()
+		wall.backface_collision = true
+		wall.set_faces(wall_faces)
+		var wcs := CollisionShape3D.new()
+		wcs.name = "RailWall"
+		wcs.shape = wall
+		rail_body.add_child(wcs)
 	if rv > 0:
 		rail_st.generate_normals()
 		var rm := rail_st.commit()
