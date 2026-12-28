@@ -4,6 +4,9 @@ extends Node
 
 
 func _ready() -> void:
+	var haptics: Node = preload("res://scripts/core/haptics.gd").new()
+	haptics.name = "Haptics"
+	add_child(haptics)
 	_reset_car_to_spawn()
 
 

@@ -1,0 +1,171 @@
+class_name Haptics
+extends Node
+## Controller-Rückmeldung (DualSense, Xbox u. a. über SDL):
+## Vibration für Untergrund, Drift, Drehzahlbegrenzer und Treffer,
+## Lightbar-Farbe nach Drehzahl. Liest das Auto nur über die Gruppe
+## "player_car" und optionale Felder (rpm, is_drifting) defensiv.
+##
+## Godot 4.8 kann keine adaptiven Trigger ansteuern (siehe GDD, Roadmap).
+
+@export_group("Allgemein")
+@export var enabled := true
+## Gesamtstärke 0..1 (später als Option im Menü).
+@export_range(0.0, 1.0) var intensity := 1.0
+@export var lightbar_enabled := true
+
+@export_group("Untergrund (schwacher Motor)")
+## Grundrauschen pro Untergrund bei Referenztempo.
+@export var surface_rumble := {"gravel": 0.22, "mud": 0.12, "snow": 0.06}
+## Tempo, bei dem das Untergrundrauschen voll ist.
+@export var surface_full_speed_kmh := 120.0
+
+@export_group("Drift und Motor")
+@export_range(0.0, 1.0) var drift_rumble := 0.18
+@export var rpm_limiter_start := 0.93  ## Anteil von max_rpm
+@export_range(0.0, 1.0) var limiter_rumble := 0.25
+
+@export_group("Treffer (starker Motor)")
+## Geschwindigkeitsänderung pro Physik-Tick (m/s), ab der ein Treffer zählt.
+@export var impact_threshold := 1.2
+## Geschwindigkeitsänderung, die volle Stärke ergibt.
+@export var impact_full := 9.0
+@export var impact_duration := 0.25
+
+@export_group("Lightbar")
+@export var light_idle := Color(1.0, 0.45, 0.0)   ## Group-P-Orange
+@export var light_mid := Color(1.0, 0.85, 0.0)
+@export var light_high := Color(1.0, 0.05, 0.05)
+
+const TELEPORT_DISTANCE := 5.0  ## Sprung pro Tick, der als Zurücksetzen gilt
+const FALLBACK_MAX_RPM := 7500.0
+
+var _device := -1
+var _last_velocity := Vector3.ZERO
+var _last_position := Vector3.ZERO
+var _has_last := false
+var _impact_strength := 0.0
+var _impact_time_left := 0.0
+var _last_light := Color.BLACK
+
+
+func _ready() -> void:
+	var pads := Input.get_connected_joypads()
+	if not pads.is_empty():
+		_device = pads[0]
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+
+
+func _exit_tree() -> void:
+	if _device >= 0:
+		Input.stop_joy_vibration(_device)
+
+
+func _input(event: InputEvent) -> void:
+	# Der zuletzt benutzte Controller bekommt die Rückmeldung.
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_device = event.device
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if connected and _device < 0:
+		_device = device
+	elif not connected and device == _device:
+		var pads := Input.get_connected_joypads()
+		_device = pads[0] if not pads.is_empty() else -1
+
+
+func _physics_process(delta: float) -> void:
+	var car := get_tree().get_first_node_in_group("player_car") as RigidBody3D
+	if car == null or _device < 0 or not enabled or get_tree().paused:
+		if _device >= 0:
+			Input.stop_joy_vibration(_device)
+		_has_last = false
+		return
+
+	_detect_impact(car)
+	_impact_time_left = maxf(_impact_time_left - delta, 0.0)
+
+	var speed_kmh: float = car.get("speed_kmh") if "speed_kmh" in car else car.linear_velocity.length() * 3.6
+	var surface: String = car.get("current_surface") if "current_surface" in car else "gravel"
+	var rpm_ratio := _rpm_ratio(car)
+	var on_ground := _is_on_ground(car)
+
+	# Schwacher Motor: feines Rauschen (Untergrund, Drift, Begrenzer).
+	var weak := 0.0
+	if on_ground:
+		weak += float(surface_rumble.get(surface, 0.15)) * clampf(speed_kmh / surface_full_speed_kmh, 0.0, 1.0)
+		if "is_drifting" in car and car.get("is_drifting"):
+			weak += drift_rumble
+	if rpm_ratio >= rpm_limiter_start:
+		# Pulsierend, damit der Begrenzer "stottert".
+		weak += limiter_rumble * (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.06))
+
+	# Starker Motor: Treffer, abklingend; im Matsch zusätzlich dumpfes Wühlen.
+	var strong := 0.0
+	if _impact_time_left > 0.0:
+		strong = _impact_strength * (_impact_time_left / impact_duration)
+	if on_ground and surface == "mud":
+		strong += 0.06 * clampf(speed_kmh / surface_full_speed_kmh, 0.0, 1.0)
+
+	weak = clampf(weak * intensity, 0.0, 1.0)
+	strong = clampf(strong * intensity, 0.0, 1.0)
+	if weak < 0.01 and strong < 0.01:
+		Input.stop_joy_vibration(_device)
+	else:
+		# Kurze Dauer, wird jeden Tick erneuert, endet also sofort mit dem Effekt.
+		Input.start_joy_vibration(_device, weak, strong, 0.1)
+
+	_update_light(rpm_ratio)
+
+
+func _detect_impact(car: RigidBody3D) -> void:
+	var v := car.linear_velocity
+	var p := car.global_position
+	if _has_last:
+		if p.distance_to(_last_position) > TELEPORT_DISTANCE:
+			pass  # Zurückgesetzt: kein Treffer.
+		else:
+			var dv := (v - _last_velocity).length()
+			if dv > impact_threshold:
+				var s := clampf((dv - impact_threshold) / (impact_full - impact_threshold), 0.15, 1.0)
+				if s >= _impact_strength * (_impact_time_left / impact_duration):
+					_impact_strength = s
+					_impact_time_left = impact_duration
+	_last_velocity = v
+	_last_position = p
+	_has_last = true
+
+
+func _rpm_ratio(car: Node) -> float:
+	if not "rpm" in car:
+		return 0.0
+	var max_rpm: float = car.get("max_rpm") if "max_rpm" in car else FALLBACK_MAX_RPM
+	return clampf(float(car.get("rpm")) / maxf(max_rpm, 1.0), 0.0, 1.0)
+
+
+func _is_on_ground(car: RigidBody3D) -> bool:
+	# Bevorzugt eine Angabe des Autos, sonst ein kurzer Strahl nach unten.
+	if "is_grounded" in car:
+		return car.get("is_grounded")
+	var space := car.get_world_3d().direct_space_state
+	var from := car.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 1.5, 1)
+	q.exclude = [car.get_rid()]
+	return not space.intersect_ray(q).is_empty()
+
+
+func _update_light(rpm_ratio: float) -> void:
+	if not lightbar_enabled or not Input.has_joy_light(_device):
+		return
+	var c: Color
+	if rpm_ratio < 0.6:
+		c = light_idle
+	elif rpm_ratio < 0.85:
+		c = light_idle.lerp(light_mid, (rpm_ratio - 0.6) / 0.25)
+	else:
+		c = light_mid.lerp(light_high, clampf((rpm_ratio - 0.85) / 0.1, 0.0, 1.0))
+	if rpm_ratio >= rpm_limiter_start and Time.get_ticks_msec() % 200 < 100:
+		c = Color.WHITE  # Schaltblitz
+	if not c.is_equal_approx(_last_light):
+		Input.set_joy_light(_device, c)
+		_last_light = c

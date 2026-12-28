@@ -79,6 +79,11 @@ Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
 
 - **Gamepad zuerst:** Das Fahrgefühl wird auf analoges Lenken und Gas abgestimmt.
 - **Vibration:** Untergrund, Treffer, Schaden, Motor am Drehzahllimit.
+- **PS5-Controller (DualSense)** wird voll unterstützt (Referenz-Controller):
+  - *Vibration:* feines Rauschen je Untergrund und Tempo, Drift, stotternder Drehzahlbegrenzer, harte Stöße bei Treffern
+  - *Lightbar:* zeigt die Drehzahl (Orange → Gelb → Rot), blinkt weiß als Schaltblitz
+  - *Adaptive Trigger* (z. B. Widerstand im Gaspedal, Rattern beim Blockieren der Bremse): von Godot 4.8 nicht unterstützt, kommt später über eine eigene Erweiterung (siehe Roadmap)
+  - *Gyrosensor/Touchpad:* vorhanden, im Moment ungenutzt
 - **Tastatur:** Lenkeingaben laufen weich an und aus, damit kontrolliertes Driften möglich bleibt.
 - Tastenbelegung frei änderbar.
 
@@ -229,7 +234,7 @@ Einstellbar in den Optionen:
 3. **Version 1:** beide Schauplätze, 6 Etappen, Rallye-Modus mit Service, lokale Bestenliste, Eurobeat-Option
 4. **Online:** Bestenliste auf dem VPS
 5. **Karriere:** Saison, Freischaltungen, weitere Autos
-6. **Optional:** Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, wechselndes Wetter
+6. **Optional:** Adaptive Trigger für den DualSense (Godot-Erweiterung), Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, wechselndes Wetter
 
 ## 13. Offene Fragen
 
