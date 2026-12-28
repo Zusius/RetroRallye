@@ -41,7 +41,7 @@ func _process(delta: float) -> void:
 ## entries: Eintraege der Bestenliste (sortiert). highlight_id: aktuelle Fahrt.
 ## current_ms >= 0: aktuelle Zeit, wenn sie nicht in die Top 10 kam.
 func show_list(stage_id: String, entries: Array, highlight_id: String, new_best: bool, current_ms: int = -1) -> void:
-	_stage = Stages.title(stage_id)
+	_stage = Stages.run_title(stage_id)
 	_new_best = new_best
 	_t = 0.0
 	_rows.clear()

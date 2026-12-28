@@ -226,8 +226,8 @@ func _bind() -> void:
 func _compute_stage_id() -> String:
 	if stage_id_override != "":
 		return Leaderboard._safe(stage_id_override)
-	if _track and "stage_id" in _track and str(_track.stage_id) != "":
-		return Leaderboard._safe(str(_track.stage_id))
+	if _track and "run_id" in _track and str(_track.run_id) != "":
+		return Leaderboard._safe(str(_track.run_id))
 	if _track:
 		var p: String = _track.scene_file_path
 		var base := p.get_file().get_basename() if p != "" else String(_track.name).to_snake_case()

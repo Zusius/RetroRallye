@@ -26,7 +26,7 @@ const MS_TO_KMH := 3.6
 # ---------------------------------------------------------------------------
 ## Aktuelle Geschwindigkeit in km/h (wird vom HUD gelesen).
 var speed_kmh: float = 0.0
-## Untergrund unter dem Auto: "gravel", "mud" oder "snow" (Mehrheit der Raeder, bei Gleichstand Vorderraeder).
+## Untergrund unter dem Auto, Schluessel aus `surfaces` (Mehrheit der Raeder, bei Gleichstand Vorderraeder).
 var current_surface: String = "gravel"
 
 # Ergaenzte oeffentliche Werte (nur lesen)
@@ -145,6 +145,10 @@ var input_handbrake: float = 0.0
 @export var power_slide_countersteer_deg: float = -4.0
 ## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.
 @export_range(0.0, 0.5) var load_sensitivity: float = 0.08
+## Nasse Reifen nach dem Durchfahren von Wasser: so viel Grip fehlt (Anteil) ...
+@export_range(0.0, 0.6) var wet_tire_loss: float = 0.2
+## ... und ueber so viele Meter trocknen sie wieder. Im Regen steckt das schon im Untergrund.
+@export var wet_tire_dry_length: float = 45.0
 ## Wechselt der Untergrund auf der Fahrbahn, gleicht sich der Grip jedes Rads
 ## ueber diese Strecke an (m). Neben der Strecke gilt er sofort.
 @export var surface_blend_length: float = 12.0
@@ -156,6 +160,10 @@ var input_handbrake: float = 0.0
 	"gravel": {"grip": 1.33, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0, "power_slide": 0.32},
 	"mud": {"grip": 1.02, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.04, "drag": 0.003},
 	"snow": {"grip": 0.8, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.02, "drag": 0.0},
+	"asphalt": {"grip": 1.5, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.86, "rolling": 0.012, "drag": 0.0, "power_slide": 0.32},
+	"asphalt_wet": {"grip": 1.1, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.86, "rolling": 0.014, "drag": 0.0, "power_slide": 0.32},
+	"gravel_wet": {"grip": 1.12, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.88, "rolling": 0.02, "drag": 0.001, "power_slide": 0.32},
+	"mud_wet": {"grip": 0.88, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.045, "drag": 0.004},
 }
 
 @export_group("Lenkung")
@@ -337,6 +345,8 @@ class Wheel:
 	var blend_from: Dictionary = {}   # Werte beim Verlassen des alten Untergrunds, leer = kein Uebergang
 	var blend: float = 0.0
 	var on_road: bool = false
+	var in_water: bool = false
+	var wet: float = 0.0        # 1 = eben durchs Wasser, 0 = trocken
 	var spin_angle: float = 0.0
 	var spinning: bool = false
 	var fresh: bool = true      # erster Bodenkontakt nach Spawn/Teleport: keine Einfedergeschwindigkeit
@@ -346,6 +356,7 @@ class Wheel:
 var _wheels: Array[Wheel] = []
 var _static_load: float = 2700.0
 var _wheelbase: float = 2.55
+var _track: Node = null            # fuer water_at()
 var _slide_power: float = 0.0      # 0..1, Power-Slide im letzten Tick
 var _prev_beta: float = 0.0        # Schwimmwinkel im letzten Tick (rad)
 var _steer_angle: float = 0.0      # Radeinschlag (rad), + = rechts
@@ -489,6 +500,11 @@ func _physics_process(delta: float) -> void:
 	# --- Motor + Getriebe --------------------------------------------------
 	var drive_force := _update_drivetrain(delta, fwd_speed, drive_input)
 
+	if not is_instance_valid(_track):
+		_track = get_tree().get_first_node_in_group("track")
+		if _track != null and not _track.has_method("water_at"):
+			_track = null
+
 	# --- Raeder: Raycasts --------------------------------------------------
 	var space := get_world_3d().direct_space_state
 	var ray_len := suspension_rest_length + wheel_radius
@@ -541,6 +557,11 @@ func _physics_process(delta: float) -> void:
 		if not surfaces.has(w.surface):
 			w.surface = "gravel"
 		_blend_surface(w, old_surface, col != null and col.has_meta("road"), planar_speed * delta)
+		w.in_water = _track != null and _track.water_at(w.contact)
+		if w.in_water and not w.surface.ends_with("_wet"):
+			w.wet = 1.0
+		else:
+			w.wet = maxf(w.wet - planar_speed * delta / wet_tire_dry_length, 0.0)
 		counts[w.surface] = int(counts.get(w.surface, 0)) + 1
 	is_grounded = wheels_on_ground >= 2
 	_update_current_surface(counts)
@@ -580,7 +601,7 @@ func _physics_process(delta: float) -> void:
 
 		var surf: Dictionary = w.params
 		var mu := float(surf.get("grip", 1.0)) * tire_grip * (front_grip_factor if w.front else rear_grip_factor) \
-				* (1.0 - suspension_grip_loss * float(damage["suspension"]))
+				* (1.0 - suspension_grip_loss * float(damage["suspension"])) * (1.0 - wet_tire_loss * w.wet)
 		if not w.front:
 			mu *= 1.0 + hs_rear_grip_bonus * smoothstep(hs_rear_grip_start_kmh, hs_rear_grip_start_kmh + 50.0, speed_kmh)
 		var fz := minf(w.load, _static_load * max_load_factor)
@@ -1126,6 +1147,8 @@ func reset_to(t: Transform3D) -> void:
 		w.fresh = true
 		w.on_road = false
 		w.blend_from = {}
+		w.in_water = false
+		w.wet = 0.0
 
 
 # ---------------------------------------------------------------------------

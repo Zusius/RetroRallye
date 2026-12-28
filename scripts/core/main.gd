@@ -61,6 +61,10 @@ func _ready() -> void:
 	_add_optional_scene(CODRIVER_SCENE, "CoDriver")
 	_add_optional_scene(GHOST_SCENE, "GhostSystem")
 	_add_optional_scene(CAR_AUDIO_SCENE, "CarAudio")
+	if _car():
+		var splash: Node3D = preload("res://scripts/car/splash.gd").new()
+		splash.name = "Splash"
+		_car().add_child(splash)
 	_setup_menu()
 	restart_stage()
 	if Stages.autostart:   # Etappe im Menue gewechselt
@@ -189,9 +193,9 @@ func open_main_menu() -> void:
 		car.reset_to(_settled(xf))
 	var ghosts := get_node_or_null("GhostSystem")
 	if ghosts:
-		for id: String in Stages.ORDER:
+		for id: String in Stages.all_runs():
 			_menu.boards[id] = ghosts.leaderboard.get_entries(id)
-		_menu.board_stage = Stages.current
+		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition)
 	_menu_t = 0.0
 	_update_menu_camera(0.0)
 	_menu_cam.make_current()
@@ -208,14 +212,15 @@ func start_stage() -> void:
 
 
 ## Andere Etappe: Szene neu laden, vorher ein Bild lang das Ladebild zeigen.
-func _on_stage_chosen(id: String) -> void:
-	if id == Stages.current:
+func _on_stage_chosen(id: String, condition: String) -> void:
+	if id == Stages.current and condition == Stages.condition:
 		start_stage()
 		return
-	_menu.show_loading(Stages.title(id))
+	_menu.show_loading(Stages.title(id), condition.to_upper())
 	for i in 3:
 		await get_tree().process_frame
 	Stages.current = id
+	Stages.condition = condition
 	Stages.autostart = true
 	get_tree().reload_current_scene()
 

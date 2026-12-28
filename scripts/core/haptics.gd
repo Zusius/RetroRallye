@@ -15,7 +15,8 @@ extends Node
 
 @export_group("Untergrund (schwacher Motor)")
 ## Grundrauschen pro Untergrund bei Referenztempo.
-@export var surface_rumble := {"gravel": 0.10, "mud": 0.06, "snow": 0.03}
+@export var surface_rumble := {"gravel": 0.10, "mud": 0.06, "snow": 0.03,
+	"asphalt": 0.02, "asphalt_wet": 0.02, "gravel_wet": 0.09, "mud_wet": 0.06}
 ## Tempo, bei dem das Untergrundrauschen voll ist.
 @export var surface_full_speed_kmh := 120.0
 
@@ -104,7 +105,7 @@ func _physics_process(delta: float) -> void:
 	var strong := 0.0
 	if _impact_time_left > 0.0:
 		strong = _impact_strength * (_impact_time_left / impact_duration)
-	if on_ground and surface == "mud":
+	if on_ground and surface.begins_with("mud"):
 		strong += 0.02 * clampf(speed_kmh / surface_full_speed_kmh, 0.0, 1.0)
 
 	weak = clampf(weak * intensity, 0.0, 1.0)

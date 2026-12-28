@@ -30,6 +30,7 @@ const HANG_SIDE := -1.0           ## Hangseite (links) im Schnee-Abschnitt, dort
 const Stages := preload("res://scripts/track/stages.gd")
 const Landscape := preload("res://scripts/track/landscape.gd")
 
+const Weather := preload("res://scripts/track/weather.gd")
 const SURFACE_SHADER := preload("res://scripts/track/surface.gdshader")
 const SURFACE_BLEND := 14.0        ## Untergründe laufen so weit vor und hinter dem Wechsel aus (Optik)
 
@@ -73,6 +74,10 @@ var total_length := 0.0
 var def := {}                            ## Etappendaten aus stages.gd
 var layout: Array = []
 var junction_segment := 0
+var condition := "winter"                ## siehe Stages.CONDITIONS
+var run_id := ""                         ## Kennung für Bestenliste und Ghosts
+## Liegt Schnee? "snow" in Layout und sample_surface heißt sonst nur "Landstraße".
+var snowy := true
 var _land: Landscape
 var start_dist := START_DIST
 var finish_dist := 0.0
@@ -102,12 +107,29 @@ var _timer_node: Node
 func _ready() -> void:
 	if not Engine.is_editor_hint():
 		stage_id = Stages.current
+		condition = Stages.condition
 	build()
 
 
 # =====================================================================
 # Öffentliche Abfragen
 # =====================================================================
+
+## Steht an diesem Punkt (global) Wasser?
+func water_at(p: Vector3) -> bool:
+	return _land != null and _land.water_at(to_local(p))
+
+
+## Tatsächlicher Untergrund für die Physik je nach Zustand. Fahrbahnen der
+## Landstraße heißen im Layout immer "snow".
+func _real_surface(surface: String, road: bool) -> String:
+	if snowy or surface == "":
+		return surface
+	var s := surface
+	if s == "snow":
+		s = "asphalt" if road else "mud"
+	return s + "_wet" if condition == "regen" else s
+
 
 func get_length() -> float:
 	return total_length
@@ -202,6 +224,8 @@ func build() -> void:
 	if _gen != null and is_instance_valid(_gen):
 		_gen.free()
 	def = Stages.DATA[stage_id]
+	snowy = condition == "winter"
+	run_id = Stages.run_id(stage_id, condition)
 	layout = def.layout
 	junction_segment = def.junction
 	_gen = Node3D.new()
@@ -253,6 +277,11 @@ func build() -> void:
 		_build_trees()
 	_land.build_far()
 	_finalize_bendables()
+	if not Engine.is_editor_hint():
+		var weather := Weather.new()
+		weather.name = "Weather"
+		weather.condition = condition
+		_gen.add_child(weather)
 	if not Engine.is_editor_hint():
 		print("TrackBuilder: Strecke %.0f m in %d ms aufgebaut (%d Bäume)." % [
 			total_length, Time.get_ticks_msec() - t0, tree_positions.size()])
@@ -477,15 +506,18 @@ func _build_materials() -> void:
 		m.set_shader_parameter("road", n == "road")
 		_mats[n] = m
 	var tex := {"tex_gravel": _tex_road("gravel"), "tex_mud": _tex_road("mud"),
-		"tex_snow": _tex_snow_road(false), "tex_dirty": _tex_snow_road(true),
+		"tex_snow": _tex_snow_road(false) if snowy else _tex_asphalt(false),
+		"tex_dirty": _tex_snow_road(true) if snowy else _tex_asphalt(true),
 		"ground_forest": _tex_ground("forest"), "ground_mud": _tex_ground("mud"),
-		"ground_snow": _tex_ground("snow"), "far_grain": Landscape.grain(self)}
+		"ground_snow": _tex_ground("snow" if snowy else "forest"), "far_grain": Landscape.grain(self)}
+	for n: String in ["road", "ground"]:
+		_mats[n].set_shader_parameter("wet", 1.0 if condition == "regen" else 0.0)
 	for n: String in tex:
 		_mats.road.set_shader_parameter(n, tex[n])
 		_mats.ground.set_shader_parameter(n, tex[n])
 	_mats["trunk"] = _mat(_tex_noise(16, Color(0.36, 0.25, 0.16), 0.10, 7))
 	_mats["crown"] = _mat(_tex_crown(false))
-	_mats["crown_snow"] = _mat(_tex_crown(true))
+	_mats["crown_snow"] = _mat(_tex_crown(snowy))
 	_mats["rock"] = _mat(_tex_noise(16, Color(0.46, 0.46, 0.48), 0.14, 11))
 	_mats["hay"] = _mat(_tex_noise(16, Color(0.78, 0.66, 0.36), 0.12, 13))
 	_mats["post"] = _mat(_tex_noise(8, Color(0.85, 0.85, 0.82), 0.05, 17))
@@ -626,6 +658,34 @@ func _tex_snow_road(dirty: bool) -> ImageTexture:
 				c = Color(0.72, 0.75, 0.80)
 			if dirty and x >= 4 and x <= 27 and dirt.randf() < (0.5 if c == asphalt or c == slush else 0.22):
 				c = Color(0.40, 0.29, 0.18) if dirt.randf() < 0.6 else Color(0.50, 0.44, 0.33)
+			img.set_pixel(x, y, _vary(c, r, 0.02))
+	return _img_tex(img)
+
+
+## Landstraße ohne Schnee: gleicher Aufbau wie _tex_snow_road, nur Asphalt.
+func _tex_asphalt(dirty: bool) -> ImageTexture:
+	var r := _px_rng(113)
+	var dirt := _px_rng(127)
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var base := Color(0.33, 0.34, 0.36)
+	var worn := Color(0.40, 0.41, 0.42)
+	var marking := Color(0.88, 0.87, 0.80)
+	for y in 32:
+		for x in 32:
+			var c := base
+			var roll := r.randf()
+			if x <= 2 or x >= 29:
+				c = Color(0.46, 0.43, 0.36) if roll < 0.6 else Color(0.34, 0.40, 0.22)   # Bankett
+			elif x == 3 or x == 28:
+				c = marking if roll > 0.08 else base
+			elif (x == 15 or x == 16) and y < 12:
+				c = marking if roll > 0.10 else base
+			elif x in [6, 7, 12, 13, 18, 19, 24, 25]:
+				c = worn
+			elif roll < 0.05:
+				c = Color(0.25, 0.26, 0.28)
+			if dirty and dirt.randf() < 0.42:
+				c = Color(0.44, 0.35, 0.24) if dirt.randf() < 0.6 else Color(0.55, 0.48, 0.37)
 			img.set_pixel(x, y, _vary(c, r, 0.02))
 	return _img_tex(img)
 
@@ -826,7 +886,7 @@ func _static_body(n: String, surface: String) -> StaticBody3D:
 	body.collision_layer = 1
 	body.collision_mask = 0
 	if surface != "":
-		body.set_meta("surface", surface)
+		body.set_meta("surface", _real_surface(surface, n.begins_with("Road")))
 	_gen.add_child(body)
 	return body
 
@@ -1617,6 +1677,21 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 ## Abzweig: Die Landstraße läuft geradeaus weiter und ist mit Absperrband,
 ## Strohballen und einem Streckenposten gesperrt. Zuschauer stehen auf der
 ## gesperrten Straße hinter der Absperrung.
+## Kleinster Abstand ab 24 m, bei dem die Sperre nicht mehr in die Etappenfahrbahn ragt.
+func _clear_distance(o: Vector3, f: Vector3, right: Vector3, outer: float) -> float:
+	var back := 24.0
+	while back < STUB_LENGTH - 45.0:
+		var free := true
+		for lat: float in [-outer - 0.5, -outer * 0.5, 0.0, outer * 0.5, outer + 0.5]:
+			var p := o + f * back + right * lat
+			var q := nearest(p.x, p.z)
+			free = free and float(q.dist) > float(q.half_width) + SHOULDER + 0.7
+		if free:
+			break
+		back += 1.0
+	return back
+
+
 func _build_junction(nr: int) -> void:
 	var tag := "" if nr == 0 else str(nr + 1)
 	if stub_points.size() < 2:
@@ -1642,10 +1717,12 @@ func _build_junction(nr: int) -> void:
 	shape.height = 1.2
 	var body := _static_body("JunctionBarrier", "")
 	var xf: Array[Transform3D] = []
+	# Weit genug hinten, dass die Etappenfahrbahn frei bleibt
+	var back := _clear_distance(o, f, right, outer)
 	var bale_basis := Basis(right.cross(Vector3.UP), right, Vector3.UP).orthonormalized()
 	var lat := -outer
 	while lat <= outer + 0.01:
-		var p := o + f * 24.0 + right * lat
+		var p := o + f * back + right * lat
 		var q := nearest(p.x, p.z)
 		if float(q.dist) >= float(q.half_width) + SHOULDER + 0.9:
 			p.y = terrain_height_at(p.x, p.z) + 0.65
@@ -1660,18 +1737,18 @@ func _build_junction(nr: int) -> void:
 		lat += 1.3
 	_multimesh("JunctionBales" + tag, mesh, xf)
 
-	# Absperrband vor den Ballen
+	# Absperrband direkt hinter den Ballen, etwas höher gespannt
 	var tape_st := SurfaceTool.new()
 	tape_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var a := o + f * 21.0 - right * (outer + 0.5)
-	var b := o + f * 21.0 + right * (outer + 0.5)
+	var a := o + f * (back + 1.0) - right * (outer + 0.5)
+	var b := o + f * (back + 1.0) + right * (outer + 0.5)
 	a.y = terrain_height_at(a.x, a.z)
 	b.y = terrain_height_at(b.x, b.z)
 	var u2 := a.distance_to(b)
-	tape_st.set_uv(Vector2(0, 0)); tape_st.add_vertex(a + Vector3.UP * 0.85)
-	tape_st.set_uv(Vector2(u2, 0)); tape_st.add_vertex(b + Vector3.UP * 0.85)
-	tape_st.set_uv(Vector2(0, 1)); tape_st.add_vertex(a + Vector3.UP * 0.97)
-	tape_st.set_uv(Vector2(u2, 1)); tape_st.add_vertex(b + Vector3.UP * 0.97)
+	tape_st.set_uv(Vector2(0, 0)); tape_st.add_vertex(a + Vector3.UP * 1.42)
+	tape_st.set_uv(Vector2(u2, 0)); tape_st.add_vertex(b + Vector3.UP * 1.42)
+	tape_st.set_uv(Vector2(0, 1)); tape_st.add_vertex(a + Vector3.UP * 1.54)
+	tape_st.set_uv(Vector2(u2, 1)); tape_st.add_vertex(b + Vector3.UP * 1.54)
 	for idx in [0, 1, 2, 1, 3, 2]:
 		tape_st.add_index(idx)
 	var tm := tape_st.commit()
@@ -1681,10 +1758,10 @@ func _build_junction(nr: int) -> void:
 	tmi.mesh = tm
 	root.add_child(tmi)
 	var post_mesh := BoxMesh.new()
-	post_mesh.size = Vector3(0.06, 1.1, 0.06)
+	post_mesh.size = Vector3(0.06, 1.7, 0.06)
 	post_mesh.material = _mats["post"]
 	_multimesh("JunctionTapePosts" + tag, post_mesh,
-		[Transform3D(Basis(), a + Vector3.UP * 0.55), Transform3D(Basis(), b + Vector3.UP * 0.55)] as Array[Transform3D])
+		[Transform3D(Basis(), a + Vector3.UP * 0.8), Transform3D(Basis(), b + Vector3.UP * 0.8)] as Array[Transform3D])
 
 	# Streckenposten mit Fahne (Kulisse) und Zuschauer hinter der Sperre
 	var marshal := Sprite3D.new()
@@ -1697,13 +1774,13 @@ func _build_junction(nr: int) -> void:
 	marshal.shaded = false
 	# Posten auf der Kurvenaußenseite
 	var out_side: float = _stubs[nr].out_side
-	var mp := o + f * 19.0 + right * out_side * (outer + 1.2)
+	var mp := o + f * (back - 5.0) + right * out_side * (outer + 1.2)
 	mp.y = terrain_height_at(mp.x, mp.z)
 	marshal.position = mp + Vector3.UP * 0.88
 	root.add_child(marshal)
 	_reserved.append(mp)
 	for k in 14:
-		var sp := o + f * _rng.randf_range(27.0, 40.0) + right * _rng.randf_range(-outer, outer + 2.0)
+		var sp := o + f * (back - 24.0 + _rng.randf_range(27.0, 40.0)) + right * _rng.randf_range(-outer, outer + 2.0)
 		sp.y = terrain_height_at(sp.x, sp.z)
 		var spr := Sprite3D.new()
 		spr.texture = _spectator_tex(_rng.randi_range(0, 5), _rng.randf() < 0.5)
@@ -1851,7 +1928,7 @@ func _try_tree(d: float, side: float, lat: float, xf_normal: Array[Transform3D],
 	var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.9, 1.2), s))
 	var t := Transform3D(b, p)
 	if q.surface == "snow":
-		_bendables.append(_bend_record(p, [["SnowTreeMeshes", xf_snow.size(), t]], null, Color(0.92, 0.95, 1.0)))
+		_bendables.append(_bend_record(p, [["SnowTreeMeshes", xf_snow.size(), t]], null, Color(0.92, 0.95, 1.0) if snowy else Color(0.16, 0.34, 0.2)))
 		xf_snow.append(t)
 	else:
 		_bendables.append(_bend_record(p, [["TreeMeshes", xf_normal.size(), t]], null, Color(0.16, 0.34, 0.2)))

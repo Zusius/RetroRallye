@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Spielszene. Zeichnet und bedient nur; Ablauf und Kamera steuert main.gd
 ## ueber die Signale. Bedienung: ui_* (Tasten, Steuerkreuz, Stick) und Maus.
 
-signal start_requested(stage_id: String)
+signal start_requested(stage_id: String, condition: String)
 signal resume_requested
 signal restart_requested
 signal menu_requested
@@ -26,6 +26,7 @@ const ITEMS := {
 const VOLUME_KEYS := ["master", "engine", "world", "codriver"]
 const LOCKED := ["RALLYE"]
 const COL_LOCKED := Color("767b87")
+const COND_RECT := Rect2(0, 42, 170, 20)
 const SLANT := 0.45
 const SLIDE_TIME := 0.25
 const ROWS := 10
@@ -33,9 +34,11 @@ const SLIDER_X := 16
 const SLIDER_STEP := 11
 
 var settings: Settings
-## Bestenlisten je Etappe (stage_id -> sortierte Eintraege).
+## Bestenlisten je Etappe und Zustand (run_id -> sortierte Eintraege).
 var boards := {}
+var cond: String = Stages.condition         ## auf der Streckenseite gewählter Zustand
 var board_stage: String = Stages.current   ## in der Bestenliste gezeigte Etappe
+var _loading_sub := ""
 var _loading := ""                         ## Name der Etappe, die gerade geladen wird
 
 var page := Page.MAIN
@@ -82,8 +85,9 @@ func close() -> void:
 
 
 ## Ladebild; bleibt stehen, bis die neue Szene uebernimmt.
-func show_loading(title: String) -> void:
+func show_loading(title: String, sub: String) -> void:
 	_loading = title
+	_loading_sub = sub
 
 
 func _items() -> Array:
@@ -122,11 +126,20 @@ func _process(delta: float) -> void:
 		_board_step(1)
 	elif page == Page.BOARD and Input.is_action_just_pressed("ui_left"):
 		_board_step(-1)
+	elif page == Page.STAGES and Input.is_action_just_pressed("ui_right"):
+		_cond_step(1)
+	elif page == Page.STAGES and Input.is_action_just_pressed("ui_left"):
+		_cond_step(-1)
 	_slide_input(delta)
 
 
+func _cond_step(dir: int) -> void:
+	cond = Stages.CONDITIONS[posmod(Stages.CONDITIONS.find(cond) + dir, Stages.CONDITIONS.size())]
+
+
 func _board_step(dir: int) -> void:
-	board_stage = Stages.ORDER[posmod(Stages.ORDER.find(board_stage) + dir, Stages.ORDER.size())]
+	var runs := Stages.all_runs()
+	board_stage = runs[posmod(runs.find(board_stage) + dir, runs.size())]
 	_t = 0.0
 
 
@@ -151,6 +164,10 @@ func _input(event: InputEvent) -> void:
 	if not visible or _loading != "" or not event is InputEventMouse:
 		return
 	var m := (event as InputEventMouse).position * Vector2(PixelCanvas.GRID) / get_viewport().get_visible_rect().size
+	if page == Page.STAGES and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and COND_RECT.has_point(m):
+		_cond_step(-1 if m.x < 96.0 else 1)
+		return
 	var hit := -1
 	for i in _rects.size():
 		if _rects[i].has_point(m) and not _locked(i):
@@ -195,7 +212,7 @@ func _back() -> void:
 
 func _activate() -> void:
 	if page == Page.STAGES and sel < Stages.ORDER.size():
-		start_requested.emit(Stages.ORDER[sel])
+		start_requested.emit(Stages.ORDER[sel], cond)
 		return
 	match _items()[sel]:
 		"ZEITJAGD": _go(Page.STAGES, maxi(0, Stages.ORDER.find(Stages.current)))
@@ -241,7 +258,8 @@ func _paint(p: PixelCanvas) -> void:
 	if _loading != "":
 		p.box(0, 0, 480, 270, p.INK)
 		p.text(_loading, 240, 112, 4, p.YELLOW, false, 1)
-		p.text("STRECKE WIRD GEBAUT", 240, 152, 1, p.WHITE, false, 1)
+		p.text(_loading_sub, 240, 148, 2, p.WHITE, false, 1)
+		p.text("STRECKE WIRD GEBAUT", 240, 172, 1, p.WHITE, false, 1)
 		return
 	if page == Page.BOARD:
 		_paint_board(p)
@@ -312,14 +330,17 @@ func _paint_options(p: PixelCanvas) -> void:
 
 func _paint_stages(p: PixelCanvas) -> void:
 	p.text("ZEITJAGD", 16, 16, 3, p.WHITE)
-	p.text("STRECKE WÄHLEN", 16, 48, 1, p.GREY)
+	p.text("WETTER", 16, 49, 1, p.GREY)
+	p.text("<", 62, 46, 2, p.WHITE)
+	p.text(cond.to_upper(), 112, 46, 2, p.YELLOW, false, 1)
+	p.text(">", 154, 46, 2, p.WHITE)
 	for i in Stages.ORDER.size():
 		var id: String = Stages.ORDER[i]
 		var y := 72 + i * 36
 		var on := i == sel
 		if on:
 			p.box(0, y, 170, 34, p.YELLOW)
-		var list: Array = boards.get(id, [])
+		var list: Array = boards.get(Stages.run_id(id, cond), [])
 		var best := Leaderboard.format_ms(int(list[0].get("time_ms", -1))) if not list.is_empty() else "--:--.--"
 		p.text(Stages.title(id), 16, y + 5, 2, p.INK if on else p.WHITE)
 		p.text(str(Stages.DATA[id].length_km) + " KM   BEST " + best, 16, y + 22, 1, p.INK if on else p.GREY)
@@ -330,7 +351,7 @@ func _paint_board(p: PixelCanvas) -> void:
 	var entries: Array = boards.get(board_stage, [])
 	FlipBoard.case(p, Rect2i(74, 20, 332, 216))
 	p.text("BESTENLISTE", 84, 28, 2, p.YELLOW)
-	p.text("< " + Stages.title(board_stage) + " >", 396, 32, 1, p.GREY, false, 2)
+	p.text("< " + Stages.run_title(board_stage) + " >", 396, 32, 1, p.GREY, false, 2)
 	p.text("PL", 84, 50, 1, p.GREY)
 	p.text("NAME", 110, 50, 1, p.GREY)
 	p.text("ZEIT", 226, 50, 1, p.GREY)

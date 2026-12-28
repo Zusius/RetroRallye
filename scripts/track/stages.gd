@@ -20,8 +20,35 @@ extends RefCounted
 
 const ORDER := ["forstweg", "talrunde", "test_track"]
 
+## Zustände: Winter wie gebaut, Sommer = trockener Asphalt statt Schnee, Regen = alles nass.
+## Der Verlauf ist immer gleich; jeder Zustand hat eigene Bestenliste und Ghosts.
+const CONDITIONS := ["winter", "sommer", "regen"]
+
 static var current := "forstweg"
+static var condition := "winter"
 static var autostart := false     ## nach dem Szenenwechsel direkt losfahren
+
+
+## Kennung für Bestenliste und Ghosts; Winter behält die alten Kennungen.
+static func run_id(id: String, cond: String) -> String:
+	return id if cond == "winter" else id + "_" + cond
+
+
+static func all_runs() -> Array:
+	var list := []
+	for id: String in ORDER:
+		for cond: String in CONDITIONS:
+			list.append(run_id(id, cond))
+	return list
+
+
+## "forstweg_regen" -> "FORSTWEG REGEN"
+static func run_title(run: String) -> String:
+	for id: String in ORDER:
+		for cond: String in CONDITIONS:
+			if run_id(id, cond) == run:
+				return title(id) + " " + cond.to_upper()
+	return title(run)
 
 
 static func title(id: String) -> String:

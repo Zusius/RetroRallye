@@ -181,9 +181,21 @@ func _height(px: float, pz: float, q: Dictionary) -> float:
 	return tb._terrain_height(px, pz, q) + _distant(Vector2(px, pz), q.dist)
 
 
+## Bach (auch der Film auf der Fahrbahn) oder See
+func water_at(p: Vector3) -> bool:
+	var p2 := _v2(p)
+	if not _stream.is_empty():
+		var s := _stream_pos(p2)
+		if absf(s.x) < 2.6 and absf(s.y) < 62.0:
+			return true
+	return not _lake.is_empty() and p.y < float(_lake.level) + 0.3 and _lake_dist(p2) < 1.12
+
+
 ## 0..1: verschneit? Rund um die Schneestraße und oben auf den Bergen.
 func _snowy(p: Vector2, q: Dictionary, h: float) -> float:
 	var n := _dens.get_noise_2dv(p)
+	if not tb.snowy:
+		return smoothstep(230.0, 300.0, h + n * 50.0)   # nur die Gipfel
 	var s := 0.0
 	if q.surface == "snow" or q.get("stub", false):
 		s = 1.0
@@ -399,7 +411,7 @@ func _far_forest() -> void:
 
 ## Verschneite und grüne Bäume mischen sich im Übergang.
 func _snow_tree(p: Vector2, snow: float) -> bool:
-	return snow > clampf(0.5 + 1.1 * _dens.get_noise_2dv(p * 13.0), 0.05, 0.95)
+	return tb.snowy and snow > clampf(0.5 + 1.1 * _dens.get_noise_2dv(p * 13.0), 0.05, 0.95)
 
 
 func _spot_ok(p: Vector2) -> bool:
@@ -672,7 +684,7 @@ func _verge() -> void:
 	var d := 2.0
 	while d < tb.total_length - 2.0:
 		var i := tb._index_at(d)
-		var surf := tb.sample_surface[i]
+		var surf := tb.sample_surface[i] if tb.snowy else "gravel"
 		for side: float in [-1.0, 1.0]:
 			for k in (1 if surf == "snow" else 3):
 				if surf == "snow" and rng.randf() > 0.35:
@@ -794,7 +806,7 @@ func _solid(xf: Transform3D, c: Vector3, s: Vector3) -> void:
 func _house(e: Array) -> void:
 	var xf := _site(e[0], e[1], e[2])
 	var kind: String = e[3]
-	var snow := tb.surface_at(e[0]) == "snow"
+	var snow := tb.snowy and tb.surface_at(e[0]) == "snow"
 	var root := Node3D.new()
 	root.name = "House"
 	root.transform = xf

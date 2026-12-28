@@ -46,7 +46,7 @@ Knoten gegenseitig **immer über Gruppen** finden, nie über feste NodePaths.
 ```gdscript
 class_name Car extends RigidBody3D
 var speed_kmh: float                   # aktuelle Geschwindigkeit, jeden Physik-Tick aktualisiert
-var current_surface: String = "gravel" # "gravel" | "mud" | "snow", vom Untergrund gelesen
+var current_surface: String = "gravel" # Schlüssel aus Car.surfaces, vom Untergrund gelesen
 func reset_to(t: Transform3D) -> void  # setzt Transform, nullt lineare + Winkelgeschwindigkeit
 ```
 
@@ -79,6 +79,8 @@ Jeder befahrbare StaticBody3D trägt das Metadatum `surface` (String):
 | `"gravel"` | Schotter (Standard, mehr Grip) |
 | `"mud"` | Matsch (träge, rutscht weit) |
 | `"snow"` | Schnee (wenig Grip) |
+| `"asphalt"` | trockene Landstraße (meister Grip) |
+| `"asphalt_wet"`, `"gravel_wet"`, `"mud_wet"` | dasselbe im Regen (weniger Grip) |
 
 Setzen: im Inspector „Metadaten hinzufügen“ bzw. in `.tscn` `metadata/surface = "mud"`.
 Lesen (Auto): Collider des Bodenkontakts/Raycasts → `collider.get_meta("surface", "gravel")`. Fehlt das Metadatum, gilt `"gravel"`.
@@ -199,10 +201,12 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 ## Etappen und Landschaft
 
 - `scripts/track/stages.gd`: alle Etappen als Daten (`DATA`, Reihenfolge `ORDER`): Verlauf, Abzweig, Hang, Zuschauer, Häuser, Gipfel, Wiesen, Platz im Hauptmenü (`menu_dist`). `Stages.current` = gebaute Etappe. Neue Etappe = neuer Eintrag.
-- `track_builder.gd` baut in `scenes/track/test_track.tscn` die Etappe `Stages.current` (Szenen- und Knotenname sind historisch). `stage_id` am Track-Knoten bestimmt Bestenliste und Ghosts.
+- `track_builder.gd` baut in `scenes/track/test_track.tscn` die Etappe `Stages.current` (Szenen- und Knotenname sind historisch). `run_id` am Track-Knoten bestimmt Bestenliste und Ghosts.
+- Zustände: `Stages.CONDITIONS` / `Stages.condition` ("winter", "sommer", "regen"). `Stages.run_id(etappe, zustand)` = Kennung; Winter behält die alte (`"forstweg"`), sonst `"forstweg_regen"`. Im Layout und in `surface_at()` heißt die Landstraße immer `"snow"`; ob Schnee liegt, sagt `TrackBuilder.snowy`, den Körper-Untergrund liefert `_real_surface()`. `weather.gd` setzt Himmel, Licht, Nebel und Regen.
+- Wasser: `TrackBuilder.water_at(global)`; `car.gd` senkt damit den Grip je Rad (`wet_tire_loss`, `wet_tire_dry_length`), `splash.gd` macht Tropfen und Geräusch.
 - Etappenwechsel: `main.gd` setzt `Stages.current` und `Stages.autostart` und lädt die Szene neu; danach startet die Etappe direkt.
 - `landscape.gd`: Gelände in drei Stufen (fein bis 55 m, 10-m-Raster bis 290 m, beide befahrbar; 50-m-Raster mit Bergen nur Kulisse), Wald, Häuser, Streckenrand. Bäume bis 24 m neben der Strecke sind fest.
-- Mehrere Schneeabschnitte sind möglich (`_snow_ranges()`); Leitplanke und Hang nur am ersten. `merge` baut eine Einmündung zurück auf die Straße (gespiegelter Abzweig, `_stubs`). `loop`, `lake`, `stream`, `birch` siehe Kopf von `stages.gd`; See und Bach sind reine Optik.
+- Mehrere Schneeabschnitte sind möglich (`_snow_ranges()`); Leitplanke und Hang nur am ersten. `merge` baut eine Einmündung zurück auf die Straße (gespiegelter Abzweig, `_stubs`). `loop`, `lake`, `stream`, `birch` siehe Kopf von `stages.gd`; See und Bach haben keine Kollision (Wasser siehe `water_at`).
 - `terrain: "valley"` (Teststrecke): Mittellinie, Geländeform und feste Hindernisse nicht ändern, sonst passen alte Zeiten und Ghosts nicht mehr.
 - `surface.gdshader`: Untergründe laufen auf Fahrbahn und Boden pixelweise ineinander aus (`SURFACE_BLEND` m vor und hinter dem Wechsel). Reine Optik; `current_surface` und Geräusche wechseln am Körper (`metadata/surface`). Der Grip jedes Rads gleicht sich über `surface_blend_length` (12 m, `car.gd`) an, aber nur beim Wechsel zwischen Fahrbahnkörpern (`metadata/road`); neben der Strecke gilt er sofort.
-- Menü: Signal `start_requested(stage_id)`, `boards` = Bestenlisten je Etappe.
+- Menü: Signal `start_requested(stage_id, condition)`, `boards` = Bestenlisten je `run_id`.

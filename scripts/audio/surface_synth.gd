@@ -18,6 +18,13 @@ const RATE := 22050.0
 const INV_RATE := 1.0 / 22050.0
 const INV_RS := 1.0 / 2147483647.0
 
+## Untergrund -> Anteile (Schotter, Matsch, Schnee-Rauschen). Asphalt rollt leise, nass zischt.
+const MIX := {
+	"gravel": Vector3(1.0, 0.0, 0.0), "mud": Vector3(0.0, 1.0, 0.0), "snow": Vector3(0.0, 0.0, 1.0),
+	"asphalt": Vector3(0.10, 0.0, 0.40), "asphalt_wet": Vector3(0.05, 0.15, 0.85),
+	"gravel_wet": Vector3(0.65, 0.35, 0.15), "mud_wet": Vector3(0.0, 1.0, 0.25),
+}
+
 var level := 0.95
 
 var _rs := 0x2468ACE
@@ -74,10 +81,7 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	var spd := absf(st.speed_kmh)
 
 	# ---------------------------------------- Steuerung
-	var wt := Vector3(1.0 if st.surface == "gravel" else 0.0, 1.0 if st.surface == "mud" else 0.0,
-			1.0 if st.surface == "snow" else 0.0)
-	if wt == Vector3.ZERO:
-		wt = Vector3(1.0, 0.0, 0.0)
+	var wt: Vector3 = MIX.get(st.surface, Vector3(1.0, 0.0, 0.0))
 	var w0 := _w
 	_w = _w.lerp(wt, SynthUtil.smooth_k(0.12, dt))
 	var gnd_t := 1.0 if st.grounded else 0.0

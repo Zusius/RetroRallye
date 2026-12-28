@@ -141,6 +141,14 @@ Einstellbar in den Optionen:
   - Kern-Entscheidung: *Was repariere ich, und womit fahre ich weiter?*
 - Ergebnis: Gesamtzeit für die Rallye-Bestenliste
 
+### 5.3 Daily (Idee für später)
+
+- Jeden Tag eine neue, automatisch erzeugte Etappe mit einem zufälligen Zustand (Winter, Sommer, Regen …)
+- Das Datum dient als Startwert: Alle bekommen am selben Tag dieselbe Strecke, ohne dass Strecken vorproduziert oder verteilt werden müssen
+- Eigene Tages-Bestenliste; passt gut zur Online-Bestenliste
+- Voraussetzung: ein Generator, der Verläufe aus Bausteinen (Kurven, Kuppen, Abzweig, Furt, Sprung) zusammensetzt und prüft, dass sich die Strecke nicht selbst kreuzt und fahrbar ist
+- Zeiten hängen an der Version des Generators, sonst wären alte Tagesstrecken nach einem Update nicht mehr dieselben
+
 ## 6. Inhalte (Version 1)
 
 ### 6.1 Auto
@@ -163,7 +171,9 @@ Einstellbar in den Optionen:
 - **Landschaft bis zum Horizont:** Eine Strecke soll sich wie ein echter Ort anfühlen, nicht wie ein Ausschnitt. Berge in der Ferne, dichter Wald mit hohen Bäumen, Häuser, Weiden und Holzstapel; nirgends ist ein Rand der Welt zu sehen
 - **Talrunde** (gebaut, Matschwald, 3,2 km, gut 2 Minuten): schnelle lange Bögen auf der verschneiten Straße, Kuppe, Abzweig ins Tal, Waldslalom, Matsch mit Bachfurt, Sprung mit Blick auf den See, zurück auf die Straße ins Dorf
 - „Passstraße“ ist für den Schneepass vorgemerkt
-- Jede Etappe hat **feste Bedingungen** (Untergrund, Wetter, Tageszeit), damit Zeiten vergleichbar sind
+- **Zustände** (gebaut): Jede Etappe gibt es im Winter (Schnee auf der Landstraße), im Sommer (trockener Asphalt, mehr Grip) und im Regen (nasser Asphalt, alles rutschiger, trüber Himmel). Der Verlauf bleibt gleich. Weitere Zustände (z. B. Nebel, Nacht, Herbst) sind möglich
+- **Wasser** platscht beim Durchfahren und macht die Reifen kurz nass (weniger Grip, trocknet auf rund 45 m)
+- Jeder Zustand hat eine **eigene Bestenliste** und eigene Ghosts, damit Zeiten vergleichbar sind
 - Eine Rallye in Version 1 = alle 6 Etappen
 
 ### 6.3 Atmosphäre
@@ -247,8 +257,9 @@ Einstellbar in den Optionen:
 2. **Vertical Slice:** eine fertige Etappe im Pixel-Look mit Schaden, Beifahrer und Zeitjagd
 3. **Version 1:** beide Schauplätze, 6 Etappen, Rallye-Modus mit Service, lokale Bestenliste, Eurobeat-Option
 4. **Online:** Bestenliste auf dem VPS
-5. **Karriere:** Saison, Freischaltungen, weitere Autos
-6. **Optional:** Adaptive Trigger für den DualSense (Godot-Erweiterung), Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, wechselndes Wetter
+5. **Daily:** täglich erzeugte Etappe mit zufälligem Zustand (Abschnitt 5.3)
+6. **Karriere:** Saison, Freischaltungen, weitere Autos
+7. **Optional:** Adaptive Trigger für den DualSense (Godot-Erweiterung), Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, Wetterwechsel während der Fahrt
 
 ## 13. Offene Fragen
 
@@ -274,6 +285,7 @@ Einstellbar in den Optionen:
 - Inspiration: Group B, WRC-Spiele; Eurobeat optional beim Fahren
 - Fahrmodell: Sim-Arcade mit echtem Gewicht, vereinfachter Physik und Fahrhilfen-Regler
 - HUD mit Rundinstrumenten und blauer Turbo-Nadel (statt Digitalcockpit); Beifahrer nur als farbige Symbole ohne Schild, kein Beige
+- Strecken in mehreren Zuständen (Winter, Sommer, Regen); Daily mit täglich erzeugter Strecke als späterer Modus
 - Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
 
 **Vorschläge des Designers (änderbar)**
