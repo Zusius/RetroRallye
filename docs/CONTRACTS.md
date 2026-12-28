@@ -126,7 +126,8 @@ assets/{textures,fonts,audio}  docs/
 | `is_grounded: bool`, `wheels_on_ground: int` | Bodenkontakt (≥ 2 Räder) |
 | `boost: float` | Ladedruck 0..1 (Sound/HUD) |
 | `use_player_input: bool` + `input_steer/throttle/brake/handbrake` | `false` → KI, Tests, Replays setzen die Eingaben direkt |
-| `@export steering_assist`, `@export traction_control` | Fahrhilfen 0..1 (Standard 0.3) |
+| `@export steering_assist`, `@export traction_control` | Fahrhilfen 0..1 (Standard 0.15 / 0.3) |
+| `signal collided(body, point, normal, impact_speed)` | Karosseriekontakt mit Nicht-Boden-Körpern; `impact_speed` in m/s entlang der Normalen, Weltkoordinaten, > 1 m/s, max. 1× pro Körper pro 0,2 s, einen Tick verzögert |
 
 `reset_to()` ruft zusätzlich `reset_physics_interpolation()` auf (Physik-Interpolation ist im Projekt an).
 
