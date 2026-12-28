@@ -211,6 +211,7 @@ Einstellbar in den Optionen:
 - Unten rechts: runder Drehzahlmesser mit Gang und Tempo, daneben Ladedruck mit blauer Nadel, die beim Turbo-Flattern zittert
 - Rechter Rand: Streckenlinie von Start bis Ziel mit Auto und Ghost
 - Unten links: Schadensanzeige (Auto-Silhouette mit farbigen Bereichen), nur wenn etwas beschädigt ist
+- Später: wählbare Tachoscheiben (Zifferblatt-Designs), z. B. mit Flammen statt schlichtem Schwarz; passt auch als Freischaltung im Karriere-Modus
 - Eigene Pixelschrift; Creme und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
 
 **Menüs**
