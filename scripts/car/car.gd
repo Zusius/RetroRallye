@@ -292,6 +292,7 @@ class Wheel:
 	var surface: String = "gravel"
 	var spin_angle: float = 0.0
 	var spinning: bool = false
+	var fresh: bool = true      # erster Bodenkontakt nach Spawn/Teleport: keine Einfedergeschwindigkeit
 	var long_speed: float = 0.0
 
 
@@ -310,6 +311,9 @@ var _last_emit := {}              # instance_id -> Zeit des letzten Signals
 var _phys_time := 0.0
 var _pending_collisions: Array = []
 var _pending_ground_hits: Array = []
+## Nach Spawn/Teleport: so lange keine Lande-/Aufschlagschaeden und keine collided-Signale (s).
+const RESET_GRACE_TIME := 0.3
+var _reset_grace: float = RESET_GRACE_TIME
 # Schaden intern
 var _corner_damage: Array[float] = [0.0, 0.0, 0.0, 0.0]   # FL, FR, RL, RR (Federung je Ecke)
 var _steer_pull_dir: float = 0.0                          # -1 zieht links, +1 rechts
@@ -347,6 +351,7 @@ func _ready() -> void:
 		_wheels.append(w)
 	_wheelbase = absf(_wheels[0].mount.z - _wheels[2].mount.z)
 	_setup_damage_visuals()
+	_reset_grace = RESET_GRACE_TIME
 
 
 func _input(event: InputEvent) -> void:
@@ -361,6 +366,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_reset_grace = maxf(_reset_grace - delta, 0.0)
 	_emit_pending_collisions()
 	if use_player_input:
 		_read_player_input(delta)
@@ -446,6 +452,7 @@ func _physics_process(delta: float) -> void:
 		var prev := w.compression
 		if hit.is_empty():
 			w.grounded = false
+			w.fresh = false     # Rad haengt frei: Federweg 0 ist ab jetzt der korrekte Vortick-Wert
 			w.compression = 0.0
 			w.spring_force = 0.0
 			continue
@@ -456,6 +463,10 @@ func _physics_process(delta: float) -> void:
 		var dist := origin.distance_to(hit.position) - ray_start_offset
 		w.compression = clampf(ray_len - dist, 0.0, ray_len + ray_start_offset)
 		var comp_vel := (w.compression - prev) / delta
+		if w.fresh:
+			# Erster Kontakt nach Teleport: Vortick-Wert gehoert zur alten Position
+			comp_vel = 0.0
+			w.fresh = false
 		var susp_dmg := float(damage["suspension"])
 		var damping := (damping_compression if comp_vel > 0.0 else damping_rebound) * (1.0 - suspension_damping_loss * susp_dmg)
 		# Beschaedigte Ecke sackt ab (kuerzere Feder) und arbeitet unruhig
@@ -468,7 +479,7 @@ func _physics_process(delta: float) -> void:
 		if over > 0.0:
 			f_susp += bump_stop_stiffness * over * over + bump_stop_damping * maxf(comp_vel, 0.0)
 			# Harte Landung: Durchschlag in den Endanschlag beschaedigt die Federung dieser Ecke
-			if comp_vel > landing_damage_speed and _landing_cooldown[w.index] <= 0.0:
+			if comp_vel > landing_damage_speed and _landing_cooldown[w.index] <= 0.0 and _reset_grace <= 0.0:
 				_landing_cooldown[w.index] = 0.4
 				_damage_landing(w.index, comp_vel)
 		w.spring_force = clampf(f_susp, 0.0, max_suspension_force)
@@ -613,7 +624,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var impact := absf((v_prev - col_vel).dot(nrm))
 		if col.has_meta("surface"):
 			# Boden: kein Signal, keine Reibung; nur heftiges Aufschlagen (Ueberschlag) gibt Schaden
-			if impact > ground_damage_min_impact and _phys_time - float(_last_emit.get(id, -1.0e9)) >= 0.4:
+			if _reset_grace <= 0.0 and impact > ground_damage_min_impact and _phys_time - float(_last_emit.get(id, -1.0e9)) >= 0.4:
 				_last_emit[id] = _phys_time
 				_pending_ground_hits.append([p, impact])
 			continue
@@ -638,7 +649,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 					state.apply_impulse(-v_t / vt_len * jt, p - state.transform.origin)
 
 		# Neuer Kontakt oder harter Nachschlag; pro Koerper hoechstens alle collision_cooldown s
-		if impact > collision_min_impact and _phys_time - float(_last_emit.get(id, -1.0e9)) >= collision_cooldown:
+		if _reset_grace <= 0.0 and impact > collision_min_impact and _phys_time - float(_last_emit.get(id, -1.0e9)) >= collision_cooldown:
 			_last_emit[id] = _phys_time
 			if col is Node:
 				_pending_collisions.append([col, p, nrm, impact])
@@ -948,9 +959,16 @@ func reset_to(t: Transform3D) -> void:
 	_prev_lin_vel = Vector3.ZERO
 	_prev_ang_vel = Vector3.ZERO
 	_contacts_prev = {}
+	# Teleport ist kein Aufprall: Kontakte/Ereignisse verwerfen, Lande-/Aufschlagschaden kurz sperren
+	_pending_collisions.clear()
+	_pending_ground_hits.clear()
+	_reset_grace = RESET_GRACE_TIME
+	for i in 4:
+		_landing_cooldown[i] = RESET_GRACE_TIME
 	for w in _wheels:
 		w.compression = 0.0
 		w.grounded = false
+		w.fresh = true
 
 
 # ---------------------------------------------------------------------------
