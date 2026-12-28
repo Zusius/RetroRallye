@@ -147,6 +147,7 @@ Einstellbar in den Optionen:
 
 - **Falke B8**: ein fiktives Auto im Stil der Group-B-Monster der 80er: kantige Karosserie, riesiger Heckflügel, Turbo-Zischen, Fehlzündungen, Flammen aus dem Auspuff
 - Aussehen: klobig mit klaren Konturen, Rot mit gelben Streifen, Verbreiterungen in Wagenfarbe, vier runde Zusatzscheinwerfer, goldene Fünfspeichenfelgen, Startnummer 8
+- Lackierung: Rot/Gelb ist gesetzt. Ideen für später, z. B. als Freischaltung im Karriere-Modus: Weiß/Rot/Gelb, Blau/Gelb (Achtung: Ghost ist auch blau), Schwarz/Gold, Gelb/Schwarz, Grün/Weiß mit Orange
 - Keine echten Modelle oder Marken
 - Alle Spieler fahren dasselbe Auto, damit die Bedingungen gleich sind
 
