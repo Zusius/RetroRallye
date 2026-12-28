@@ -133,6 +133,9 @@ var input_handbrake: float = 0.0
 @export var wheelspin_lateral_factor: float = 0.9
 ## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.
 @export_range(0.0, 0.5) var load_sensitivity: float = 0.08
+## Wechselt der Untergrund auf der Fahrbahn, gleicht sich der Grip jedes Rads
+## ueber diese Strecke an (m). Neben der Strecke gilt er sofort.
+@export var surface_blend_length: float = 12.0
 ## Untergruende: grip (Reibwert), peak_slip (Grad, vorne), peak_slip_rear (Grad, hinten;
 ## kleiner = Heck kommt frueher), tail (Grip weit nach dem Peak, hoeher = Drift haltbarer),
 ## rolling (Rollwiderstand), drag (geschwindigkeitsabh. Zusatzbremsung, Matsch).
@@ -314,6 +317,10 @@ class Wheel:
 	var contact: Vector3 = Vector3.ZERO
 	var normal: Vector3 = Vector3.UP
 	var surface: String = "gravel"
+	var params: Dictionary = {}       # Reifenwerte des Untergrunds, im Uebergang gemischt
+	var blend_from: Dictionary = {}   # Werte beim Verlassen des alten Untergrunds, leer = kein Uebergang
+	var blend: float = 0.0
+	var on_road: bool = false
 	var spin_angle: float = 0.0
 	var spinning: bool = false
 	var fresh: bool = true      # erster Bodenkontakt nach Spawn/Teleport: keine Einfedergeschwindigkeit
@@ -511,9 +518,11 @@ func _physics_process(delta: float) -> void:
 				_damage_landing(w.index, comp_vel)
 		w.spring_force = clampf(f_susp, 0.0, max_suspension_force)
 		var col: Object = hit.collider
+		var old_surface := w.surface
 		w.surface = str(col.get_meta("surface", "gravel")) if col != null else "gravel"
 		if not surfaces.has(w.surface):
 			w.surface = "gravel"
+		_blend_surface(w, old_surface, col != null and col.has_meta("road"), planar_speed * delta)
 		counts[w.surface] = int(counts.get(w.surface, 0)) + 1
 	is_grounded = wheels_on_ground >= 2
 	_update_current_surface(counts)
@@ -549,7 +558,7 @@ func _physics_process(delta: float) -> void:
 		var vy := pv.dot(wheel_side)
 		w.long_speed = vx
 
-		var surf: Dictionary = surfaces[w.surface]
+		var surf: Dictionary = w.params
 		var mu := float(surf.get("grip", 1.0)) * tire_grip * (front_grip_factor if w.front else rear_grip_factor) \
 				* (1.0 - suspension_grip_loss * float(damage["suspension"]))
 		if not w.front:
@@ -626,7 +635,7 @@ func _physics_process(delta: float) -> void:
 	if hs > 0.0 and hs_yaw_damping > 0.0 and fwd_speed > 3.0 and is_grounded:
 		var yr := angular_velocity.dot(up)
 		var want := -fwd_speed * tan(driver_steer_rad) / _wheelbase
-		var mu_hs := float((surfaces[current_surface] as Dictionary).get("grip", 1.0)) * tire_grip
+		var mu_hs := _surface_grip() * tire_grip
 		var cap := mu_hs * 9.8 / maxf(planar_speed, 1.0)
 		want = clampf(want, -cap, cap)
 		var over_yaw := yr - want
@@ -641,7 +650,7 @@ func _physics_process(delta: float) -> void:
 		var yaw_rate := angular_velocity.dot(up)
 		var desired := -fwd_speed * tan(driver_steer_rad) / _wheelbase
 		# Mehr als der Grip hergibt, ist nicht "gewollt": Soll-Gierrate auf mu*g/v begrenzen
-		var mu_now := float((surfaces[current_surface] as Dictionary).get("grip", 1.0)) * tire_grip
+		var mu_now := _surface_grip() * tire_grip
 		var yaw_cap := mu_now * 9.8 / maxf(planar_speed, 1.0) * 1.15
 		desired = clampf(desired, -yaw_cap, yaw_cap)
 		var excess := yaw_rate - desired
@@ -1076,6 +1085,8 @@ func reset_to(t: Transform3D) -> void:
 		w.compression = 0.0
 		w.grounded = false
 		w.fresh = true
+		w.on_road = false
+		w.blend_from = {}
 
 
 # ---------------------------------------------------------------------------
@@ -1192,6 +1203,54 @@ func _grip_curve(alpha_deg: float, peak_deg: float, tail: float) -> float:
 		return sin(a * PI * 0.5)
 	var t := clampf((a - 1.0) / maxf(tire_falloff_width, 0.01), 0.0, 1.0)
 	return lerpf(1.0, tail, smoothstep(0.0, 1.0, t))
+
+
+func _blend_surface(w: Wheel, old_surface: String, road: bool, moved: float) -> void:
+	var target: Dictionary = surfaces[w.surface]
+	if not (road and w.on_road):
+		w.blend_from = {}
+	elif w.surface != old_surface:
+		w.blend_from = w.params
+		w.blend = 0.0
+	w.on_road = road
+	if not w.blend_from.is_empty():
+		w.blend += moved / maxf(surface_blend_length, 0.01)
+		if w.blend >= 1.0:
+			w.blend_from = {}
+	if w.blend_from.is_empty():
+		w.params = target
+		return
+	var k := smoothstep(0.0, 1.0, w.blend)
+	var mixed := {}
+	for key: String in ["grip", "rolling", "drag", "peak_slip", "tail", "peak_slip_rear", "tail_rear"]:
+		mixed[key] = lerpf(_surface_value(w.blend_from, key), _surface_value(target, key), k)
+	w.params = mixed
+
+
+func _surface_value(s: Dictionary, key: String) -> float:
+	match key:
+		"grip": return float(s.get(key, 1.0))
+		"rolling": return float(s.get(key, 0.015))
+		"drag": return float(s.get(key, 0.0))
+		"peak_slip": return float(s.get(key, 8.0))
+		"tail": return float(s.get(key, 0.8))
+		"peak_slip_rear": return float(s.get(key, s.get("peak_slip", 8.0)))
+	return float(s.get(key, s.get("tail", 0.8)))
+
+
+## Grip fuers ganze Auto: im Uebergang der Schnitt der Raeder am Boden.
+func _surface_grip() -> float:
+	var sum := 0.0
+	var n := 0
+	var blending := false
+	for w in _wheels:
+		if w.grounded:
+			sum += float(w.params.get("grip", 1.0))
+			n += 1
+			blending = blending or not w.blend_from.is_empty()
+	if blending:
+		return sum / n
+	return float((surfaces[current_surface] as Dictionary).get("grip", 1.0))
 
 
 func _update_current_surface(counts: Dictionary) -> void:

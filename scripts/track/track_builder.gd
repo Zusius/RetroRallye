@@ -735,6 +735,7 @@ func _build_road() -> void:
 		mesh.surface_set_material(0, _mats.road)
 		counter[key] = int(counter.get(key, 0)) + 1
 		var body := _static_body("Road_%s_%d" % [key, counter[key]], surf)
+		body.set_meta("road", true)   # Grip gleicht sich hier beim Wechsel an (car.gd)
 		_add_mesh_and_trimesh(body, mesh)
 		s = i
 
