@@ -159,11 +159,11 @@ var input_handbrake: float = 0.0
 @export var surfaces: Dictionary = {
 	"gravel": {"grip": 1.33, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0, "power_slide": 0.32},
 	"mud": {"grip": 1.02, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.04, "drag": 0.003},
-	"snow": {"grip": 0.8, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.02, "drag": 0.0},
+	"snow": {"grip": 0.86, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.02, "drag": 0.0},
 	"asphalt": {"grip": 1.5, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.86, "rolling": 0.012, "drag": 0.0, "power_slide": 0.32},
 	"asphalt_wet": {"grip": 1.1, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.86, "rolling": 0.014, "drag": 0.0, "power_slide": 0.32},
 	"gravel_wet": {"grip": 1.12, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.88, "rolling": 0.02, "drag": 0.001, "power_slide": 0.32},
-	"snow_storm": {"grip": 0.74, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.025, "drag": 0.001},
+	"snow_storm": {"grip": 0.8, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.025, "drag": 0.001},
 	"snow_deep": {"grip": 0.6, "peak_slip": 7.0, "peak_slip_rear": 5.5, "tail": 0.9, "tail_rear": 0.8, "rolling": 0.05, "drag": 0.004},
 	"gravel_snow": {"grip": 1.08, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.88, "rolling": 0.02, "drag": 0.001, "power_slide": 0.32},
 	"mud_snow": {"grip": 0.9, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.045, "drag": 0.004},
