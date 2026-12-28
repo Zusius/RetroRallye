@@ -1,5 +1,5 @@
 extends RefCounted
-## Spieleinstellungen (user://settings.cfg). Lautstaerken je Audio-Bus und Fahrhilfen.
+## Spieleinstellungen (user://settings.cfg). Spielername, Lautstaerken je Audio-Bus und Fahrhilfen.
 ## Stufe 7 entspricht der Grundmischung aus default_bus_layout.tres bzw. codriver.gd.
 
 const PATH := "user://settings.cfg"
@@ -21,6 +21,10 @@ const ASSISTS := {
 	"traction": [0.0, 0.3, 0.65, 1.0],
 }
 
+const NAME_MAX := 11               ## so viele Kacheln hat die Bestenliste
+const NAME_CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789-"
+
+var player := ""                   ## leer = noch nie eingegeben
 var levels := {}
 var assists := {}
 static var _base_db := {}          ## statisch: übersteht den Wechsel der Etappe
@@ -38,9 +42,19 @@ func _init() -> void:
 			if i >= 0 and not _base_db.has(bus):
 				_base_db[bus] = AudioServer.get_bus_volume_db(i)
 		_apply(key)
+	player = clean_name(str(cf.get_value("player", "name", "")))
 	for key: String in ASSISTS:
 		var raw: Variant = cf.get_value("assists", key, ASSIST_BASE)
 		assists[key] = clampi(int(raw), 0, ASSIST_NAMES.size() - 1) if (raw is int or raw is float) else ASSIST_BASE
+
+
+## Nur Zeichen, die die Pixelschrift kennt, höchstens NAME_MAX
+static func clean_name(s: String) -> String:
+	var out := ""
+	for c in s.to_upper():
+		if c in NAME_CHARS or c == " " and out != "":
+			out += c
+	return out.left(NAME_MAX).strip_edges()
 
 
 ## Stärke 0..1 für das Auto
@@ -58,6 +72,7 @@ func save() -> void:
 	cf.load(PATH)
 	for key: String in levels:
 		cf.set_value("volume", key, levels[key])
+	cf.set_value("player", "name", player)
 	for key: String in assists:
 		cf.set_value("assists", key, assists[key])
 	var err := cf.save(PATH)

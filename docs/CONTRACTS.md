@@ -197,7 +197,7 @@ Von main.gd als Kind "CarAudio" instanziert; findet das Auto über `player_car`.
 Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6), SFX (−12) ← Engine (+3), Surface (−3), Impacts (−1); CoDriver (−24, Funk ist nebensächlich, Symbole tragen die Info; Pegel setzt codriver.gd) → Master. Menü-Lautstärkeregler regeln diese Busse.
 
 ### Hauptmenü und Pause
-`main.gd`: `open_main_menu()`, `start_stage()`, Export `start_in_menu` (false = Tests starten direkt am Start). Im Hauptmenü sind HUD, Beifahrer und Ghost-System aus, das Auto steht als Kulisse. `pause` hält den Baum an. `scripts/ui/main_menu.gd` zeichnet und meldet nur Signale; Bedienung über `ui_*` (X/O werden dort ergänzt) und Maus. `scripts/core/settings.gd` speichert in `user://settings.cfg` Lautstärken (0–10, 7 = Grundmischung) und die Stufen der Fahrhilfen (`ASSISTS`, 0–3, 1 = Standard). `scripts/ui/flip_board.gd`: gemeinsame Klapptafel-Bausteine.
+`main.gd`: `open_main_menu()`, `start_stage()`, Export `start_in_menu` (false = Tests starten direkt am Start). Im Hauptmenü sind HUD, Beifahrer und Ghost-System aus, das Auto steht als Kulisse. `pause` hält den Baum an. `scripts/ui/main_menu.gd` zeichnet und meldet nur Signale; Bedienung über `ui_*` (X/O werden dort ergänzt) und Maus. `scripts/core/settings.gd` speichert in `user://settings.cfg` Lautstärken (0–10, 7 = Grundmischung) die Stufen der Fahrhilfen (`ASSISTS`, 0–3, 1 = Standard) und den Spielernamen (`player`; leer = Menü öffnet zuerst die Seite `NAME`). `scripts/ui/flip_board.gd`: gemeinsame Klapptafel-Bausteine.
 
 ## Rallye
 

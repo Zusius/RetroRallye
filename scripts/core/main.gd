@@ -359,6 +359,8 @@ func _setup_menu() -> void:
 	_menu.quit_requested.connect(get_tree().quit)
 	_menu.volume_changed.connect(_on_volume_changed)
 	_menu.assists_changed.connect(_apply_assists)
+	_menu.name_changed.connect(_apply_name)
+	_apply_name()
 	_apply_assists()
 	_menu_cam = Camera3D.new()
 	_menu_cam.name = "MenuCamera"
@@ -415,6 +417,12 @@ func _update_menu_camera(delta: float) -> void:
 	var high := 0.75 + sin(_menu_t * 0.17) * 0.12
 	_menu_cam.global_position = o + b.x * side + Vector3.UP * high - b.z * 5.0
 	_menu_cam.look_at(o + b.x * 1.7 + Vector3.UP * 0.9)
+
+
+func _apply_name() -> void:
+	var ghosts := get_node_or_null("GhostSystem")
+	if ghosts and _menu.settings.player != "":
+		ghosts.player_name = _menu.settings.player
 
 
 func _apply_assists() -> void:

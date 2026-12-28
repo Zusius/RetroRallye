@@ -262,7 +262,8 @@ Einstellbar in den Optionen:
 - Daily: Datum, Name, Länge und Wetter der Tagesstrecke, erster Versuch und Bestzeit
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
 - Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
-- Optionen: Lautstärken und Fahrhilfen (gebaut); später Steuerung, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
+- Beim ersten Start fragt das Spiel nach dem Namen für die Bestenliste (bis 11 Zeichen; tippen oder Buchstabenfeld am Controller), später änderbar in den Optionen
+- Optionen: Lautstärken, Fahrhilfen und Name (gebaut); später Steuerung, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
 - Wenig Klicks bis zur Strecke
 
 ## 11. Technik
