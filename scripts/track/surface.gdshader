@@ -7,6 +7,7 @@ shader_type spatial;
 // Untergrund aus der Karte splat (r Schnee, g Matsch, b Abdeckung).
 
 uniform bool road = false;
+uniform float snow_cover = 0.0;   // Schneesturm: so viel ist zusätzlich zugeweht
 uniform float wet = 0.0;   // 1 = Regen: dunkler, glänzend, mit Pfützen auf der Fahrbahn
 uniform sampler2D tex_gravel : source_color, filter_nearest, repeat_enable;
 uniform sampler2D tex_mud : source_color, filter_nearest, repeat_enable;
@@ -65,21 +66,24 @@ void fragment() {
 			vec2 uv = vec2(UV.x, UV2.x / 9.5);
 			c = COLOR.b > hash(cell + 91.0) ? texture(tex_dirty, uv).rgb : texture(tex_snow, uv).rgb;
 		} else if (edge < 3.0 && hash(cell + 37.0) > 0.25 + 0.25 * floor(edge)) {
-			c = ground(pos.xz, COLOR.rg, mix(grain, patches, 0.45));   // ausgefranster Rand
+			c = ground(pos.xz, max(COLOR.rg, vec2(snow_cover * 3.0, 0.0)), mix(grain, patches, 0.45));   // ausgefranster Rand
 		} else {
 			vec2 uv = vec2(UV.x, UV2.x / 8.5);
 			c = COLOR.g > t ? texture(tex_mud, uv).rgb : texture(tex_gravel, uv).rgb;
 		}
+		if (snow_cover > 0.0 && COLOR.r <= t && mix(hash(cell + 13.0), blobs(vec2(UV.x * 5.0, UV2.x * 0.35)), 0.7) < snow_cover + 0.35 * abs(UV.x - 0.5)) {
+			c = texture(ground_snow, pos.xz / 4.0).rgb;
+		}
 	} else {
 		vec3 s = texture(splat, (pos.xz - splat_rect.xy) / splat_rect.zw).rgb;
-		c = ground(pos.xz, s.rg / max(s.b, 0.01), mix(grain, patches, 0.45)) * UV2.x;
+		c = ground(pos.xz, max(s.rg / max(s.b, 0.01), vec2(snow_cover * 1.1, 0.0)), mix(grain, patches, 0.45)) * UV2.x;
 		c = mix(c, to_linear(COLOR.rgb) * texture(far_grain, pos.xz / 12.0).rgb, COLOR.a);
 	}
 	ROUGHNESS = 1.0;
 	if (wet > 0.0) {
-		c *= road ? 0.66 : 0.80;
-		ROUGHNESS = road ? 0.38 : 0.85;
-		if (road && blobs(floor(vec2(UV.x * 32.0, UV2.x * 3.6)) * 0.13 + 40.0) > 0.70) {
+		c *= mix(1.0, road ? 0.66 : 0.80, wet);
+		ROUGHNESS = mix(1.0, road ? 0.38 : 0.85, wet);
+		if (road && wet > 0.75 && blobs(floor(vec2(UV.x * 32.0, UV2.x * 3.6)) * 0.13 + 40.0) > 0.70) {
 			c = c * 0.55 + vec3(0.03, 0.04, 0.05);
 			ROUGHNESS = 0.06;
 		}

@@ -114,7 +114,11 @@ func _process(delta: float) -> void:
 	if _wait_release:
 		_wait_release = Input.is_action_pressed("ui_accept") or Input.is_action_pressed("ui_cancel") or Input.is_action_pressed("pause")
 		return
-	if Input.is_action_just_pressed("ui_down"):
+	if page == Page.BOARD and Input.is_action_just_pressed("ui_down"):
+		_board_step(0, 1)
+	elif page == Page.BOARD and Input.is_action_just_pressed("ui_up"):
+		_board_step(0, -1)
+	elif Input.is_action_just_pressed("ui_down"):
 		_move(1)
 	elif Input.is_action_just_pressed("ui_up"):
 		_move(-1)
@@ -137,9 +141,12 @@ func _cond_step(dir: int) -> void:
 	cond = Stages.CONDITIONS[posmod(Stages.CONDITIONS.find(cond) + dir, Stages.CONDITIONS.size())]
 
 
-func _board_step(dir: int) -> void:
-	var runs := Stages.all_runs()
-	board_stage = runs[posmod(runs.find(board_stage) + dir, runs.size())]
+## Bestenliste: links/rechts = Strecke, hoch/runter = Wetter
+func _board_step(dir: int, weather := 0) -> void:
+	var n := Stages.CONDITIONS.size()
+	var at: int = maxi(0, Stages.all_runs().find(board_stage))
+	var stage: String = Stages.ORDER[posmod(at / n + dir, Stages.ORDER.size())]
+	board_stage = Stages.run_id(stage, Stages.CONDITIONS[posmod(at % n + weather, n)])
 	_t = 0.0
 
 
@@ -330,9 +337,10 @@ func _paint_options(p: PixelCanvas) -> void:
 
 func _paint_stages(p: PixelCanvas) -> void:
 	p.text("ZEITJAGD", 16, 16, 3, p.WHITE)
-	p.text("WETTER", 16, 49, 1, p.GREY)
+	var hard := cond in Stages.HARD
+	p.text("SCHWER" if hard else "WETTER", 16, 49, 1, p.RED if hard else p.GREY)
 	p.text("<", 62, 46, 2, p.WHITE)
-	p.text(cond.to_upper(), 112, 46, 2, p.YELLOW, false, 1)
+	p.text(cond.to_upper(), 112, 46, 2, p.RED if hard else p.YELLOW, false, 1)
 	p.text(">", 154, 46, 2, p.WHITE)
 	for i in Stages.ORDER.size():
 		var id: String = Stages.ORDER[i]

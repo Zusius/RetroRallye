@@ -30,6 +30,7 @@ const HANG_SIDE := -1.0           ## Hangseite (links) im Schnee-Abschnitt, dort
 const Stages := preload("res://scripts/track/stages.gd")
 const Landscape := preload("res://scripts/track/landscape.gd")
 
+const FinishBale := preload("res://scripts/track/finish_bale.gd")
 const Weather := preload("res://scripts/track/weather.gd")
 const SURFACE_SHADER := preload("res://scripts/track/surface.gdshader")
 const SURFACE_BLEND := 14.0        ## Untergründe laufen so weit vor und hinter dem Wechsel aus (Optik)
@@ -66,6 +67,7 @@ var guardrail_points := PackedVector3Array()     ## Stützpunkte der Leitplanke
 var hang_start := 0.0
 ## Bergstrecke: [von m, bis m, Seite bzw. Gefälle], siehe stages.gd
 var rails: Array[Vector3] = []
+var drifts: Array[Vector3] = []          ## Verwehungen im Schneesturm
 var walls: Array[Vector3] = []
 var tilts: Array[Vector3] = []
 var stub_points := PackedVector3Array()  ## Mittellinie der gesperrten Straßenfortsetzung
@@ -127,12 +129,14 @@ func water_at(p: Vector3) -> bool:
 ## Tatsächlicher Untergrund für die Physik je nach Zustand. Fahrbahnen der
 ## Landstraße heißen im Layout immer "snow".
 func _real_surface(surface: String, road: bool) -> String:
+	if condition == "sturm":
+		return {"snow": "snow_storm", "gravel": "gravel_snow", "mud": "mud_snow"}.get(surface, surface)
 	if snowy or surface == "":
 		return surface
 	var s := surface
 	if s == "snow":
 		s = "asphalt" if road else "mud"
-	return s + "_wet" if condition == "regen" else s
+	return s + "_wet" if condition in ["regen", "nebel"] else s
 
 
 func get_length() -> float:
@@ -228,7 +232,7 @@ func build() -> void:
 	if _gen != null and is_instance_valid(_gen):
 		_gen.free()
 	def = Stages.DATA[stage_id]
-	snowy = condition == "winter"
+	snowy = condition in ["winter", "sturm"]
 	run_id = Stages.run_id(stage_id, condition)
 	layout = def.layout
 	junction_segment = def.junction
@@ -251,6 +255,7 @@ func build() -> void:
 	_mm_by_name.clear()
 	furniture_positions.clear()
 	guardrail_points.clear()
+	drifts.clear()
 	rock_positions.clear()
 	obstacle_positions.clear()
 	_reserved.clear()
@@ -262,7 +267,10 @@ func build() -> void:
 	_land = Landscape.new(self)
 	_build_materials()
 	_build_road()
+	if condition == "sturm":
+		_build_drifts()
 	_build_terrain()
+	_build_finish_bale()
 	_place_markers()
 	_build_banners()
 	_build_spectator_zones()
@@ -285,6 +293,7 @@ func build() -> void:
 		var weather := Weather.new()
 		weather.name = "Weather"
 		weather.condition = condition
+		weather.track = self
 		_gen.add_child(weather)
 	if not Engine.is_editor_hint():
 		print("TrackBuilder: Strecke %.0f m in %d ms aufgebaut (%d Bäume)." % [
@@ -460,6 +469,77 @@ func _use_stub(k: int) -> void:
 	_stub_forward = _stubs[k].forward
 
 
+func _build_finish_bale() -> void:
+	var bale := FinishBale.new()
+	bale.name = "FinishBale"
+	var straw: StandardMaterial3D = _mats["hay"].duplicate()
+	straw.uv1_scale = Vector3(5.0, 7.0, 1.0)   # riesiger Ballen, trotzdem kleine Pixel
+	bale.hay = straw
+	bale.band = _mat(_tex_noise(16, Color(0.86, 0.13, 0.10), 0.05, 97))
+	bale.transform = transform_at(total_length)
+	bale.position = points[points.size() - 1]
+	_gen.add_child(bale)
+
+
+## Schneesturm: Verwehungen, die von einer Seite in die Fahrbahn ragen. Dort ist
+## wenig Grip, daneben bleibt eine freie Spur. Immer an denselben Stellen.
+func _build_drifts() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = int(def.seed) + 505
+	var mat := _mat(_tex_noise(32, Color(0.93, 0.95, 1.0), 0.025, 98))
+	var stay_clear: Array[float] = [segment_start[junction_segment]]
+	if def.has("merge"):
+		stay_clear.append(segment_start[int(def.merge)])
+	if def.has("stream"):
+		stay_clear.append(def.stream.at)
+	var d := start_dist + 90.0
+	var side := 1.0
+	while d < finish_dist - 60.0:
+		var length := r.randf_range(15.0, 25.0)
+		var cover := r.randf_range(0.50, 0.72)      # Anteil der Fahrbahnbreite
+		var gap := r.randf_range(90.0, 170.0)
+		side = -side if r.randf() < 0.65 else side
+		var ok := true
+		for c in stay_clear:
+			ok = ok and (d + length < c - 45.0 or d > c + 60.0)
+		for k in range(0, int(length), 3):
+			ok = ok and absf(curvature[_index_at(d + k)]) < 0.022
+		if not ok:
+			d += 20.0
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rows := int(length)
+		var cols := 7
+		for a in rows + 1:
+			var i := _index_at(d + a)
+			var outer := half_widths[i] + SHOULDER
+			var t := float(a) / rows
+			var reach := outer * 2.0 * cover * pow(sin(PI * clampf(t, 0.02, 0.98)), 0.5) + r.randf_range(-0.35, 0.35)
+			for b in cols:
+				var u := float(b) / (cols - 1)
+				var lat := side * (outer - maxf(reach, 0.3) * u)
+				var crown := CROWN * (1.0 - pow(lat / outer, 2.0))
+				var bump := 0.02 + 0.07 * sin(PI * t) * (1.0 - u * u)
+				st.set_uv(Vector2(lat, float(a)) / 4.0)
+				st.add_vertex(points[i] + _right_at(i) * lat + Vector3.UP * (crown + bump))
+		for a in rows:
+			for b in cols - 1:
+				var p0 := a * cols + b
+				var quad := [p0, p0 + 1, p0 + cols, p0 + 1, p0 + cols + 1, p0 + cols] if side > 0.0 \
+						else [p0, p0 + cols, p0 + 1, p0 + 1, p0 + cols, p0 + cols + 1]
+				for v: int in quad:
+					st.add_index(v)
+		st.generate_normals()
+		var mesh := st.commit()
+		mesh.surface_set_material(0, mat)
+		var body := _static_body("RoadDrift%d" % int(d), "snow_deep")
+		body.set_meta("road", true)
+		_add_mesh_and_trimesh(body, mesh)
+		drifts.append(Vector3(d, d + length, side))
+		d += length + gap
+
+
 ## Anteile bei Lauflänge d: r Schnee, g Matsch, b schmutziger Schnee (Rest Schotter).
 func surface_mix(d: float, blend := SURFACE_BLEND) -> Color:
 	var c := Color(0, 0, 0)
@@ -545,7 +625,8 @@ func _build_materials() -> void:
 		"ground_forest": _tex_ground("forest"), "ground_mud": _tex_ground("mud"),
 		"ground_snow": _tex_ground("snow" if snowy else "forest"), "far_grain": Landscape.grain(self)}
 	for n: String in ["road", "ground"]:
-		_mats[n].set_shader_parameter("wet", 1.0 if condition == "regen" else 0.0)
+		_mats[n].set_shader_parameter("wet", {"regen": 1.0, "nebel": 0.55}.get(condition, 0.0))
+		_mats[n].set_shader_parameter("snow_cover", 0.0 if condition != "sturm" else (0.42 if n == "road" else 1.0))
 	for n: String in tex:
 		_mats.road.set_shader_parameter(n, tex[n])
 		_mats.ground.set_shader_parameter(n, tex[n])
@@ -939,6 +1020,19 @@ func _add_mesh_and_trimesh(body: StaticBody3D, mesh: ArrayMesh) -> void:
 # ---------------------------------------------------------------------
 
 func _terrain_height(px: float, pz: float, q: Dictionary) -> float:
+	var y := _shape_height(px, pz, q)
+	if float(q.along) < total_length - 25.0:
+		return y
+	# Ebener Auslauf hinter dem Ziel
+	var end := points[points.size() - 1]
+	var f := Vector2(forwards[forwards.size() - 1].x, forwards[forwards.size() - 1].z).normalized()
+	var rel := Vector2(px - end.x, pz - end.z)
+	var lat := absf(rel.dot(Vector2(-f.y, f.x)))
+	var on := rel.dot(f)
+	return lerpf(y, end.y, smoothstep(-8.0, 1.0, on) * (1.0 - smoothstep(26.0, 42.0, on)) * (1.0 - smoothstep(14.0, 24.0, lat)))
+
+
+func _shape_height(px: float, pz: float, q: Dictionary) -> float:
 	if def.terrain == "open":
 		return _land.open_height(px, pz, q)
 	var d := minf(q.dist, TERRAIN_REACH)

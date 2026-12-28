@@ -80,7 +80,8 @@ Jeder befahrbare StaticBody3D trägt das Metadatum `surface` (String):
 | `"mud"` | Matsch (träge, rutscht weit) |
 | `"snow"` | Schnee (wenig Grip) |
 | `"asphalt"` | trockene Landstraße (meister Grip) |
-| `"asphalt_wet"`, `"gravel_wet"`, `"mud_wet"` | dasselbe im Regen (weniger Grip) |
+| `"asphalt_wet"`, `"gravel_wet"`, `"mud_wet"` | dasselbe im Regen und Nebel (weniger Grip) |
+| `"snow_storm"`, `"gravel_snow"`, `"mud_snow"`, `"snow_deep"` | Schneesturm; `snow_deep` = Verwehung (am wenigsten Grip) |
 
 Setzen: im Inspector „Metadaten hinzufügen“ bzw. in `.tscn` `metadata/surface = "mud"`.
 Lesen (Auto): Collider des Bodenkontakts/Raycasts → `collider.get_meta("surface", "gravel")`. Fehlt das Metadatum, gilt `"gravel"`.
@@ -202,7 +203,10 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 
 - `scripts/track/stages.gd`: alle Etappen als Daten (`DATA`, Reihenfolge `ORDER`): Verlauf, Abzweig, Hang, Zuschauer, Häuser, Gipfel, Wiesen, Platz im Hauptmenü (`menu_dist`). `Stages.current` = gebaute Etappe. Neue Etappe = neuer Eintrag.
 - `track_builder.gd` baut in `scenes/track/test_track.tscn` die Etappe `Stages.current` (Szenen- und Knotenname sind historisch). `run_id` am Track-Knoten bestimmt Bestenliste und Ghosts.
-- Zustände: `Stages.CONDITIONS` / `Stages.condition` ("winter", "sommer", "regen"). `Stages.run_id(etappe, zustand)` = Kennung; Winter behält die alte (`"forstweg"`), sonst `"forstweg_regen"`. Im Layout und in `surface_at()` heißt die Landstraße immer `"snow"`; ob Schnee liegt, sagt `TrackBuilder.snowy`, den Körper-Untergrund liefert `_real_surface()`. `weather.gd` setzt Himmel, Licht, Nebel und Regen.
+- Zustände: `Stages.CONDITIONS` / `Stages.condition` ("winter", "sommer", "regen", "nebel", "sturm"; `Stages.HARD` = die schweren). `Stages.run_id(etappe, zustand)` = Kennung; Winter behält die alte (`"forstweg"`), sonst `"forstweg_regen"`. Im Layout und in `surface_at()` heißt die Landstraße immer `"snow"`; ob Schnee liegt, sagt `TrackBuilder.snowy`, den Körper-Untergrund liefert `_real_surface()`. `weather.gd` setzt Himmel, Licht, Nebel und Regen.
+- Schneesturm: `TrackBuilder._build_drifts()` legt Verwehungen als eigene Körper `RoadDrift…` auf die Fahrbahn (`drifts`), `weather.gd` drückt das Auto mit Böen (`gusts`, nur vom Ort abhängig). Der Beifahrer sagt bei `Stages.HARD` früher an (`main.gd`).
+- Ziel: `finish_bale.gd` bremst das Auto hinter dem Straßenende über seine Geschwindigkeit ab (kein Kollisionssignal, kein Schaden); das Gelände ist dort bis 26 m eben (`_terrain_height`).
+- Bestenliste im Menü: links/rechts = Strecke, hoch/runter = Wetter.
 - Wasser: `TrackBuilder.water_at(global)`; `car.gd` senkt damit den Grip je Rad (`wet_tire_loss`, `wet_tire_dry_length`), `splash.gd` macht Tropfen und Geräusch.
 - Etappenwechsel: `main.gd` setzt `Stages.current` und `Stages.autostart` und lädt die Szene neu; danach startet die Etappe direkt.
 - `landscape.gd`: Gelände in drei Stufen (fein bis 55 m, 10-m-Raster bis 290 m, beide befahrbar; 50-m-Raster mit Bergen nur Kulisse), Wald, Häuser, Streckenrand. Bäume bis 24 m neben der Strecke sind fest.

@@ -28,7 +28,9 @@ const ORDER := ["forstweg", "talrunde", "passstrasse", "test_track"]
 
 ## Zustände: Winter wie gebaut, Sommer = trockener Asphalt statt Schnee, Regen = alles nass.
 ## Der Verlauf ist immer gleich; jeder Zustand hat eigene Bestenliste und Ghosts.
-const CONDITIONS := ["winter", "sommer", "regen"]
+## Schwer: Nebel = kaum Sicht, Straße feucht; Sturm = Winter mit Böen, Verwehungen und wenig Sicht.
+const CONDITIONS := ["winter", "sommer", "regen", "nebel", "sturm"]
+const HARD := ["nebel", "sturm"]
 
 static var current := "forstweg"
 static var condition := "winter"

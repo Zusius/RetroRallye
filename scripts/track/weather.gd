@@ -1,5 +1,5 @@
 extends Node3D
-## Himmel, Licht und Regen je Zustand der Etappe. Wird vom TrackBuilder angehängt;
+## Himmel, Licht, Regen, Nebel und Schneesturm je Zustand der Etappe. Wird vom TrackBuilder angehängt;
 ## Winter lässt die Grundeinstellung aus main.tscn unverändert.
 
 const SynthUtil := preload("res://scripts/audio/synth_util.gd")
@@ -8,10 +8,22 @@ const LOOK := {
 		"density": 0.50, "far": 2800.0, "sun": Color(1.0, 0.93, 0.80), "energy": 1.25, "ambient": 1.0},
 	"regen": {"top": Color(0.33, 0.37, 0.42), "horizon": Color(0.55, 0.59, 0.62), "fog": Color(0.53, 0.57, 0.60),
 		"density": 0.88, "far": 1300.0, "sun": Color(0.80, 0.86, 0.95), "energy": 0.40, "ambient": 1.05},
+	"nebel": {"top": Color(0.66, 0.69, 0.71), "horizon": Color(0.66, 0.69, 0.71), "fog": Color(0.66, 0.69, 0.71),
+		"density": 1.0, "near": 7.0, "far": 105.0, "sun": Color(0.90, 0.93, 0.95), "energy": 0.22, "ambient": 0.95},
+	"sturm": {"top": Color(0.70, 0.74, 0.80), "horizon": Color(0.70, 0.74, 0.80), "fog": Color(0.70, 0.74, 0.80),
+		"density": 1.0, "near": 5.0, "far": 135.0, "sun": Color(0.86, 0.90, 1.0), "energy": 0.32, "ambient": 0.95},
 }
 
 var condition := "winter"
+const WIND := 2.5                  ## stärkste Böe: seitliche Beschleunigung (m/s²)
+
+var track: Node3D
+var gusts: Array[Dictionary] = []  ## {from, to, dir, power}: Böen an festen Stellen, für alle gleich
 var _rain: GPUParticles3D
+var _flakes: ParticleProcessMaterial
+var _wind_sound: AudioStreamPlayer
+var _gust := Vector3.ZERO          ## aktuelle Böe am Auto (Welt), Länge 0..1
+var _car: RigidBody3D
 
 
 func _ready() -> void:
@@ -20,6 +32,8 @@ func _ready() -> void:
 		_apply_look.call_deferred(LOOK[condition])
 	if condition == "regen":
 		_build_rain()
+	elif condition == "sturm":
+		_build_storm()
 
 
 func _apply_look(look: Dictionary) -> void:
@@ -37,6 +51,9 @@ func _apply_look(look: Dictionary) -> void:
 			env.fog_light_color = look.fog
 			env.fog_density = look.density
 			env.fog_depth_end = look.far
+			if look.has("near"):   # dicht: auch der Himmel verschwindet
+				env.fog_depth_begin = look.near
+				env.fog_sky_affect = 1.0
 			env.ambient_light_energy = look.ambient
 			n.environment = env
 		elif n is DirectionalLight3D:
@@ -90,7 +107,111 @@ func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		var f := -cam.global_basis.z
-		_rain.global_position = cam.global_position + Vector3(f.x, 0.0, f.z) * 14.0 + Vector3.UP * 9.0
+		var up := 4.0 if _flakes else 9.0
+		_rain.global_position = cam.global_position + Vector3(f.x, 0.0, f.z) * 14.0 + Vector3.UP * up
+	if _flakes:
+		var blow := Vector3(0.9, -0.45, 0.35) + _gust * 3.0
+		_flakes.direction = blow.normalized()
+		_flakes.initial_velocity_min = 10.0 + 9.0 * _gust.length()
+		_flakes.initial_velocity_max = 16.0 + 12.0 * _gust.length()
+		_wind_sound.volume_db = lerpf(-15.0, -2.0, _gust.length())
+		_wind_sound.pitch_scale = 0.9 + 0.35 * _gust.length()
+
+
+## Böen drücken das Auto zur Seite, abhängig nur vom Ort auf der Strecke.
+func _physics_process(delta: float) -> void:
+	if gusts.is_empty():
+		return
+	if not is_instance_valid(_car):
+		_car = get_tree().get_first_node_in_group("player_car") as RigidBody3D
+		if _car == null:
+			return
+	var d: float = track.project_distance(_car.global_position)
+	var g := Vector3.ZERO
+	for e in gusts:
+		if d > e.from and d < e.to:
+			g = e.dir * float(e.power) * smoothstep(e.from, e.from + 18.0, d) * (1.0 - smoothstep(e.to - 18.0, e.to, d))
+	_gust = _gust.lerp(g, 1.0 - exp(-8.0 * delta))
+	var speed := _car.linear_velocity.length()
+	_car.apply_central_force(g * WIND * _car.mass * smoothstep(4.0, 16.0, speed))
+
+
+func _build_storm() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(track.def.seed) + 606
+	var d := 130.0
+	while d < track.finish_dist - 80.0:
+		var length := rng.randf_range(55.0, 95.0)
+		var i: int = track._index_at(d + length * 0.5)
+		var side := 1.0 if rng.randf() < 0.5 else -1.0
+		var right: Vector3 = track._right_at(i)
+		gusts.append({"from": d, "to": d + length, "dir": Vector3(right.x, 0.0, right.z).normalized() * side,
+			"power": rng.randf_range(0.55, 0.8) + 0.2 * smoothstep(20.0, 80.0, track.points[i].y)})
+		d += length + rng.randf_range(70.0, 160.0)
+
+	var flake := BoxMesh.new()          # kurze Striche in Flugrichtung
+	flake.size = Vector3(0.05, 0.30, 0.05)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.97, 0.98, 1.0, 0.9)
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.5
+	m.distance_fade_max_distance = 3.5
+	flake.material = m
+	_flakes = ParticleProcessMaterial.new()
+	_flakes.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_flakes.emission_box_extents = Vector3(22.0, 6.0, 24.0)
+	_flakes.spread = 9.0
+	_flakes.particle_flag_align_y = true
+	_flakes.gravity = Vector3.ZERO
+	_rain = GPUParticles3D.new()
+	_rain.name = "Snowfall"
+	_rain.amount = 5200
+	_rain.lifetime = 1.1
+	_rain.preprocess = 1.1
+	_rain.local_coords = false
+	_rain.process_material = _flakes
+	_rain.draw_pass_1 = flake
+	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rain.visibility_aabb = AABB(Vector3(-60, -30, -60), Vector3(120, 60, 120))
+	add_child(_rain)
+	_wind_sound = AudioStreamPlayer.new()
+	_wind_sound.name = "WindSound"
+	_wind_sound.stream = _wind_loop()
+	_wind_sound.bus = &"Surface"
+	_wind_sound.volume_db = -15.0
+	_wind_sound.autoplay = true
+	add_child(_wind_sound)
+
+
+## 4 s Windheulen: tiefes Rauschen plus ein wandernder, weicher Pfeifton. Nahtlos.
+static func _wind_loop() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var n := 88200
+	var fade := 8820
+	var raw := PackedFloat32Array()
+	raw.resize(n + fade)
+	var lp := 0.0
+	var lp2 := 0.0
+	var z1 := 0.0
+	var z2 := 0.0
+	var c := Vector3.ZERO
+	for i in n + fade:
+		var t := i / 22050.0
+		if i % 256 == 0:
+			c = SynthUtil.bp(430.0 + 150.0 * sin(TAU * t / 4.0) + 60.0 * sin(TAU * t * 0.75), 7.0)
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.09
+		lp2 += (lp - lp2) * 0.09
+		var y := c.x * w + z1
+		z1 = z2 - c.y * y
+		z2 = -c.x * w - c.z * y
+		raw[i] = lp2 * 2.6 + y * 0.9
+	for i in fade:
+		raw[i] = lerpf(raw[n + i], raw[i], float(i) / fade)
+	return to_wav(raw.slice(0, n), true)
 
 
 ## 3 s Regenrauschen mit einzelnen Tropfen, nahtlos.

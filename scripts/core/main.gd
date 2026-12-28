@@ -59,6 +59,11 @@ func _ready() -> void:
 	haptics.name = "Haptics"
 	add_child(haptics)
 	_add_optional_scene(CODRIVER_SCENE, "CoDriver")
+	if Stages.condition in Stages.HARD and has_node("CoDriver"):
+		# Wenig Sicht: Kurven früher ansagen
+		var cd := get_node("CoDriver")
+		cd.lead_time *= 1.35
+		cd.min_call_dist *= 1.6
 	_add_optional_scene(GHOST_SCENE, "GhostSystem")
 	_add_optional_scene(CAR_AUDIO_SCENE, "CarAudio")
 	if _car():

@@ -16,7 +16,8 @@ extends Node
 @export_group("Untergrund (schwacher Motor)")
 ## Grundrauschen pro Untergrund bei Referenztempo.
 @export var surface_rumble := {"gravel": 0.10, "mud": 0.06, "snow": 0.03,
-	"asphalt": 0.02, "asphalt_wet": 0.02, "gravel_wet": 0.09, "mud_wet": 0.06}
+	"asphalt": 0.02, "asphalt_wet": 0.02, "gravel_wet": 0.09, "mud_wet": 0.06,
+	"snow_storm": 0.03, "snow_deep": 0.06, "gravel_snow": 0.08, "mud_snow": 0.06}
 ## Tempo, bei dem das Untergrundrauschen voll ist.
 @export var surface_full_speed_kmh := 120.0
 
