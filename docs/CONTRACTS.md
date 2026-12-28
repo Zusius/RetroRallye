@@ -182,3 +182,6 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 
 ### Bildschirmaufteilung (960x540)
 Oben mittig y 0–100 Zeit · y 100–185 Beifahrer · y 182–250 ZIEL/NEUSTART · Mitte y 250–520 Bestenliste · oben links Debug · unten links Schaden · unten rechts Tacho.
+
+### Fahrzeug – Kollision (Exports, Gruppe "Kollision")
+`obstacle_friction` (0,25), `obstacle_max_separation` (0,5), `obstacle_restitution` (0,1), `obstacle_max_separation_cap` (1,5), `obstacle_max_yaw_kick` (0,15, nur Kontaktanteil), `obstacle_max_tilt_kick` (0,5), `obstacle_align_margin_deg` (2): Kontakt mit festen Hindernissen dreht das Auto höchstens bis parallel. Leitplanke: glatte Trimesh-Wand + Pufferboxen, bounce 0, friction 0,3.
