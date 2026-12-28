@@ -15,6 +15,8 @@ extends RigidBody3D
 ## collision_min_impact, hoechstens einmal pro Koerper pro collision_cooldown Sekunden.
 ## point/normal in Weltkoordinaten.
 signal collided(body: Node, point: Vector3, normal: Vector3, impact_speed: float)
+## Schaden hat sich geaendert (Treffer, harte Landung, Reparatur). damage = das Dictionary unten.
+signal damage_changed(damage: Dictionary)
 
 const WHEEL_NAMES: Array[String] = ["FL", "FR", "RL", "RR"]
 const MS_TO_KMH := 3.6
@@ -44,6 +46,10 @@ var is_grounded: bool = false
 var wheels_on_ground: int = 0
 ## Ladedruck 0..1 (fuer Sound/HUD).
 var boost: float = 0.0
+## Schaden je Bereich 0..1 (GDD 4.4). Bleibt bei reset_to() erhalten; repair_all()/repair() setzen zurueck.
+var damage := {"steering": 0.0, "engine": 0.0, "suspension": 0.0, "body": 0.0}
+## true waehrend eines Zuendaussetzers (Motorschaden >= 0.5, fuer Sound/Fehlzuendungs-Effekte).
+var is_misfiring: bool = false
 
 # Eingabe. Bei use_player_input = false koennen KI/Tests die input_*-Werte direkt setzen.
 ## Wenn false, werden die Input-Actions nicht gelesen; input_* werden von aussen gesetzt.
@@ -217,6 +223,36 @@ var input_handbrake: float = 0.0
 ## Abtrieb F = c * v^2 (grosser Heckfluegel).
 @export var downforce_coefficient: float = 0.6
 
+@export_group("Schaden")
+## Schadensmodell an/aus.
+@export var damage_enabled := true
+## Multiplikator auf alle Schadenszuwaechse.
+@export var damage_scale := 1.0
+## Unterhalb dieser Aufprallgeschwindigkeit (m/s) kein Schaden.
+@export var damage_min_impact: float = 3.0
+## Schaden = ((v - min) / damage_impact_range) ^ damage_exponent je Treffer (60 km/h frontal ~ 0.46).
+@export var damage_impact_range: float = 25.0
+@export var damage_exponent: float = 1.3
+## Karosserie schlaegt auf den Boden (Ueberschlag): Schaden erst ab dieser Geschwindigkeit (m/s).
+@export var ground_damage_min_impact: float = 6.0
+## Harte Landung: Einfedergeschwindigkeit im Endanschlag (m/s), ab der die Federung leidet.
+@export var landing_damage_speed: float = 5.0
+## Harte Landung: Einfedergeschwindigkeit fuer vollen Schaden ueber dem Schwellwert (m/s).
+@export var landing_damage_range: float = 10.0
+## Lenkung: Schiefstand bei Schaden 1.0 (Grad, im Stand; bei Tempo anteilig wie der Lenkeinschlag)
+## und Verlust an maximalem Einschlag.
+@export var steering_pull_max_deg: float = 5.0
+@export var steering_lock_loss: float = 0.15
+## Motor: Leistungsverlust bei 1.0, Aussetzer ab engine_misfire_start.
+@export var engine_power_loss: float = 0.35
+@export var engine_misfire_start: float = 0.5
+## Federung: Daempfungsverlust bei 1.0, Absacken der betroffenen Ecke (m), Unruhe (N).
+@export var suspension_damping_loss: float = 0.4
+@export var suspension_sag_max: float = 0.12
+@export var suspension_noise_force: float = 700.0
+## Federung: Grip-Verlust bei 1.0 (unruhige Radlast).
+@export var suspension_grip_loss: float = 0.1
+
 @export_group("Kollision")
 ## Reibung der Karosserie an Hindernissen (Baeume, Masten, Leitplanken). Boden bleibt reibungsfrei.
 @export var obstacle_friction: float = 0.25
@@ -241,6 +277,7 @@ var input_handbrake: float = 0.0
 
 class Wheel:
 	var name: String
+	var index: int
 	var front: bool
 	var left: bool
 	var mount: Vector3          # lokale Position des Federbein-Aufnahmepunkts
@@ -272,6 +309,20 @@ var _contacts_prev := {}          # instance_id -> true (Kontakte im letzten Tic
 var _last_emit := {}              # instance_id -> Zeit des letzten Signals
 var _phys_time := 0.0
 var _pending_collisions: Array = []
+var _pending_ground_hits: Array = []
+# Schaden intern
+var _corner_damage: Array[float] = [0.0, 0.0, 0.0, 0.0]   # FL, FR, RL, RR (Federung je Ecke)
+var _steer_pull_dir: float = 0.0                          # -1 zieht links, +1 rechts
+var _misfire_timer: float = 0.0
+var _landing_cooldown: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _body_parts := {}             # Name -> {"node": MeshInstance3D, "xform": Transform3D}
+var _dents := {}                  # Name -> {"off": Vector3, "rot": Vector3}
+var _lamps_out: Array[String] = []
+var _lamp_off_mat: StandardMaterial3D
+var _crack_node: MeshInstance3D
+var _smoke: CPUParticles3D
+var _smoke_level: int = 0
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -284,9 +335,10 @@ func _ready() -> void:
 	rpm = idle_rpm
 	_static_load = mass * 9.8 / 4.0
 	for n in WHEEL_NAMES:
-		var node := get_node("Wheels/" + n) as Node3D
+		var node := get_node("Visual/Wheels/" + n) as Node3D
 		var w := Wheel.new()
 		w.name = n
+		w.index = _wheels.size()
 		w.front = n.begins_with("F")
 		w.left = n.ends_with("L")
 		w.mount = node.position
@@ -294,6 +346,7 @@ func _ready() -> void:
 		w.spin_node = node.get_node("Steer/Spin") as Node3D
 		_wheels.append(w)
 	_wheelbase = absf(_wheels[0].mount.z - _wheels[2].mount.z)
+	_setup_damage_visuals()
 
 
 func _input(event: InputEvent) -> void:
@@ -340,11 +393,17 @@ func _physics_process(delta: float) -> void:
 		# Gegenlenken (in Richtung des Rutschens) darf ueber das Tempo-Limit hinaus.
 		if input_steer != 0.0 and signf(input_steer) == signf(beta_fwd_deg):
 			max_angle = maxf(max_angle, minf(absf(beta_fwd_deg) + countersteer_margin_deg, max_steer_low_deg))
+	max_angle *= 1.0 - steering_lock_loss * float(damage["steering"])
 	var steer_deg := input_steer * max_angle
 	var driver_steer_rad := deg_to_rad(steer_deg)
 	if fwd_speed > 3.0:
 		var cs_weight := smoothstep(assist_slip_threshold_deg * 0.5, assist_slip_threshold_deg, absf(beta_fwd_deg))
 		steer_deg += steering_assist * (1.0 - input_handbrake) * assist_countersteer * cs_weight * beta_fwd_deg
+	# Lenkungsschaden: Auto zieht zur getroffenen Seite (schiefes Rad)
+	var pull := _steer_pull_dir if _steer_pull_dir != 0.0 else 1.0
+	# (skaliert wie der tempoabhaengige Einschlag: bei Tempo wirkt dasselbe Offset sonst viel zu stark)
+	var pull_scale := lerpf(max_steer_low_deg, max_steer_high_deg, speed_t) / max_steer_low_deg
+	steer_deg += steering_pull_max_deg * float(damage["steering"]) * pull * pull_scale
 	steer_deg = clampf(steer_deg, -max_steer_low_deg, max_steer_low_deg)
 	_steer_angle = deg_to_rad(steer_deg)
 
@@ -377,6 +436,8 @@ func _physics_process(delta: float) -> void:
 	var ray_len := suspension_rest_length + wheel_radius
 	var counts := {}
 	wheels_on_ground = 0
+	for i in 4:
+		_landing_cooldown[i] = maxf(_landing_cooldown[i] - delta, 0.0)
 	for w in _wheels:
 		var from := global_transform * w.mount
 		var origin := from + up * ray_start_offset
@@ -395,12 +456,21 @@ func _physics_process(delta: float) -> void:
 		var dist := origin.distance_to(hit.position) - ray_start_offset
 		w.compression = clampf(ray_len - dist, 0.0, ray_len + ray_start_offset)
 		var comp_vel := (w.compression - prev) / delta
-		var damping := damping_compression if comp_vel > 0.0 else damping_rebound
-		var f_susp := spring_stiffness * minf(w.compression, ray_len) + damping * comp_vel
+		var susp_dmg := float(damage["suspension"])
+		var damping := (damping_compression if comp_vel > 0.0 else damping_rebound) * (1.0 - suspension_damping_loss * susp_dmg)
+		# Beschaedigte Ecke sackt ab (kuerzere Feder) und arbeitet unruhig
+		var sag := suspension_sag_max * _corner_sag_weight(w.index) * susp_dmg
+		var f_susp := spring_stiffness * (minf(w.compression, ray_len) - sag) + damping * comp_vel
+		if susp_dmg > 0.0:
+			f_susp += _rng.randf_range(-1.0, 1.0) * suspension_noise_force * susp_dmg * clampf(planar_speed / 15.0, 0.0, 1.0)
 		# Progressiver Endanschlag: faengt harte Landungen ab, bevor die Karosserie aufsetzt
 		var over := minf(w.compression, ray_len) - bump_stop_start
 		if over > 0.0:
 			f_susp += bump_stop_stiffness * over * over + bump_stop_damping * maxf(comp_vel, 0.0)
+			# Harte Landung: Durchschlag in den Endanschlag beschaedigt die Federung dieser Ecke
+			if comp_vel > landing_damage_speed and _landing_cooldown[w.index] <= 0.0:
+				_landing_cooldown[w.index] = 0.4
+				_damage_landing(w.index, comp_vel)
 		w.spring_force = clampf(f_susp, 0.0, max_suspension_force)
 		var col: Object = hit.collider
 		w.surface = str(col.get_meta("surface", "gravel")) if col != null else "gravel"
@@ -442,7 +512,8 @@ func _physics_process(delta: float) -> void:
 		w.long_speed = vx
 
 		var surf: Dictionary = surfaces[w.surface]
-		var mu := float(surf.get("grip", 1.0)) * tire_grip * (front_grip_factor if w.front else rear_grip_factor)
+		var mu := float(surf.get("grip", 1.0)) * tire_grip * (front_grip_factor if w.front else rear_grip_factor) \
+				* (1.0 - suspension_grip_loss * float(damage["suspension"]))
 		var fz := minf(w.load, _static_load * max_load_factor)
 		# Lastempfindlichkeit: Grip waechst etwas weniger als linear mit der Last
 		var load_ratio := fz / _static_load
@@ -531,7 +602,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var now := {}
 	for i in state.get_contact_count():
 		var col := state.get_contact_collider_object(i)
-		if col == null or col.has_meta("surface"):
+		if col == null:
 			continue
 		var id := col.get_instance_id()
 		var p := state.get_contact_local_position(i)
@@ -540,6 +611,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		# Geschwindigkeit vor dem Kontakt (der Solver hat ihn beim Melden schon aufgeloest)
 		var v_prev := _prev_lin_vel + _prev_ang_vel.cross(p - com)
 		var impact := absf((v_prev - col_vel).dot(nrm))
+		if col.has_meta("surface"):
+			# Boden: kein Signal, keine Reibung; nur heftiges Aufschlagen (Ueberschlag) gibt Schaden
+			if impact > ground_damage_min_impact and _phys_time - float(_last_emit.get(id, -1.0e9)) >= 0.4:
+				_last_emit[id] = _phys_time
+				_pending_ground_hits.append([p, impact])
+			continue
 		var is_new := not _contacts_prev.has(id)
 		now[id] = true
 
@@ -571,16 +648,286 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 
 func _emit_pending_collisions() -> void:
+	if not _pending_ground_hits.is_empty():
+		var gl := _pending_ground_hits
+		_pending_ground_hits = []
+		for g in gl:
+			_damage_from_impact(to_local(g[0]), float(g[1]) - (ground_damage_min_impact - damage_min_impact))
 	if _pending_collisions.is_empty():
 		return
 	var list := _pending_collisions
 	_pending_collisions = []
 	for c in list:
 		if is_instance_valid(c[0]):
+			_damage_from_impact(to_local(c[1]), float(c[3]))
 			collided.emit(c[0], c[1], c[2], c[3])
 
 
+# ---------------------------------------------------------------------------
+# Schaden
+# ---------------------------------------------------------------------------
+## Repariert alles (Werte und Optik). Main ruft das beim Neustart der Etappe.
+func repair_all() -> void:
+	for k in damage:
+		damage[k] = 0.0
+	for i in 4:
+		_corner_damage[i] = 0.0
+	_steer_pull_dir = 0.0
+	_misfire_timer = 0.0
+	is_misfiring = false
+	_restore_body_visuals()
+	_update_damage_visuals()
+	damage_changed.emit(damage)
+
+
+## Repariert einen Bereich: "steering", "engine", "suspension" oder "body" (Service-Halt).
+func repair(part: String) -> void:
+	if not damage.has(part):
+		push_warning("Car.repair: unbekannter Bereich '%s'" % part)
+		return
+	damage[part] = 0.0
+	match part:
+		"steering":
+			_steer_pull_dir = 0.0
+		"suspension":
+			for i in 4:
+				_corner_damage[i] = 0.0
+		"engine":
+			_misfire_timer = 0.0
+			is_misfiring = false
+		"body":
+			_restore_body_visuals()
+	_update_damage_visuals()
+	damage_changed.emit(damage)
+
+
+## Schaden direkt zufuegen (Tests, Skripte, spaeter z. B. Wasserdurchfahrt).
+## side: -1 = linke Seite, +1 = rechte Seite (Zugrichtung der Lenkung bzw. betroffene Vorderecke).
+func apply_damage(part: String, amount: float, side: float = 0.0) -> void:
+	if not damage.has(part) or amount <= 0.0:
+		return
+	match part:
+		"steering":
+			_add_steering(amount, side if side != 0.0 else 1.0)
+		"suspension":
+			var c := 0 if side <= 0.0 else 1
+			_corner_damage[c] = minf(_corner_damage[c] + amount, 1.0)
+			damage["suspension"] = minf(maxf(float(damage["suspension"]), _corner_damage[c]), 1.0)
+		_:
+			damage[part] = minf(float(damage[part]) + amount, 1.0)
+	_update_damage_visuals()
+	damage_changed.emit(damage)
+
+
+func _impact_severity(v: float) -> float:
+	if v <= damage_min_impact:
+		return 0.0
+	var t := clampf((v - damage_min_impact) / maxf(damage_impact_range, 0.1), 0.0, 1.0)
+	return pow(t, damage_exponent) * damage_scale
+
+
+## Treffer an der Karosserie: Zone aus Kontaktpunkt (Fahrzeugkoordinaten, -Z = vorne).
+func _damage_from_impact(local_p: Vector3, impact: float) -> void:
+	if not damage_enabled:
+		return
+	var sev := _impact_severity(impact)
+	if sev <= 0.0:
+		return
+	var x := local_p.x
+	var z := local_p.z
+	var side := signf(x) if absf(x) > 0.1 else 0.0
+	if z < -1.0:
+		if absf(x) < 0.45:
+			# vorne mittig: Motor + etwas Lenkung
+			damage["engine"] = minf(float(damage["engine"]) + sev, 1.0)
+			_add_steering(sev * 0.4, side)
+		else:
+			# vorne links/rechts: Lenkung + etwas Federung der Ecke
+			_add_steering(sev, side)
+			_add_corner(0 if x < 0.0 else 1, sev * 0.3)
+	elif z > 1.2:
+		# hinten: Federung hinten
+		if absf(x) < 0.45:
+			_add_corner(2, sev * 0.5)
+			_add_corner(3, sev * 0.5)
+		else:
+			_add_corner(2 if x < 0.0 else 3, sev)
+	else:
+		# Seite: Federung der naechsten Ecke, vordere Haelfte auch Lenkung
+		var front := z < 0.0
+		_add_corner((0 if x < 0.0 else 1) if front else (2 if x < 0.0 else 3), sev)
+		if front:
+			_add_steering(sev * 0.5, side)
+	damage["body"] = minf(float(damage["body"]) + maxf(sev * 0.6, 0.02), 1.0)
+	_dent_body(local_p, sev)
+	_update_damage_visuals()
+	damage_changed.emit(damage)
+
+
+func _damage_landing(corner: int, comp_vel: float) -> void:
+	if not damage_enabled:
+		return
+	var t := clampf((comp_vel - landing_damage_speed) / maxf(landing_damage_range, 0.1), 0.0, 1.0)
+	var sev := pow(t, damage_exponent) * damage_scale
+	if sev <= 0.001:
+		return
+	_add_corner(corner, sev)
+	damage["body"] = minf(float(damage["body"]) + sev * 0.15, 1.0)
+	_update_damage_visuals()
+	damage_changed.emit(damage)
+
+
+func _add_steering(amount: float, side: float) -> void:
+	var old := float(damage["steering"])
+	var dir := side if side != 0.0 else (_steer_pull_dir if _steer_pull_dir != 0.0 else 1.0)
+	_steer_pull_dir = clampf((_steer_pull_dir * old + dir * amount) / maxf(old + amount, 0.001), -1.0, 1.0)
+	if absf(_steer_pull_dir) < 0.05:
+		_steer_pull_dir = dir
+	damage["steering"] = minf(old + amount, 1.0)
+
+
+func _add_corner(c: int, amount: float) -> void:
+	_corner_damage[c] = minf(_corner_damage[c] + amount, 1.0)
+	var m := 0.0
+	for v in _corner_damage:
+		m = maxf(m, v)
+	damage["suspension"] = minf(maxf(float(damage["suspension"]), m), 1.0)
+
+
+## Anteil der Ecke am Absacken (staerkste Ecke = 1). Ohne Eckenwerte (z. B. direkt gesetzt): vorne links.
+func _corner_sag_weight(i: int) -> float:
+	var m := 0.0
+	for v in _corner_damage:
+		m = maxf(m, v)
+	if m <= 0.0:
+		return 1.0 if i == 0 else 0.0
+	return _corner_damage[i] / m
+
+
+# --- Schadens-Optik ----------------------------------------------------------
+const _DENT_SKIP := ["LowerBody", "Cabin", "Windows", "Windshield", "WindshieldCrack", "SideStripe", "RoofStripe"]
+const _POD_LAMPS := ["PodLamp1", "PodLamp2", "PodLamp3", "PodLamp4"]
+
+
+func _setup_damage_visuals() -> void:
+	var body := get_node_or_null("Visual/Body")
+	if body == null:
+		return
+	for c in body.get_children():
+		if c is MeshInstance3D:
+			_body_parts[c.name] = {"node": c, "xform": (c as Node3D).transform}
+	_crack_node = body.get_node_or_null("WindshieldCrack") as MeshInstance3D
+	if _crack_node:
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.albedo_texture = _make_crack_texture()
+		_crack_node.material_override = mat
+		_crack_node.visible = false
+	_smoke = body.get_node_or_null("Smoke") as CPUParticles3D
+	_lamp_off_mat = StandardMaterial3D.new()
+	_lamp_off_mat.albedo_color = Color(0.12, 0.11, 0.1)
+	_lamp_off_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+
+## Pixel-Riss: Zufallspfade von einem Einschlagpunkt aus, 48x24 Pixel.
+func _make_crack_texture() -> ImageTexture:
+	var img := Image.create(48, 24, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8086
+	var cx := 30
+	var cy := 9
+	for arm in 7:
+		var px := float(cx)
+		var py := float(cy)
+		var ang := TAU * float(arm) / 7.0 + rng.randf_range(-0.3, 0.3)
+		for stp in rng.randi_range(8, 20):
+			ang += rng.randf_range(-0.5, 0.5)
+			px += cos(ang)
+			py += sin(ang) * 0.7
+			var ix := int(round(px))
+			var iy := int(round(py))
+			if ix < 0 or iy < 0 or ix >= 48 or iy >= 24:
+				break
+			img.set_pixel(ix, iy, Color(0.92, 0.95, 1.0, 0.95))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			img.set_pixel(cx + dx, cy + dy, Color(1, 1, 1, 0.9))
+	return ImageTexture.create_from_image(img)
+
+
+## Dellen: Teile nahe am Treffpunkt werden nach innen verschoben und leicht verdreht.
+func _dent_body(local_p: Vector3, sev: float) -> void:
+	var inward := Vector3(-local_p.x, 0.0, -local_p.z).normalized()
+	for n in _body_parts:
+		if n in _DENT_SKIP:
+			continue
+		var rec: Dictionary = _body_parts[n]
+		var origin: Vector3 = (rec["xform"] as Transform3D).origin
+		var d := Vector3(origin.x, local_p.y, origin.z).distance_to(local_p)
+		if d > 1.2:
+			continue
+		var f := (1.0 - d / 1.2) * sev
+		var dent: Dictionary = _dents.get(n, {"off": Vector3.ZERO, "rot": Vector3.ZERO})
+		var off: Vector3 = dent["off"] + inward * 0.12 * f + Vector3(0, -0.03 * f, 0)
+		if off.length() > 0.18:
+			off = off.normalized() * 0.18
+		var rot: Vector3 = dent["rot"] + Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.14 * f
+		rot = rot.clamp(Vector3(-0.3, -0.3, -0.3), Vector3(0.3, 0.3, 0.3))
+		_dents[n] = {"off": off, "rot": rot}
+		var base: Transform3D = rec["xform"]
+		var node := rec["node"] as Node3D
+		node.transform = Transform3D(base.basis * Basis.from_euler(rot), base.origin + off)
+	# Vorne erwischt: eine Lampe im Pod faellt aus (hoechstens zwei)
+	if local_p.z < -1.0 and sev > 0.12 and _lamps_out.size() < 2 and float(damage["body"]) >= 0.2:
+		var best := ""
+		var best_d := INF
+		for ln in _POD_LAMPS:
+			if ln in _lamps_out or not _body_parts.has(ln):
+				continue
+			var lx: float = (_body_parts[ln]["xform"] as Transform3D).origin.x
+			if absf(lx - local_p.x) < best_d:
+				best_d = absf(lx - local_p.x)
+				best = ln
+		if best != "":
+			_lamps_out.append(best)
+			(_body_parts[best]["node"] as MeshInstance3D).material_override = _lamp_off_mat
+
+
+func _restore_body_visuals() -> void:
+	for n in _body_parts:
+		var rec: Dictionary = _body_parts[n]
+		(rec["node"] as Node3D).transform = rec["xform"]
+		(rec["node"] as MeshInstance3D).material_override = null if n != "WindshieldCrack" else (rec["node"] as MeshInstance3D).material_override
+	_dents.clear()
+	_lamps_out.clear()
+
+
+func _update_damage_visuals() -> void:
+	if _crack_node:
+		_crack_node.visible = float(damage["body"]) >= 0.5
+	if _smoke:
+		var e := float(damage["engine"])
+		var level := 2 if e >= 0.8 else (1 if e >= 0.5 else 0)
+		if level != _smoke_level:
+			_smoke_level = level
+			match level:
+				0:
+					_smoke.emitting = false
+				1:
+					_smoke.amount = 14
+					_smoke.color = Color(0.78, 0.78, 0.76, 0.75)
+					_smoke.emitting = true
+				2:
+					_smoke.amount = 32
+					_smoke.color = Color(0.16, 0.15, 0.15, 0.9)
+					_smoke.emitting = true
+
+
 ## Setzt das Auto auf die Transform t und nullt alle Geschwindigkeiten.
+## Schaden bleibt erhalten (Zurücksetzen auf die Strecke); Neustart ruft repair_all().
 func reset_to(t: Transform3D) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
@@ -659,10 +1006,24 @@ func _update_drivetrain(delta: float, fwd_speed: float, drive_input: float) -> f
 	var engine_rpm := maxf(wheel_rpm, clutch_rpm)
 
 	var boost_target := drive_input * smoothstep(turbo_start_rpm, turbo_full_rpm, engine_rpm)
-	var rate := turbo_spool_rate if boost_target > boost else turbo_dump_rate
+	var eng_dmg := float(damage["engine"])
+	var rate := turbo_spool_rate * (1.0 - 0.5 * eng_dmg) if boost_target > boost else turbo_dump_rate
 	boost = move_toward(boost, boost_target, rate * delta)
 
 	var torque := max_torque * _sample_torque(engine_rpm) * lerpf(1.0 - turbo_share, 1.0, boost) * drive_input
+	# Motorschaden: weniger Leistung, unter Last kurze Zuendaussetzer
+	torque *= 1.0 - engine_power_loss * eng_dmg
+	is_misfiring = false
+	if eng_dmg >= engine_misfire_start and drive_input > 0.3:
+		if _misfire_timer > 0.0:
+			_misfire_timer -= delta
+			is_misfiring = true
+		elif _rng.randf() < (eng_dmg - engine_misfire_start + 0.1) * 3.0 * delta:
+			_misfire_timer = _rng.randf_range(0.06, 0.18)
+	else:
+		_misfire_timer = 0.0
+	if is_misfiring:
+		torque *= 0.15
 	# Begrenzer weich
 	torque *= 1.0 - smoothstep(redline_rpm - 200.0, redline_rpm, wheel_rpm)
 	if _shift_timer > 0.0:

@@ -187,6 +187,21 @@ points = PackedVector3Array(-0.85, -0.4, -1.35, -0.85, -0.25, -1.68, -0.85, 0.15
 friction = 0.0
 bounce = 0.0
 
+[sub_resource type="BoxMesh" id="Mesh_Crack"]
+size = Vector3(1.3, 0.04, 0.68)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Smoke"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+billboard_mode = 3
+billboard_keep_scale = true
+texture_filter = 0
+
+[sub_resource type="QuadMesh" id="Mesh_SmokeQuad"]
+material = SubResource("Mat_Smoke")
+size = Vector2(0.22, 0.22)
+
 [sub_resource type="BoxShape3D" id="Shape_Cabin"]
 size = Vector3(1.4, 0.45, 1.8)
 
@@ -213,190 +228,214 @@ shape = SubResource("Shape_Chassis")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0.3)
 shape = SubResource("Shape_Cabin")
 
-[node name="Body" type="Node3D" parent="."]
+[node name="Visual" type="Node3D" parent="."]
 
-[node name="LowerBody" type="MeshInstance3D" parent="Body"]
+[node name="Body" type="Node3D" parent="Visual"]
+
+[node name="LowerBody" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.12, 0)
 mesh = SubResource("Mesh_LowerBody")
 
-[node name="SideStripe" type="MeshInstance3D" parent="Body"]
+[node name="SideStripe" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
 mesh = SubResource("Mesh_SideStripe")
 
-[node name="DoorPanel" type="MeshInstance3D" parent="Body"]
+[node name="DoorPanel" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.14, 0.2)
 mesh = SubResource("Mesh_DoorPanel")
 
-[node name="FlareFront" type="MeshInstance3D" parent="Body"]
+[node name="FlareFront" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06, -1.3)
 mesh = SubResource("Mesh_FlareFront")
 
-[node name="FlareRear" type="MeshInstance3D" parent="Body"]
+[node name="FlareRear" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 1.25)
 mesh = SubResource("Mesh_FlareRear")
 
-[node name="Cabin" type="MeshInstance3D" parent="Body"]
+[node name="Cabin" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0.3)
 mesh = SubResource("Mesh_Cabin")
 
-[node name="Windows" type="MeshInstance3D" parent="Body"]
+[node name="Windows" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.33, 0.3)
 mesh = SubResource("Mesh_Windows")
 
-[node name="Windshield" type="MeshInstance3D" parent="Body"]
+[node name="Windshield" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 0.866, 0.5, 0, -0.5, 0.866, 0, 0.3, -0.78)
 mesh = SubResource("Mesh_Windshield")
 
-[node name="HoodStripe" type="MeshInstance3D" parent="Body"]
+[node name="HoodStripe" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.095, -1.2)
 mesh = SubResource("Mesh_HoodStripe")
 
-[node name="RoofStripe" type="MeshInstance3D" parent="Body"]
+[node name="RoofStripe" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.515, 0.3)
 mesh = SubResource("Mesh_RoofStripe")
 
-[node name="BumperFront" type="MeshInstance3D" parent="Body"]
+[node name="BumperFront" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.28, -2.02)
 mesh = SubResource("Mesh_BumperFront")
 
-[node name="BumperRear" type="MeshInstance3D" parent="Body"]
+[node name="BumperRear" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.28, 2.02)
 mesh = SubResource("Mesh_BumperRear")
 
-[node name="HeadlightL" type="MeshInstance3D" parent="Body"]
+[node name="HeadlightL" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.55, -0.05, -2.01)
 mesh = SubResource("Mesh_HeadlightL")
 
-[node name="HeadlightR" type="MeshInstance3D" parent="Body"]
+[node name="HeadlightR" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, -0.05, -2.01)
 mesh = SubResource("Mesh_HeadlightR")
 
-[node name="LightPod" type="MeshInstance3D" parent="Body"]
+[node name="LightPod" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.17, -1.92)
 mesh = SubResource("Mesh_LightPod")
 
-[node name="PodLamp1" type="MeshInstance3D" parent="Body"]
+[node name="PodLamp1" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 0.17, -1.98)
 mesh = SubResource("Mesh_PodLamp1")
 
-[node name="PodLamp2" type="MeshInstance3D" parent="Body"]
+[node name="PodLamp2" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, 0.17, -1.98)
 mesh = SubResource("Mesh_PodLamp2")
 
-[node name="PodLamp3" type="MeshInstance3D" parent="Body"]
+[node name="PodLamp3" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.17, -1.98)
 mesh = SubResource("Mesh_PodLamp3")
 
-[node name="PodLamp4" type="MeshInstance3D" parent="Body"]
+[node name="PodLamp4" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.17, -1.98)
 mesh = SubResource("Mesh_PodLamp4")
 
-[node name="TaillightL" type="MeshInstance3D" parent="Body"]
+[node name="TaillightL" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.0, 2.01)
 mesh = SubResource("Mesh_TaillightL")
 
-[node name="TaillightR" type="MeshInstance3D" parent="Body"]
+[node name="TaillightR" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.0, 2.01)
 mesh = SubResource("Mesh_TaillightR")
 
-[node name="Exhaust" type="MeshInstance3D" parent="Body"]
+[node name="Exhaust" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, -0.3, 2.05)
 mesh = SubResource("Mesh_Exhaust")
 
-[node name="WingPostL" type="MeshInstance3D" parent="Body"]
+[node name="WingPostL" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.55, 0.33, 1.78)
 mesh = SubResource("Mesh_WingPostL")
 
-[node name="WingPostR" type="MeshInstance3D" parent="Body"]
+[node name="WingPostR" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 0.33, 1.78)
 mesh = SubResource("Mesh_WingPostR")
 
-[node name="Wing" type="MeshInstance3D" parent="Body"]
+[node name="Wing" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 1.82)
 mesh = SubResource("Mesh_Wing")
 
-[node name="WingEndL" type="MeshInstance3D" parent="Body"]
+[node name="WingEndL" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.95, 0.62, 1.82)
 mesh = SubResource("Mesh_WingEndL")
 
-[node name="WingEndR" type="MeshInstance3D" parent="Body"]
+[node name="WingEndR" type="MeshInstance3D" parent="Visual/Body"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.95, 0.62, 1.82)
 mesh = SubResource("Mesh_WingEndR")
 
-[node name="Wheels" type="Node3D" parent="."]
+[node name="WindshieldCrack" type="MeshInstance3D" parent="Visual/Body"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 0.866, 0.5, 0, -0.5, 0.866, 0, 0.305, -0.78)
+mesh = SubResource("Mesh_Crack")
 
-[node name="FL" type="Node3D" parent="Wheels"]
+[node name="Smoke" type="CPUParticles3D" parent="Visual/Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, -1.35)
+emitting = false
+amount = 14
+lifetime = 1.4
+mesh = SubResource("Mesh_SmokeQuad")
+emission_shape = 3
+emission_box_extents = Vector3(0.4, 0.05, 0.3)
+direction = Vector3(0, 1, 0.3)
+spread = 20.0
+gravity = Vector3(0, 0.8, 0)
+initial_velocity_min = 0.6
+initial_velocity_max = 1.2
+scale_amount_min = 0.7
+scale_amount_max = 1.4
+color = Color(0.75, 0.75, 0.75, 0.8)
+
+[node name="Wheels" type="Node3D" parent="Visual"]
+
+[node name="FL" type="Node3D" parent="Visual/Wheels"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.78, -0.1, -1.3)
 
-[node name="Steer" type="Node3D" parent="Wheels/FL"]
+[node name="Steer" type="Node3D" parent="Visual/Wheels/FL"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.266, 0)
 
-[node name="Spin" type="Node3D" parent="Wheels/FL/Steer"]
+[node name="Spin" type="Node3D" parent="Visual/Wheels/FL/Steer"]
 
-[node name="Tire" type="MeshInstance3D" parent="Wheels/FL/Steer/Spin"]
+[node name="Tire" type="MeshInstance3D" parent="Visual/Wheels/FL/Steer/Spin"]
 transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
 mesh = SubResource("Mesh_Tire")
 
-[node name="Rim" type="MeshInstance3D" parent="Wheels/FL/Steer/Spin"]
+[node name="Rim" type="MeshInstance3D" parent="Visual/Wheels/FL/Steer/Spin"]
 transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
 mesh = SubResource("Mesh_Rim")
 
-[node name="Spoke" type="MeshInstance3D" parent="Wheels/FL/Steer/Spin"]
+[node name="Spoke" type="MeshInstance3D" parent="Visual/Wheels/FL/Steer/Spin"]
 mesh = SubResource("Mesh_Spoke")
 
-[node name="FR" type="Node3D" parent="Wheels"]
+[node name="FR" type="Node3D" parent="Visual/Wheels"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.78, -0.1, -1.3)
 
-[node name="Steer" type="Node3D" parent="Wheels/FR"]
+[node name="Steer" type="Node3D" parent="Visual/Wheels/FR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.266, 0)
 
-[node name="Spin" type="Node3D" parent="Wheels/FR/Steer"]
+[node name="Spin" type="Node3D" parent="Visual/Wheels/FR/Steer"]
 
-[node name="Tire" type="MeshInstance3D" parent="Wheels/FR/Steer/Spin"]
+[node name="Tire" type="MeshInstance3D" parent="Visual/Wheels/FR/Steer/Spin"]
 transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
 mesh = SubResource("Mesh_Tire")
 
-[node name="Rim" type="MeshInstance3D" parent="Wheels/FR/Steer/Spin"]
+[node name="Rim" type="MeshInstance3D" parent="Visual/Wheels/FR/Steer/Spin"]
 transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
 mesh = SubResource("Mesh_Rim")
 
-[node name="Spoke" type="MeshInstance3D" parent="Wheels/FR/Steer/Spin"]
+[node name="Spoke" type="MeshInstance3D" parent="Visual/Wheels/FR/Steer/Spin"]
 mesh = SubResource("Mesh_Spoke")
 
-[node name="RL" type="Node3D" parent="Wheels"]
+[node name="RL" type="Node3D" parent="Visual/Wheels"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.78, -0.1, 1.25)
 
-[node name="Steer" type="Node3D" parent="Wheels/RL"]
+[node name="Steer" type="Node3D" parent="Visual/Wheels/RL"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.266, 0)
 
-[node name="Spin" type="Node3D" parent="Wheels/RL/Steer"]
+[node name="Spin" type="Node3D" parent="Visual/Wheels/RL/Steer"]
 
-[node name="Tire" type="MeshInstance3D" parent="Wheels/RL/Steer/Spin"]
+[node name="Tire" type="MeshInstance3D" parent="Visual/Wheels/RL/Steer/Spin"]
 transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
 mesh = SubResource("Mesh_Tire")
 
-[node name="Rim" type="MeshInstance3D" parent="Wheels/RL/Steer/Spin"]
+[node name="Rim" type="MeshInstance3D" parent="Visual/Wheels/RL/Steer/Spin"]
 transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
 mesh = SubResource("Mesh_Rim")
 
-[node name="Spoke" type="MeshInstance3D" parent="Wheels/RL/Steer/Spin"]
+[node name="Spoke" type="MeshInstance3D" parent="Visual/Wheels/RL/Steer/Spin"]
 mesh = SubResource("Mesh_Spoke")
 
-[node name="RR" type="Node3D" parent="Wheels"]
+[node name="RR" type="Node3D" parent="Visual/Wheels"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.78, -0.1, 1.25)
 
-[node name="Steer" type="Node3D" parent="Wheels/RR"]
+[node name="Steer" type="Node3D" parent="Visual/Wheels/RR"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.266, 0)
 
-[node name="Spin" type="Node3D" parent="Wheels/RR/Steer"]
+[node name="Spin" type="Node3D" parent="Visual/Wheels/RR/Steer"]
 
-[node name="Tire" type="MeshInstance3D" parent="Wheels/RR/Steer/Spin"]
+[node name="Tire" type="MeshInstance3D" parent="Visual/Wheels/RR/Steer/Spin"]
 transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
 mesh = SubResource("Mesh_Tire")
 
-[node name="Rim" type="MeshInstance3D" parent="Wheels/RR/Steer/Spin"]
+[node name="Rim" type="MeshInstance3D" parent="Visual/Wheels/RR/Steer/Spin"]
 transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
 mesh = SubResource("Mesh_Rim")
 
-[node name="Spoke" type="MeshInstance3D" parent="Wheels/RR/Steer/Spin"]
+[node name="Spoke" type="MeshInstance3D" parent="Visual/Wheels/RR/Steer/Spin"]
 mesh = SubResource("Mesh_Spoke")
