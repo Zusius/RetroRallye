@@ -52,6 +52,7 @@ static var _glyphs := {}
 
 var painter: Callable
 var g: Node2D
+var _vp: SubViewport
 
 
 func _ready() -> void:
@@ -65,6 +66,7 @@ func _ready() -> void:
 	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(vp)
+	_vp = vp
 	g = Node2D.new()
 	g.draw.connect(func() -> void:
 		if painter.is_valid():
@@ -81,7 +83,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	g.queue_redraw()
+	# Ausgeblendet (z. B. Bestenliste waehrend der Fahrt) nichts rendern
+	var on := is_visible_in_tree()
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	if on:
+		g.queue_redraw()
 
 
 # --- Zeichenhelfer (Koordinaten im 480x270-Raster) ---------------------------

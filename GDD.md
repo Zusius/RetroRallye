@@ -211,11 +211,13 @@ Einstellbar in den Optionen:
 - Unten rechts: runder Drehzahlmesser mit Gang und Tempo, daneben Ladedruck mit blauer Nadel, die beim Turbo-Flattern zittert
 - Rechter Rand: Streckenlinie von Start bis Ziel mit Auto und Ghost
 - Unten links: Schadensanzeige (Auto-Silhouette mit farbigen Bereichen), nur wenn etwas beschädigt ist
+- Im Ziel: Klapptafel mit durchratternden Ziffern: eigene Zeit, persönliche Bestzeit, Top 5 mit Abstand
 - Später: wählbare Tachoscheiben (Zifferblatt-Designs), z. B. mit Flammen statt schlichtem Schwarz; passt auch als Freischaltung im Karriere-Modus
 - Eigene Pixelschrift; Weiß und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
 
 **Menüs**
 - Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen
+- Bestenliste im Hauptmenü: ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
 - Optionen: Steuerung, Fahrhilfen, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
 - Wenig Klicks bis zur Strecke
 
@@ -260,6 +262,7 @@ Einstellbar in den Optionen:
 - PC mit Gamepad, Tastatur als Alternative
 - Bestenliste mit gleichen Bedingungen für alle; Karriere und Freischaltungen später
 - Bestenliste zuerst lokal; online später auf dem eigenen VPS
+- Im Ziel nur eine Klapptafel mit persönlicher Bestzeit; die ausführliche Online-Bestenliste kommt ins Hauptmenü
 - Inspiration: Group B, WRC-Spiele; Eurobeat optional beim Fahren
 - Fahrmodell: Sim-Arcade mit echtem Gewicht, vereinfachter Physik und Fahrhilfen-Regler
 - HUD mit Rundinstrumenten und blauer Turbo-Nadel (statt Digitalcockpit); Beifahrer nur als farbige Symbole ohne Schild, kein Beige

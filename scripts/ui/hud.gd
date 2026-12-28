@@ -5,8 +5,9 @@ extends Control
 ## Bildschirmaufteilung (960x540):
 ##   oben links   Etappenzeit, darunter Live-Abstand zum Ghost bzw. Bestzeit, Strafe
 ##   oben mittig  y 10-126   Beifahrer-Symbole                     (frei lassen)
-##   y 202-266               "ZIEL!" bzw. "NEUSTART"-Balken
-##   Mitte        y 266-520  Bestenlisten-Panel                    (frei lassen)
+##   y 148-202               "ZIEL!" bzw. "NEUSTART"-Balken
+##   Mitte        y 204-492  Klapptafel mit Bestenliste            (frei lassen)
+##   y 502-520               Tastenhinweis im Ziel
 ##   rechter Rand Streckenlinie S-Z mit Auto und Ghost
 ##   unten rechts Drehzahlmesser (Gang, Tempo) und Ladedruck
 ##   unten links  Schaden, nur wenn etwas beschaedigt ist
@@ -200,7 +201,9 @@ func _paint_time(p: PixelCanvas) -> void:
 		p.text(_fmt_delta(_live_delta), 9, y, 2, p.GREEN if _live_delta <= 0.0 else p.RED, true)
 		y += 19
 	elif timer.state == StageTimer.State.FINISHED and _ref_best >= 0:
-		var d := timer.total_ticks() - _ref_best
+		# wie die Bestenliste auf Hundertstel abschneiden, damit beide gleich sind
+		var rate := Engine.physics_ticks_per_second
+		var d := (timer.total_ticks() * 100 / rate - _ref_best * 100 / rate) * rate / 100.0
 		p.text(_fmt_delta(d), 9, y, 2, p.GREEN if d <= 0 else p.RED, true)
 		y += 19
 	else:
@@ -319,15 +322,15 @@ func _paint_center(p: PixelCanvas) -> void:
 		hold = float(_main.get("restart_hold_progress"))
 	# Kurz-Druck nicht aufblitzen lassen: erst ab einem Fuenftel anzeigen.
 	if hold > 0.2:
-		p.text("NEUSTART", 240, 101, 2, p.WHITE, true, 1)
-		p.box(178, 119, 124, 10, p.INK)
-		p.box(180, 121, 120 * hold, 6, p.YELLOW)
+		p.text("NEUSTART", 240, 74, 2, p.WHITE, true, 1)
+		p.box(178, 91, 124, 10, p.INK)
+		p.box(180, 93, 120 * hold, 6, p.YELLOW)
 	elif timer.state == StageTimer.State.FINISHED:
 		var record := _ref_best < 0 or timer.total_ticks() < _ref_best
 		# Hartes Blinken statt Fade - passt zum Retro-Look.
 		if _finish_t > 3.0 or fmod(_finish_t, 0.6) < 0.4:
-			p.text(("ERSTE ZEIT!" if _ref_best < 0 else "NEUE BESTZEIT!") if record else "ZIEL!", 240, 101, 2 if record else 3, p.YELLOW, true, 1)
-		p.text("R KURZ: ZURÜCK AUF STRECKE / HALTEN: NEUSTART", 240, 125, 1, p.WHITE, true, 1)
+			p.text(("ERSTE ZEIT!" if _ref_best < 0 else "NEUE BESTZEIT!") if record else "ZIEL!", 240, 80 if record else 76, 2 if record else 3, p.YELLOW, true, 1)
+		p.text("R KURZ: ZURÜCK / HALTEN: NEUSTART", 240, 251, 1, p.WHITE, true, 1)
 
 
 func _fmt_delta(ticks: float) -> String:

@@ -178,10 +178,10 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 `@export hs_stability_start_kmh` (90), `hs_stability_full_kmh` (150), `hs_yaw_damping` (9000), `hs_rear_grip_bonus` (0,06), `hs_rear_grip_start_kmh` (110); optionaler Schlüssel `tail_rear` in `surfaces`.
 
 ### Ghost und Bestenliste (Gruppe `ghost_system`)
-`show_panel()`, `toggle_panel()` (Tab), `set_ghost_enabled()` (G), `last_place`. Dateien `user://leaderboard.json` (format 1, Top 10 je Etappe, time_ms inkl. Strafe) und `user://ghosts/<stage>_<id>.json` (30 Hz, nur Top 3). Panel im Bereich y 266–520. Fürs HUD: `best_ticks()` (gespeicherte Bestzeit, −1 = keine), `ghost_ticks_at(dist)` (Ghost-Zeit in Ticks inkl. Strafe bei Lauflänge dist, −1 = unbekannt).
+`show_panel()`, `toggle_panel()` (Tab), `set_ghost_enabled()` (G), `last_place`. Dateien `user://leaderboard.json` (format 1, Top 10 je Etappe, time_ms inkl. Strafe) und `user://ghosts/<stage>_<id>.json` (30 Hz, nur Top 3). Klapptafel (`leaderboard_panel.gd`, `show_list(...)`) im Bereich y 204–492: eigene Zeit, persönliche Bestzeit, Top 5 mit Abstand. Fürs HUD: `best_ticks()` (gespeicherte Bestzeit, −1 = keine), `ghost_ticks_at(dist)` (Ghost-Zeit in Ticks inkl. Strafe bei Lauflänge dist, −1 = unbekannt).
 
 ### Bildschirmaufteilung (960x540)
-Oben links Zeit, Live-Abstand, Strafe · oben mittig y 10–140 Beifahrer-Symbole · y 202–266 ZIEL/NEUSTART · Mitte y 266–520 Bestenliste · rechter Rand Streckenlinie · unten rechts Drehzahlmesser und Ladedruck · unten links Schaden (nur bei Schaden) · links ab y 116 Debug (F3, Standard aus).
+Oben links Zeit, Live-Abstand, Strafe · oben mittig y 10–140 Beifahrer-Symbole · y 148–202 ZIEL/NEUSTART · Mitte y 204–492 Klapptafel · y 502–520 Tastenhinweis im Ziel · rechter Rand Streckenlinie · unten rechts Drehzahlmesser und Ladedruck · unten links Schaden (nur bei Schaden) · links ab y 116 Debug (F3, Standard aus).
 HUD und Beifahrer-Symbole zeichnen über `scripts/ui/pixel_canvas.gd` im 480x270-Raster (Pixelschrift, Palette). Rot = Gefahr, Blau = Turbo/Ghost. Die Ladedrucknadel zittert über `CarAudio.engine.flutter()` (0..1) im Takt des Turbo-Flatterns.
 
 ### Fahrzeug – Kollision (Exports, Gruppe "Kollision")

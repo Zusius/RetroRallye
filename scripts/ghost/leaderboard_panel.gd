@@ -1,208 +1,151 @@
 extends Control
-## Bestenlisten-Panel (960x540-Canvas, Bereich Mitte y 266..520).
-## Per Code gebaut, Pixel-Stil wie das HUD (SystemFont fett, ohne Antialiasing,
-## Outline, harte Schatten). Aktuelle Fahrt blinkt, "NEUE BESTZEIT!" bei Platz 1.
+## Klapptafel im Ziel (und per Tab): eigene Zeit, persoenliche Bestzeit und die
+## besten fuenf Laeufe mit Abstand zur Bestzeit. Die Ziffern rattern beim
+## Anzeigen durch, Zeile fuer Zeile von oben. Gezeichnet im 480x270-Raster
+## (pixel_canvas.gd). Namen, Strafen und Fahrhilfen zeigt spaeter die
+## ausfuehrliche Bestenliste im Hauptmenue.
 
-const COL_YELLOW := Color("ffd200")
-const COL_ORANGE := Color("ff7a00")
-const COL_GREEN := Color("3cff5a")
-const COL_CYAN := Color("2ae6ff")
-const COL_WHITE := Color("f4f4f4")
-const COL_DIM := Color("8a90a8")
-const COL_INK := Color("0a0c18")
-const COL_PANEL := Color(0.06, 0.08, 0.16, 0.86)
-const COL_HILITE := Color(1.0, 0.82, 0.0, 0.28)
+const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 
-const ROWS := 10
-const X0 := 272.0
-const X1 := 688.0
-const Y0 := 266.0
-const Y1 := 520.0
-const ROW_H := 18.0
+const TOP := 5
+const BOARD := Rect2i(120, 104, 240, 140)
+const TILE := Vector2i(9, 14)
+const STEP := 10               ## Kachelabstand waagerecht
+const X_PLACE := 184           ## 2 Kacheln
+const X_TIME := 208            ## 8 Kacheln
+const X_GAP := 293             ## 6 Kacheln
+const FLIP_TIME := 0.055       ## Dauer einer Klappe
+const FLIP_CHARS := "0123456789"
 
-var _font: Font
-var _title: Label
-var _banner: Label
-var _footer: Label
-var _rows: Array = []        # je Zeile: {bg, place, name, time, pen, assist}
-var _hi_row := -1
-var _blink := 0.0
+const COL_CASE := Color("2b2c33")
+const COL_TOP := Color("1f2027")
+const COL_BOTTOM := Color("111217")
+const COL_EMPTY := Color("5a5e68")
+
+var _stage := ""
+var _new_best := false
+var _t := 0.0
+## Zeilen: {y, place, time, gap, hi, best}
+var _rows: Array[Dictionary] = []
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	position = Vector2(X0, Y0)
-	size = Vector2(X1 - X0, Y1 - Y0)
-	_font = _make_font()
-	_build()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var canvas := PixelCanvas.new()
+	canvas.name = "Pixels"
+	canvas.painter = _paint
+	add_child(canvas)
 
 
 func _process(delta: float) -> void:
-	if not visible:
-		return
-	_blink += delta
-	var on := fmod(_blink, 0.5) < 0.3
-	if _hi_row >= 0:
-		var r: Dictionary = _rows[_hi_row]
-		(r["bg"] as ColorRect).color = COL_HILITE if on else Color(0, 0, 0, 0)
-		for k in ["place", "name", "time", "pen"]:
-			(r[k] as Label).modulate = Color.WHITE if on else Color(1, 1, 1, 0.55)
-	if _banner.visible:
-		_banner.modulate = Color.WHITE if fmod(_blink, 0.4) < 0.26 else Color(1, 1, 1, 0.35)
+	if visible:
+		_t += delta
 
 
 ## entries: Eintraege der Bestenliste (sortiert). highlight_id: aktuelle Fahrt.
-## current_ms >= 0: aktuelle Zeit ausserhalb der Top 10 in der Fusszeile zeigen.
+## current_ms >= 0: aktuelle Zeit, wenn sie nicht in die Top 10 kam.
 func show_list(stage_id: String, entries: Array, highlight_id: String, new_best: bool, current_ms: int = -1) -> void:
-	_title.text = "BESTENLISTE  " + stage_id.replace("_", " ").to_upper()
-	_hi_row = -1
-	for i in ROWS:
-		var r: Dictionary = _rows[i]
-		var has := i < entries.size()
-		var e: Dictionary = entries[i] if has else {}
-		var is_hi := has and highlight_id != "" and str(e.get("id", "")) == highlight_id
-		if is_hi:
-			_hi_row = i
-		(r["bg"] as ColorRect).color = Color(0, 0, 0, 0)
-		(r["place"] as Label).text = "%2d." % (i + 1)
-		(r["name"] as Label).text = _clip(str(e.get("name", "")), 12) if has else "---"
-		(r["time"] as Label).text = Leaderboard.format_ms(int(e.get("time_ms", 0))) if has else "--:--.--"
-		var pen := int(e.get("penalty_ms", 0)) if has else 0
-		(r["pen"] as Label).text = ("+%d.%ds" % [pen / 1000, (pen % 1000) / 100]) if pen > 0 else ""
-		(r["assist"] as Control).visible = has and bool(e.get("assisted", false))
-		var col := COL_WHITE if has else COL_DIM
-		if i == 0 and has:
-			col = COL_YELLOW
-		if is_hi:
-			col = COL_GREEN
-		for k in ["place", "name", "time"]:
-			(r[k] as Label).label_settings.font_color = col
-			(r[k] as Label).modulate = Color.WHITE
-	_banner.visible = new_best
-	if current_ms >= 0:
-		_footer.text = "DEINE ZEIT " + Leaderboard.format_ms(current_ms) + "  (NICHT IN TOP 10)"
-	else:
-		_footer.text = "TAB = LISTE   G = GHOST   R HALTEN = NEUSTART"
-	_blink = 0.0
+	_stage = stage_id.replace("_", " ").to_upper()
+	_new_best = new_best
+	_t = 0.0
+	_rows.clear()
+	var best := _ms(entries, 0)
+	var hi := -1
+	for i in entries.size():
+		if highlight_id != "" and str(entries[i].get("id", "")) == highlight_id:
+			hi = i
+	var mine := _ms(entries, hi) if hi >= 0 else current_ms
+	# Neue Bestzeit: Abstand zur bisherigen Bestzeit zeigen (negativ)
+	var ref := _ms(entries, 1) if new_best else best
+	_add_row(121, "", mine, ref if hi != 0 or new_best else -1, mine >= 0, false)
+	_add_row(138, "", best, -1, false, true)
+	for k in TOP:
+		# Eigener Lauf auf Platz 6-10: letzte Zeile zeigt ihn statt Platz 5
+		var i := hi if k == TOP - 1 and hi >= TOP else k
+		_add_row(162 + k * 15, "%2d" % (i + 1), _ms(entries, i), best if i > 0 else -1, i == hi, i == 0)
 	visible = true
 
 
-# --- Aufbau -----------------------------------------------------------------
-
-func _build() -> void:
-	var bg := Panel.new()
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.position = Vector2.ZERO
-	bg.size = size
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = COL_PANEL
-	sb.border_color = COL_CYAN
-	sb.set_border_width_all(3)
-	sb.shadow_color = COL_INK
-	sb.shadow_size = 0
-	sb.shadow_offset = Vector2(4, 4)
-	sb.anti_aliasing = false
-	bg.add_theme_stylebox_override("panel", sb)
-	add_child(bg)
-
-	_title = _label("BESTENLISTE", _settings(16, COL_CYAN), Vector2(12, 6), 300)
-	_banner = _label("NEUE BESTZEIT!", _settings(16, COL_YELLOW), Vector2(size.x - 172, 6), 160)
-	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_banner.visible = false
-
-	var hy := 28.0
-	var head := _settings(11, COL_DIM, 3, 2)
-	_label("PL", head, Vector2(14, hy), 40)
-	_label("NAME", head, Vector2(52, hy), 140)
-	_label("ZEIT", head, Vector2(200, hy), 100)
-	_label("STRAFE", head, Vector2(298, hy), 70)
-	_label("HILFE", head, Vector2(362, hy), 50)
-
-	var y0 := 44.0
-	for i in ROWS:
-		var y := y0 + i * ROW_H
-		var rbg := ColorRect.new()
-		rbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rbg.position = Vector2(6, y - 1)
-		rbg.size = Vector2(size.x - 12, ROW_H)
-		rbg.color = Color(0, 0, 0, 0)
-		add_child(rbg)
-		var r := {
-			"bg": rbg,
-			"place": _label("", _settings(14, COL_WHITE), Vector2(12, y), 40),
-			"name": _label("", _settings(14, COL_WHITE), Vector2(52, y), 140),
-			"time": _label("", _settings(14, COL_WHITE), Vector2(200, y), 100),
-			"pen": _label("", _settings(12, COL_ORANGE), Vector2(302, y + 1), 64),
-			"assist": _assist_icon(Vector2(372, y + 1)),
-		}
-		_rows.append(r)
-
-	_footer = _label("", _settings(11, COL_DIM, 3, 2), Vector2(12, size.y - 20), size.x - 24)
-	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+static func _ms(entries: Array, i: int) -> int:
+	return int(entries[i].get("time_ms", -1)) if i >= 0 and i < entries.size() else -1
 
 
-## Kleines Fahrhilfen-Symbol: cyanfarbenes Kaestchen mit "H".
-func _assist_icon(pos: Vector2) -> Control:
-	var box := ColorRect.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.position = pos
-	box.size = Vector2(15, 15)
-	box.color = COL_CYAN
-	var shadow := ColorRect.new()
-	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shadow.position = pos + Vector2(2, 2)
-	shadow.size = box.size
-	shadow.color = COL_INK
-	add_child(shadow)
-	add_child(box)
-	var l := Label.new()
-	l.text = "H"
-	l.label_settings = _settings(12, COL_INK, 0, 0)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.position = Vector2(0, -1)
-	l.size = box.size
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(l)
-	box.visibility_changed.connect(func(): shadow.visible = box.visible)
-	return box
+func _add_row(y: int, place: String, ms: int, ref_ms: int, hi: bool, best: bool) -> void:
+	_rows.append({
+		"y": y, "place": place, "hi": hi, "best": best,
+		"time": Leaderboard.format_ms(ms) if ms >= 0 else "        ",
+		"gap": _format_gap(ms, ref_ms) if ms >= 0 and ref_ms >= 0 else "      ",
+	})
 
 
-func _make_font() -> Font:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Consolas", "Lucida Console", "DejaVu Sans Mono", "Courier New", "monospace"])
-	f.font_weight = 700
-	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-	f.hinting = TextServer.HINTING_NORMAL
-	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	f.generate_mipmaps = false
-	return f
+## Abstand in Sekunden, rechtsbuendig auf 6 Kacheln.
+static func _format_gap(ms: int, ref_ms: int) -> String:
+	var cs := ms / 10 - ref_ms / 10
+	var a := absi(cs)
+	var s := "%d.%02d" % [a / 100, a % 100]
+	if a >= 100000:
+		s = str(a / 100)
+	elif a >= 10000:
+		s = "%d.%d" % [a / 100, (a % 100) / 10]
+	return (("-" if cs < 0 else "+") + s).lpad(6)
 
 
-func _settings(sz: int, color: Color, outline: int = 4, shadow: int = 2) -> LabelSettings:
-	var s := LabelSettings.new()
-	s.font = _font
-	s.font_size = sz
-	s.font_color = color
-	s.outline_size = outline
-	s.outline_color = COL_INK
-	if shadow > 0:
-		s.shadow_size = outline
-		s.shadow_color = COL_INK
-		s.shadow_offset = Vector2(shadow, shadow)
-	return s
+# --- Zeichnen ----------------------------------------------------------------
+
+func _paint(p: PixelCanvas) -> void:
+	if _rows.is_empty():
+		return
+	var b := BOARD
+	_plate(p, b.grow(2), p.INK)
+	_plate(p, b, COL_CASE)
+	p.text("BESTENLISTE", 128, 109, 1, p.YELLOW)
+	p.text(_stage, 352, 109, 1, p.GREY, false, 2)
+	p.text("DEINE ZEIT", 128, 125, 1, p.WHITE)
+	p.text("PERSÖNLICHE", 128, 137, 1, p.YELLOW)
+	p.text("BESTZEIT", 128, 146, 1, p.YELLOW)
+	p.box(128, 157, 225, 1, Color("4a4c55"))
+	p.text("TOP %d" % TOP, 128, 166, 1, p.GREY)
+	for r in _rows.size():
+		var row := _rows[r]
+		var y: int = row.y
+		var lit: bool = row.hi
+		# Neue Bestzeit: Bestzeit-Zeile blinkt hart
+		if r == 1 and _new_best:
+			lit = fmod(_t, 0.5) < 0.3
+		var col := p.INK if lit else (p.YELLOW if row.best else p.WHITE)
+		if row.place != "":
+			var has: bool = row.time[0] != " "
+			_tiles(p, X_PLACE, y, row.place, col if has else COL_EMPTY, lit, r, 0)
+		_tiles(p, X_TIME, y, row.time, col, lit, r, 2)
+		_tiles(p, X_GAP, y, "  NEU!" if r == 1 and _new_best else row.gap, col, lit, r, 10)
 
 
-func _label(text: String, s: LabelSettings, pos: Vector2, w: float) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.label_settings = s
-	l.position = pos
-	l.size = Vector2(w, s.font_size + 4)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(l)
-	return l
+## Kacheln mit Klappziffern. first = Spaltenindex fuer die Verzoegerung.
+func _tiles(p: PixelCanvas, x: int, y: int, t: String, c: Color, lit: bool, row: int, first: int) -> void:
+	for i in t.length():
+		var ch := t[i]
+		p.box(x, y, TILE.x, 7, Color("ffd650") if lit else COL_TOP)
+		p.box(x, y + 7, TILE.x, 7, Color("e0ac10") if lit else COL_BOTTOM)
+		if ch != " ":
+			var squash := 1.0
+			# Jede Kachel klappt, bis ihre Zeit um ist: Zeile fuer Zeile, links zuerst
+			var left := 0.25 + row * 0.13 + (first + i) * 0.03 - _t
+			if left > 0.0 and FLIP_CHARS.contains(ch):
+				var n := ceili(left / FLIP_TIME)
+				ch = FLIP_CHARS[posmod(int(ch) - n, 10)]
+				squash = absf(fmod(left, FLIP_TIME) / FLIP_TIME * 2.0 - 1.0)
+			_flap(p, ch, x, y, squash, c)
+		x += STEP
 
 
-static func _clip(s: String, n: int) -> String:
-	return s if s.length() <= n else s.substr(0, n - 1) + "."
+func _flap(p: PixelCanvas, ch: String, x: int, y: int, squash: float, c: Color) -> void:
+	var tex := PixelCanvas._glyph(ch)
+	var h := maxi(1, roundi(7.0 * squash))
+	p.g.draw_texture_rect(tex, Rect2(x + (TILE.x - tex.get_width()) / 2, y + 4 + (7 - h) / 2, tex.get_width(), h), false, c)
+
+
+func _plate(p: PixelCanvas, r: Rect2i, c: Color) -> void:
+	p.box(r.position.x + 2, r.position.y, r.size.x - 4, r.size.y, c)
+	p.box(r.position.x + 1, r.position.y + 1, r.size.x - 2, r.size.y - 2, c)
+	p.box(r.position.x, r.position.y + 2, r.size.x, r.size.y - 4, c)
