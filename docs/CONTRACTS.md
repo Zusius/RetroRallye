@@ -148,9 +148,9 @@ assets/{textures,fonts,audio}  docs/
 
 Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, `current_surface`, `rpm`, `max_rpm`, `is_drifting`, `is_grounded`.
 
-### Main
+### Main (Gruppe `game_main`)
 
-`_reset_car_to_spawn()` ruft nach `car.reset_to()` `call_group("stage_timer", "reset_run")` und `call_group("chase_camera", "snap")`.
+`restart_stage()`, `reset_to_track()`, Felder `restart_hold_progress` (0..1), `last_valid_dist`; Exports `reset_penalty_sec` (5), `restart_hold_time` (1), `sample_interval` (0,25), `reset_back_distance` (8 m). Hängt zur Laufzeit `Haptics`, `CoDriver` (`scenes/codriver/codriver.tscn`) und `GhostSystem` (`scenes/ghost/ghost_system.tscn`) an.
 
 ### Zerstörbare/biegsame Objekte (Strecke)
 
@@ -162,3 +162,20 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 - `reset_car` **1 s halten** oder `restart_stage`: **Neustart der Etappe** (Spawn, Zeit auf Bereit, Schaden repariert, Kulisse aufgestellt).
 - Kein anderer Knoten wertet `reset_car`/`restart_stage` selbst aus. Wer beim Neustart etwas zurücksetzen muss, hört auf `StageTimer.run_reset` (Gruppe `stage_timer`).
 - Main ruft beim Neustart: `car.reset_to(spawn)`, `car.repair_all()` (falls vorhanden), `call_group("stage_timer", "reset_run")`, `call_group("chase_camera", "snap")`.
+
+## Vertical Slice – weitere Schnittstellen
+
+### Schaden (`Car`)
+`damage` {steering, engine, suspension, body} 0..1, Signal `damage_changed(damage)`, `repair_all()`, `repair(part)`, `apply_damage(part, amount, side = 0.0)`, `is_misfiring`, Exports `damage_enabled`, `damage_scale`. `reset_to()` repariert nicht. Optik vollständig unter `Car/Visual` (nur Meshes/Partikel).
+
+### StageTimer (Ergänzung)
+`penalty_ticks`, `add_penalty(seconds)` (nur RUNNING), `total_ticks()`, `penalty_seconds()`, Signal `penalty_added(seconds, total_penalty_sec)`. Bestzeit, Delta, `elapsed_seconds()` und `run_finished(time_sec, …)` = Gesamtzeit inkl. Strafen. `auto_reset_on_respawn` standardmäßig aus.
+
+### Beifahrer (`Codriver`, Gruppe `codriver`)
+`notes`, `call_log`, `upcoming(n)`, `car_distance()`, `set_mode()`, `cycle_mode()` (F4), `has_voice()`, `voice_name()`, Signale `note_called(index, text, dist_to_entry, speed_ms)`, `mode_changed`. Stimme über OS-Sprachausgabe (project.godot `audio/general/text_to_speech=true`). Symbole im Band y 100–185 des 960x540-Canvas.
+
+### Ghost und Bestenliste (Gruppe `ghost_system`)
+`show_panel()`, `toggle_panel()` (Tab), `set_ghost_enabled()` (G), `last_place`. Dateien `user://leaderboard.json` (format 1, Top 10 je Etappe, time_ms inkl. Strafe) und `user://ghosts/<stage>_<id>.json` (30 Hz, nur Top 3). Panel im Bereich y 250–520.
+
+### Bildschirmaufteilung (960x540)
+Oben mittig y 0–100 Zeit · y 100–185 Beifahrer · y 182–250 ZIEL/NEUSTART · Mitte y 250–520 Bestenliste · oben links Debug · unten links Schaden · unten rechts Tacho.
