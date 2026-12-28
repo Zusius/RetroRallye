@@ -22,6 +22,9 @@ const GHOST_SCENE := "res://scenes/ghost/ghost_system.tscn"
 @export var min_forward_speed: float = 1.0
 ## Hoehe ueber der Fahrbahnmitte beim Zuruecksetzen (m).
 @export var reset_height: float = 0.5
+## So viele Meter vor der letzten gueltigen Stelle wird zurueckgesetzt,
+## damit man nicht direkt wieder am Abflugpunkt steht.
+@export var reset_back_distance: float = 8.0
 
 ## 0..1 waehrend reset_car gehalten wird (fuer die HUD-Anzeige "NEUSTART...").
 var restart_hold_progress: float = 0.0
@@ -162,7 +165,8 @@ func _track_reset_transform() -> Variant:
 	var t := _track()
 	if t == null or last_valid_dist < 0.0:
 		return null
-	var xf: Transform3D = t.global_transform * t.transform_at(last_valid_dist)
+	var d := maxf(last_valid_dist - reset_back_distance, 0.0)
+	var xf: Transform3D = t.global_transform * t.transform_at(d)
 	xf.basis = xf.basis.orthonormalized()
 	xf.origin += Vector3.UP * reset_height
 	return xf
