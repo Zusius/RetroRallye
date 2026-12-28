@@ -13,32 +13,51 @@ extends Node3D
 ## Koordinaten: alles lokal zum TestTrack-Knoten. Start bei (0,0,0),
 ## Fahrtrichtung am Start = -Z.
 
-const HALF_WIDTH := 3.25          ## halbe Fahrbahnbreite (6,5 m)
+const HALF_WIDTH := 3.25          ## halbe Fahrbahnbreite Waldweg (6,5 m)
+const SNOW_HALF_WIDTH := 3.75     ## halbe Fahrbahnbreite Schnee-Landstraße (7,5 m)
+const WIDTH_BLEND := 25.0         ## Übergangslänge der Breite am Anfang/Ende des Schneeabschnitts
 const SHOULDER := 1.0             ## Bankett je Seite
+const CROWN := 0.07               ## Wölbung: Mitte liegt so viel über dem Bankett-Außenrand
+const FLAT_BEYOND := 3.75         ## so weit neben dem Bankett liegt das Gelände exakt auf Randhöhe
 const STEP := 1.0                 ## Abstand der Mittellinien-Punkte
 const GRID := 2.5                 ## Rasterweite des Geländes
 const TERRAIN_REACH := 55.0       ## Gelände reicht so weit neben die Mittellinie
 const MAX_TREES := 290
 const SEED := 1986
-const TREE_MIN_CENTER_DIST := HALF_WIDTH + SHOULDER + 0.6
+const TREE_MIN_EDGE_DIST := SHOULDER + 0.6   ## Mindestabstand Hindernis <-> Fahrbahnrand
+const HANG_SIDE := -1.0           ## Hangseite (links) im Schnee-Abschnitt, dort Leitplanke
 
 ## Ein Eintrag = [Länge m, Richtungsänderung Grad (+ = links), Untergrund, Höhe am Ende m]
 ## Die Krümmung steigt in jedem Eintrag sinusförmig an und fällt wieder ab.
 const LAYOUT := [
-	# --- Schotter: Einrollen, mittlere Kurven ---
-	[70.0, 0.0, "gravel", 0.0],
-	[80.0, -40.0, "gravel", 1.5],
+	# --- Start: verschneite Landstraße mit Wechselkurven und Kuppe ---
+	[80.0, 0.0, "snow", 0.0],
+	[60.0, -35.0, "snow", 1.0],
+	[60.0, 45.0, "snow", 1.5],
+	[60.0, -45.0, "snow", 2.0],
+	[55.0, 40.0, "snow", 2.5],
+	[30.0, 0.0, "snow", 3.0],
+	[40.0, 0.0, "snow", 7.5],       # Kuppe hinauf
+	[35.0, 0.0, "snow", 4.0],       # Kuppe hinab
+	[60.0, -30.0, "snow", 3.5],
+	[50.0, 30.0, "snow", 3.0],
+	[50.0, 0.0, "snow", 3.0],       # Anfahrt Abzweig (eben)
+	# --- Abzweig: enge Linkskurve von der Straße auf den Feldweg ---
+	[35.0, 80.0, "gravel", 3.0],
+	# --- Feldweg Schotter im Wald, mittlere Kurven ---
 	[50.0, 0.0, "gravel", 3.0],
-	[90.0, 60.0, "gravel", 4.5],
-	[40.0, 0.0, "gravel", 5.0],
-	[70.0, -35.0, "gravel", 5.5],
-	[80.0, 45.0, "gravel", 6.0],
+	[80.0, -40.0, "gravel", 4.5],
 	[50.0, 0.0, "gravel", 5.5],
+	[90.0, 60.0, "gravel", 6.5],
+	[40.0, 0.0, "gravel", 6.5],
+	[70.0, -35.0, "gravel", 6.0],
+	[60.0, 45.0, "gravel", 5.5],
+	[40.0, 0.0, "gravel", 5.0],
 	# --- Matsch: Kehren und eine Haarnadel ---
 	[30.0, 0.0, "mud", 4.5],
-	[45.0, 90.0, "mud", 3.0],
+	[45.0, 90.0, "mud", 3.0],       # Linkskehre
 	[40.0, 0.0, "mud", 2.0],
-	[45.0, -100.0, "mud", 1.0],
+	[45.0, -100.0, "mud", 1.0],     # Rechtskehre
 	[45.0, 0.0, "mud", 0.5],
 	[55.0, 180.0, "mud", 0.0],      # Haarnadel links
 	[60.0, -20.0, "mud", -1.0],     # Ausfahrt leicht öffnend
@@ -46,24 +65,18 @@ const LAYOUT := [
 	[40.0, 0.0, "mud", -1.0],
 	[45.0, 60.0, "mud", 0.0],
 	[35.0, 0.0, "mud", 0.5],
-	# --- Schnee: schnelle Wechselkurven, eine Kuppe ---
-	[40.0, 0.0, "snow", 1.0],
-	[55.0, -40.0, "snow", 1.5],
-	[60.0, 50.0, "snow", 2.0],
-	[60.0, -50.0, "snow", 2.0],
-	[55.0, 40.0, "snow", 2.5],
-	[30.0, 0.0, "snow", 3.0],
-	[40.0, 0.0, "snow", 7.5],       # Kuppe hinauf
-	[35.0, 0.0, "snow", 4.0],       # Kuppe hinab
-	[60.0, -30.0, "snow", 3.5],
-	[60.0, 35.0, "snow", 3.0],
-	[40.0, 0.0, "snow", 3.0],
-	# --- Schotter ins Ziel ---
-	[70.0, -30.0, "gravel", 2.5],
-	[130.0, 0.0, "gravel", 2.0],
+	# --- Ziel im Wald ---
+	[40.0, -20.0, "gravel", 0.5],
+	[90.0, 0.0, "gravel", 0.5],
 ]
-const HAIRPIN_SEGMENT := 13
-const CREST_SEGMENT := 25
+const JUNCTION_SEGMENT := 11      ## erste Kurve nach der Straße = Abzweig
+const CREST_SEGMENT := 6          ## Kuppe hinauf
+const HAIRPIN_SEGMENT := 25
+const KEHRE_LEFT_SEGMENT := 21
+const KEHRE_RIGHT_SEGMENT := 23
+const GRAVEL_LEFT_SEGMENT := 15
+const STUB_LENGTH := 90.0         ## gesperrte Straßenfortsetzung hinter dem Abzweig
+const DIRTY_LENGTH := 30.0        ## vor dem Abzweig: Matsch/Schotter auf die Straße getragen
 
 const SPAWN_DIST := 8.0
 const START_DIST := 20.0
@@ -86,6 +99,15 @@ var sections: Array[Dictionary] = []    ## {surface, start_index, end_index, sta
 var tree_positions := PackedVector3Array()
 var rock_positions := PackedVector3Array()
 var obstacle_positions := PackedVector3Array()  ## Strohballen, Bannerpfosten
+var half_widths := PackedFloat32Array()  ## halbe Fahrbahnbreite je Punkt
+var furniture_positions := PackedVector3Array()  ## Leitpfosten, Schilder, Masten
+var guardrail_points := PackedVector3Array()     ## Stützpunkte der Leitplanke
+var hang_start := 0.0
+var stub_points := PackedVector3Array()  ## Mittellinie der gesperrten Straßenfortsetzung
+var _stub_curve: Curve3D
+var _stub_forward := Vector3.FORWARD
+var _snow_b := 0.0
+var hang_end := 0.0
 var total_length := 0.0
 var start_dist := START_DIST
 var finish_dist := 0.0
@@ -144,12 +166,44 @@ func nearest(px: float, pz: float) -> Dictionary:
 		"along": off,
 		"index": i,
 		"surface": sample_surface[i],
+		"half_width": half_widths[i],
 	}
+
+
+## Wie nearest(), berücksichtigt aber auch die gesperrte Straßenfortsetzung
+## (für Gelände und Platzierung). Zusätzlicher Schlüssel "stub".
+func nearest_any(px: float, pz: float) -> Dictionary:
+	var q := nearest(px, pz)
+	q["stub"] = false
+	if _stub_curve == null or _stub_curve.point_count < 2:
+		return q
+	var off := _stub_curve.get_closest_offset(Vector3(px, 0.0, pz))
+	var cp := _stub_curve.sample_baked(off)
+	var rel := Vector2(px - cp.x, pz - cp.z)
+	var dist := rel.length()
+	if dist >= float(q.dist):
+		return q
+	var right := Vector2(-_stub_forward.z, _stub_forward.x)
+	return {
+		"dist": dist,
+		"height": stub_points[0].y,
+		"side": 1.0 if rel.dot(right) >= 0.0 else -1.0,
+		"along": segment_start[JUNCTION_SEGMENT],
+		"index": _index_at(segment_start[JUNCTION_SEGMENT]),
+		"surface": "snow",
+		"half_width": SNOW_HALF_WIDTH,
+		"stub": true,
+	}
+
+
+## Halbe Fahrbahnbreite (ohne Bankett) bei Lauflänge d.
+func half_width_at(d: float) -> float:
+	return half_widths[_index_at(d)]
 
 
 ## Höhe des Geländes an (px, pz) – identisch zur Mesh-Erzeugung (bis auf Dreiecks-Interpolation).
 func terrain_height_at(px: float, pz: float) -> float:
-	return _terrain_height(px, pz, nearest(px, pz))
+	return _terrain_height(px, pz, nearest_any(px, pz))
 
 
 # =====================================================================
@@ -171,6 +225,8 @@ func build() -> void:
 	_noise.frequency = 0.035
 	_noise.fractal_octaves = 3
 	tree_positions.clear()
+	furniture_positions.clear()
+	guardrail_points.clear()
 	rock_positions.clear()
 	obstacle_positions.clear()
 	_reserved.clear()
@@ -183,6 +239,8 @@ func build() -> void:
 	_build_banners()
 	_build_spectator_zones()
 	_build_hay_bales()
+	_build_snow_road_furniture()
+	_build_junction()
 	_build_rocks()
 	_build_trees()
 	if not Engine.is_editor_hint():
@@ -266,6 +324,40 @@ func _compute_centerline() -> void:
 			})
 			s = i
 
+	# Fahrbahnbreite: im Schnee breiter, mit weichem Übergang
+	half_widths.clear()
+	var snow_a := INF
+	var snow_b := -INF
+	for sec: Dictionary in sections:
+		if sec.surface == "snow":
+			snow_a = minf(snow_a, sec.start_dist)
+			snow_b = maxf(snow_b, sec.end_dist)
+	for i in points.size():
+		var di := dists[i]
+		var w := 1.0
+		if di < snow_a:
+			w = smoothstep(snow_a - WIDTH_BLEND, snow_a, di)
+		elif di > snow_b:
+			w = 1.0 - smoothstep(snow_b, snow_b + WIDTH_BLEND, di)   # Einmündung breit
+		half_widths.append(lerpf(HALF_WIDTH, SNOW_HALF_WIDTH, w))
+	_snow_b = snow_b
+	hang_start = segment_start[1] + 10.0
+	hang_end = segment_start[4] + 20.0
+
+	# Gesperrte Straßenfortsetzung geradeaus hinter dem Abzweig (ohne Wölbung,
+	# 3 mm unter der Etappenfahrbahn, damit diese im Überlappungsbereich oben liegt)
+	stub_points.clear()
+	_stub_curve = Curve3D.new()
+	_stub_curve.bake_interval = 1.0
+	var j := _index_at(segment_start[JUNCTION_SEGMENT])
+	var jf := Vector3(forwards[j].x, 0.0, forwards[j].z).normalized()
+	_stub_forward = jf
+	for k in int(STUB_LENGTH) + 1:
+		var sp := points[j] + jf * k + Vector3.DOWN * 0.003
+		sp.y = points[j].y - 0.003
+		stub_points.append(sp)
+		_stub_curve.add_point(Vector3(sp.x, 0.0, sp.z))
+
 	# Pfad für andere Systeme (z. B. Beifahrer, Fortschritt)
 	var path := Path3D.new()
 	path.name = "Centerline"
@@ -335,7 +427,8 @@ func _build_materials() -> void:
 	_mats.clear()
 	_mats["road_gravel"] = _mat(_tex_road("gravel"))
 	_mats["road_mud"] = _mat(_tex_road("mud"))
-	_mats["road_snow"] = _mat(_tex_road("snow"))
+	_mats["road_snow"] = _mat(_tex_snow_road(false))
+	_mats["road_snow_dirty"] = _mat(_tex_snow_road(true))
 	_mats["ground_forest"] = _mat(_tex_ground("forest"), true)
 	_mats["ground_mud"] = _mat(_tex_ground("mud"), true)
 	_mats["ground_snow"] = _mat(_tex_ground("snow"), true)
@@ -349,6 +442,19 @@ func _build_materials() -> void:
 	tape.cull_mode = BaseMaterial3D.CULL_DISABLED
 	tape.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mats["tape"] = tape
+	var delin := _mat(_tex_delineator())
+	_mats["delineator"] = delin
+	var rail := _mat(_tex_rail())
+	rail.cull_mode = BaseMaterial3D.CULL_DISABLED
+	rail.metallic = 0.5
+	rail.roughness = 0.55
+	_mats["rail"] = rail
+	_mats["metal"] = _mat(_tex_noise(8, Color(0.55, 0.57, 0.6), 0.04, 29))
+	_mats["wood"] = _mat(_tex_noise(8, Color(0.32, 0.24, 0.17), 0.06, 31))
+	var wire := _mat(_tex_noise(2, Color(0.12, 0.12, 0.13), 0.0, 37))
+	wire.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wire.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mats["wire"] = wire
 	var under := _mat(_tex_ground("forest"))
 	under.albedo_color = Color(0.55, 0.6, 0.5)
 	_mats["under"] = under
@@ -434,6 +540,90 @@ func _tex_road(kind: String) -> ImageTexture:
 	return _img_tex(img)
 
 
+## Schnee-Landstraße: 32x32 über 9,5 m Breite (Fahrbahn 7,5 m + Bankett).
+## Festgefahrene Schneedecke, in den Radspuren schimmert Asphalt durch,
+## verwehte Mittel- und Randmarkierung, lockerer Schnee auf dem Bankett.
+func _tex_snow_road(dirty: bool) -> ImageTexture:
+	var r := _px_rng(97)
+	var dirt := _px_rng(101)
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var packed := Color(0.80, 0.83, 0.88)
+	var asphalt := Color(0.22, 0.23, 0.26)
+	var slush := Color(0.56, 0.59, 0.64)
+	var loose := Color(0.66, 0.69, 0.75)   # graues, geräumtes Bankett (Kontrast zum Feld)
+	var marking := Color(0.95, 0.93, 0.80)
+	for y in 32:
+		for x in 32:
+			var c := packed
+			var roll := r.randf()
+			if x <= 2 or x >= 29:
+				c = loose if roll > 0.25 else Color(0.56, 0.58, 0.63)
+			elif x in [6, 7, 12, 13, 18, 19, 24, 25]:
+				# Radspuren: Asphalt / Matschschnee, Ränder der Spur seltener frei
+				var inner := x in [7, 12, 19, 24]
+				if roll < (0.62 if inner else 0.38):
+					c = asphalt
+				elif roll < 0.85:
+					c = slush
+			elif (x == 3 or x == 28) and roll < 0.75:
+				c = marking   # Randlinie, halb verweht
+			elif (x == 15 or x == 16) and y < 12 and roll < 0.5:
+				c = marking   # Mittelleitlinie (Strich 3,6 m, Lücke 5,9 m), verweht
+			elif roll < 0.10:
+				c = Color(0.88, 0.90, 0.95)
+			elif roll < 0.16:
+				c = Color(0.72, 0.75, 0.80)
+			if dirty and x >= 4 and x <= 27 and dirt.randf() < (0.5 if c == asphalt or c == slush else 0.22):
+				c = Color(0.40, 0.29, 0.18) if dirt.randf() < 0.6 else Color(0.50, 0.44, 0.33)
+			img.set_pixel(x, y, _vary(c, r, 0.02))
+	return _img_tex(img)
+
+
+func _tex_delineator() -> ImageTexture:
+	# Leitpfosten: weiß, oben schwarzes Band mit orangem Rückstrahler
+	var img := Image.create(4, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.93, 0.93, 0.9))
+	for y in range(0, 4):
+		for x in 4:
+			img.set_pixel(x, y, Color(0.08, 0.08, 0.08))
+	img.set_pixel(1, 1, Color(0.95, 0.55, 0.1))
+	img.set_pixel(1, 2, Color(0.95, 0.55, 0.1))
+	return _img_tex(img)
+
+
+func _tex_rail() -> ImageTexture:
+	var img := Image.create(4, 6, false, Image.FORMAT_RGBA8)
+	var rows := [0.72, 0.55, 0.66, 0.66, 0.55, 0.72]
+	for y in 6:
+		for x in 4:
+			var v: float = rows[y]
+			img.set_pixel(x, y, Color(v, v + 0.01, v + 0.03))
+	return _img_tex(img)
+
+
+## Warnschild "Kurve": rot umrandetes Dreieck mit schwarzem Pfeil (rechts; links = gespiegelt).
+func _tex_curve_sign(left: bool) -> ImageTexture:
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var red := Color(0.80, 0.10, 0.08)
+	var white := Color(0.96, 0.96, 0.94)
+	for y in range(1, 15):
+		var half := (y - 1) * 7.6 / 13.0
+		for x in 16:
+			var dx := absf(x + 0.5 - 8.0)
+			if dx > half + 0.5:
+				continue
+			var border := y >= 13 or dx > half - 1.6
+			img.set_pixel(x, y, red if border else white)
+	var black := Color(0.06, 0.06, 0.06)
+	for px: Vector2i in [Vector2i(6, 11), Vector2i(6, 10), Vector2i(6, 9), Vector2i(7, 8),
+			Vector2i(8, 7), Vector2i(9, 7), Vector2i(9, 6), Vector2i(9, 8), Vector2i(10, 7)]:
+		img.set_pixel(px.x, px.y, black)
+	if left:
+		img.flip_x()
+	return _img_tex(img)
+
+
 func _tex_ground(kind: String) -> ImageTexture:
 	var r := _px_rng(kind.length() * 5 + 2)
 	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
@@ -497,38 +687,75 @@ func _tex_tape() -> ImageTexture:
 # ---------------------------------------------------------------------
 
 func _build_road() -> void:
-	# Querschnitt: Bankett außen leicht abgesenkt, Mitte minimal gewölbt.
-	var cols := [-HALF_WIDTH - SHOULDER, -HALF_WIDTH, 0.0, HALF_WIDTH, HALF_WIDTH + SHOULDER]
-	var lift := [-0.28, 0.0, 0.04, 0.0, -0.28]
-	var full := 2.0 * (HALF_WIDTH + SHOULDER)
+	# Querschnitt: Bankett-Außenrand liegt exakt auf Geländehöhe (= Höhe der
+	# Mittellinienkurve), zur Mitte hin flach gewölbt (CROWN). Kein Damm.
+	# Läufe gleichen Materials -> je ein StaticBody3D mit metadata/surface.
+	var keys := PackedStringArray()
+	for i in points.size():
+		var k := sample_surface[i]
+		if k == "snow" and dists[i] > _snow_b - DIRTY_LENGTH:
+			k = "snow_dirty"
+		keys.append(k)
 	var counter := {}
-	for sec: Dictionary in sections:
-		var surf: String = sec.surface
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var s: int = sec.start_index
-		var e: int = sec.end_index
-		for i in range(s, e + 1):
-			var right := _right_at(i)
-			for c in cols.size():
-				var off: float = cols[c]
-				st.set_uv(Vector2((off + HALF_WIDTH + SHOULDER) / full, dists[i] / full))
-				st.add_vertex(points[i] + right * off + Vector3.UP * float(lift[c]))
-		var nc := cols.size()
-		for r in range(0, e - s):
-			for c in nc - 1:
-				var a_i := r * nc + c
-				var b_i := a_i + 1
-				var a_n := a_i + nc
-				var b_n := a_n + 1
-				st.add_index(a_n); st.add_index(b_n); st.add_index(a_i)
-				st.add_index(b_n); st.add_index(b_i); st.add_index(a_i)
-		st.generate_normals()
-		var mesh := st.commit()
-		mesh.surface_set_material(0, _mats["road_" + surf])
-		counter[surf] = int(counter.get(surf, 0)) + 1
-		var body := _static_body("Road_%s_%d" % [surf, counter[surf]], surf)
+	var s := 0
+	for i in range(1, points.size() + 1):
+		if i < points.size() and keys[i] == keys[s]:
+			continue
+		var e := mini(i, points.size() - 1)
+		var key := keys[s]
+		var surf := sample_surface[s]
+		var rights := PackedVector3Array()
+		for r in range(s, e + 1):
+			rights.append(_right_at(r))
+		var mesh := _ribbon(points.slice(s, e + 1), rights, half_widths.slice(s, e + 1),
+			dists.slice(s, e + 1), 2.0 * ((SNOW_HALF_WIDTH if surf == "snow" else HALF_WIDTH) + SHOULDER), CROWN)
+		mesh.surface_set_material(0, _mats["road_" + key])
+		counter[key] = int(counter.get(key, 0)) + 1
+		var body := _static_body("Road_%s_%d" % [key, counter[key]], surf)
 		_add_mesh_and_trimesh(body, mesh)
+		s = i
+
+	# Gesperrte Fortsetzung der Landstraße (eben, damit sie bündig unter der
+	# Etappenfahrbahn herausläuft)
+	var n := stub_points.size()
+	var rights := PackedVector3Array()
+	var hws := PackedFloat32Array()
+	var vs := PackedFloat32Array()
+	var right := Vector3(-_stub_forward.z, 0.0, _stub_forward.x)
+	for k in n:
+		rights.append(right)
+		hws.append(SNOW_HALF_WIDTH)
+		vs.append(float(k))
+	var stub_mesh := _ribbon(stub_points, rights, hws, vs, 2.0 * (SNOW_HALF_WIDTH + SHOULDER), 0.0)
+	stub_mesh.surface_set_material(0, _mats["road_snow"])
+	var stub_body := _static_body("RoadStub_closed", "snow")
+	_add_mesh_and_trimesh(stub_body, stub_mesh)
+
+
+func _ribbon(pts: PackedVector3Array, rights: PackedVector3Array, hws: PackedFloat32Array,
+		vdist: PackedFloat32Array, v_len: float, crown: float) -> ArrayMesh:
+	var rel_cols := [-1.0, -0.77, -0.4, 0.0, 0.4, 0.77, 1.0]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in pts.size():
+		var outer := hws[i] + SHOULDER
+		for c in rel_cols.size():
+			var rc: float = rel_cols[c]
+			if absf(rc) == 0.77:
+				rc = signf(rc) * hws[i] / outer   # Fahrbahnrand
+			st.set_uv(Vector2((rc + 1.0) * 0.5, vdist[i] / v_len))
+			st.add_vertex(pts[i] + rights[i] * (rc * outer) + Vector3.UP * (crown * (1.0 - rc * rc)))
+	var nc := rel_cols.size()
+	for r in pts.size() - 1:
+		for c in nc - 1:
+			var a_i := r * nc + c
+			var b_i := a_i + 1
+			var a_n := a_i + nc
+			var b_n := a_n + 1
+			st.add_index(a_n); st.add_index(b_n); st.add_index(a_i)
+			st.add_index(b_n); st.add_index(b_i); st.add_index(a_i)
+	st.generate_normals()
+	return st.commit()
 
 
 func _static_body(n: String, surface: String) -> StaticBody3D:
@@ -557,24 +784,37 @@ func _add_mesh_and_trimesh(body: StaticBody3D, mesh: ArrayMesh) -> void:
 
 func _terrain_height(px: float, pz: float, q: Dictionary) -> float:
 	var d: float = q.dist
-	var base: float = float(q.height) - 0.3
-	var flat_until := HALF_WIDTH + 3.0
+	# Bis FLAT_BEYOND neben dem Bankett exakt Fahrbahnrandhöhe -> bündig.
+	var base: float = q.height
+	var flat_until: float = float(q.half_width) + SHOULDER + FLAT_BEYOND
 	var surf: String = q.surface
-	if surf == "snow":
-		flat_until = HALF_WIDTH + 3.5
 	if d <= flat_until:
 		return base
 	var x := d - flat_until
 	var n := _noise.get_noise_2d(px, pz)
 	var fade := clampf(x / 6.0, 0.0, 1.0)
-	var far := pow(maxf(0.0, d - 22.0) / 30.0, 2.0)
+	var far := pow(maxf(0.0, x - 12.0) / 30.0, 2.0)
 	if surf == "snow":
-		# Schneewand: steil ~1,8 m hoch, danach sanft weiter ansteigend
-		var wall := 1.8 * smoothstep(0.0, 3.0, x)
-		return base + wall + 0.10 * x + far * 7.0 + n * 1.0 * fade
+		# Landstraße: niedriger, flacher Räumschneehaufen, dahinter offenes Feld
+		var berm := 0.65 * smoothstep(0.0, 3.0, x) - 0.3 * smoothstep(4.0, 8.0, x)
+		var open_h := base + berm + 0.05 * x + far * 4.0 + n * 0.8 * fade
+		var w := 0.0
+		if float(q.side) == HANG_SIDE:
+			w = _hang_weight(q.along)
+		if w <= 0.0:
+			return open_h
+		var hang := base - 1.5 * smoothstep(0.0, 5.0, x) - 0.3 * x - far * 5.0 + n * 0.5 * fade
+		return lerpf(open_h, hang, w)
+	var ramp := smoothstep(0.0, 3.0, x)
 	if surf == "mud":
-		return base + 0.18 * x + far * 8.0 + n * 1.6 * fade
-	return base + 0.22 * x + far * 9.0 + n * 1.8 * fade
+		return base + 0.18 * x * ramp + far * 8.0 + n * 1.6 * fade
+	return base + 0.22 * x * ramp + far * 9.0 + n * 1.8 * fade
+
+
+## 0..1: wie stark an dieser Lauflänge die Hangseite abfällt.
+func _hang_weight(along: float) -> float:
+	return smoothstep(hang_start, hang_start + 30.0, along) \
+		* (1.0 - smoothstep(hang_end - 30.0, hang_end, along))
 
 
 func _ground_group(surf: String) -> int:
@@ -621,7 +861,7 @@ func _build_terrain() -> void:
 			var px := minp.x + ix * GRID
 			if not near.has(Vector2i(floori(px / coarse), floori(pz / coarse))):
 				continue
-			var q := nearest(px, pz)
+			var q := nearest_any(px, pz)
 			if float(q.dist) > TERRAIN_REACH:
 				continue
 			var idx := iz * nx + ix
@@ -676,7 +916,7 @@ func _build_terrain() -> void:
 	# Auffangboden weit unten (falls jemand über den Geländerand fliegt)
 	var under := _static_body("Underground", "mud")
 	var size := Vector3(maxp.x - minp.x + 200.0, 1.0, maxp.y - minp.y + 200.0)
-	var center := Vector3((minp.x + maxp.x) * 0.5, min_h - 4.0, (minp.y + maxp.y) * 0.5)
+	var center := Vector3((minp.x + maxp.x) * 0.5, min_h - 30.0, (minp.y + maxp.y) * 0.5)
 	under.position = center
 	var bm := BoxMesh.new()
 	bm.size = size
@@ -857,14 +1097,14 @@ func _spectator_tex(variant: int, arms_up: bool) -> ImageTexture:
 
 func _build_spectator_zones() -> void:
 	var hairpin_mid := segment_start[HAIRPIN_SEGMENT] + LAYOUT[HAIRPIN_SEGMENT][0] * 0.5
-	var crest_end := segment_start[CREST_SEGMENT + 1]
+	var crest_end := segment_start[CREST_SEGMENT + 1]   # Kuppenscheitel
 	# [Lauflänge Mitte, Länge, Seite (0 = beide)]
 	var zones := [
 		[start_dist + 6.0, 34.0, 0],
-		[segment_start[3] + 45.0, 24.0, 1],        # Außenseite Linkskurve Schotter
+		[segment_start[GRAVEL_LEFT_SEGMENT] + 45.0, 24.0, 1],   # Außenseite Linkskurve Schotter
 		[hairpin_mid, 30.0, 1],                     # Außenseite Haarnadel
 		[crest_end, 26.0, 0],                       # Kuppe
-		[segment_start[21] + 30.0, 20.0, 1],       # Schnee-Wechselkurve
+		[segment_start[2] + 30.0, 20.0, 1],        # Schnee-Wechselkurve außen
 		[finish_dist - 6.0, 34.0, 0],
 	]
 	var textures: Array[ImageTexture] = []
@@ -885,7 +1125,7 @@ func _build_spectator_zones() -> void:
 		var length: float = z[1]
 		var sides: Array = [-1.0, 1.0] if int(z[2]) == 0 else [float(z[2])]
 		for side: float in sides:
-			var tape_lat := HALF_WIDTH + SHOULDER + 2.3
+			var tape_lat := half_width_at(mid) + SHOULDER + 2.3
 			var d := mid - length * 0.5
 			var prev := Vector3.ZERO
 			var has_prev := false
@@ -947,8 +1187,8 @@ func _build_hay_bales() -> void:
 	var hairpin_mid := segment_start[HAIRPIN_SEGMENT] + LAYOUT[HAIRPIN_SEGMENT][0] * 0.5
 	var spots := [
 		[hairpin_mid, 22.0, 1.0],
-		[segment_start[9] + 30.0, 14.0, 1.0],     # Matsch-Linkskehre außen
-		[segment_start[11] + 28.0, 14.0, -1.0],   # Matsch-Rechtskehre außen
+		[segment_start[KEHRE_LEFT_SEGMENT] + 30.0, 14.0, 1.0],    # Matsch-Linkskehre außen
+		[segment_start[KEHRE_RIGHT_SEGMENT] + 28.0, 14.0, -1.0],  # Matsch-Rechtskehre außen
 	]
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 0.65
@@ -966,7 +1206,7 @@ func _build_hay_bales() -> void:
 		var d: float = s[0] - s[1] * 0.5
 		while d <= s[0] + s[1] * 0.5:
 			var i := _index_at(d)
-			var p := _point_at(d) + _right_at(i) * float(s[2]) * (HALF_WIDTH + SHOULDER + 0.9)
+			var p := _point_at(d) + _right_at(i) * float(s[2]) * (half_widths[i] + SHOULDER + 0.9)
 			p.y = terrain_height_at(p.x, p.z) + 0.6
 			var f := Vector3(forwards[i].x, 0, forwards[i].z).normalized()
 			# Zylinderachse entlang der Fahrtrichtung legen
@@ -981,6 +1221,382 @@ func _build_hay_bales() -> void:
 			_reserved.append(p)
 			d += 1.35
 	_multimesh("HayBaleMeshes", mesh, xf)
+
+
+func _snow_range() -> Vector2:
+	for sec: Dictionary in sections:
+		if sec.surface == "snow":
+			return Vector2(sec.start_dist, sec.end_dist)
+	return Vector2.ZERO
+
+
+## Schnee-Landstraße: Leitpfosten (leichte RigidBodys), Leitplanke an der
+## Hangseite, Kurvenwarnschilder, Telegrafenmasten mit Leitungen.
+func _build_snow_road_furniture() -> void:
+	var sr := _snow_range()
+	if sr == Vector2.ZERO:
+		return
+	var root := Node3D.new()
+	root.name = "SnowRoad"
+	_gen.add_child(root)
+	var rail_a := hang_start + 18.0
+	var rail_b := hang_end - 18.0
+
+	# --- Leitpfosten ---
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.06
+	post_mesh.bottom_radius = 0.06
+	post_mesh.height = 1.0
+	post_mesh.radial_segments = 6
+	post_mesh.rings = 1
+	post_mesh.material = _mats["delineator"]
+	var post_shape := CylinderShape3D.new()
+	post_shape.radius = 0.06
+	post_shape.height = 1.0
+	var d := sr.x + 12.0
+	while d < sr.y - DIRTY_LENGTH:
+		var i := _index_at(d)
+		for side: float in [-1.0, 1.0]:
+			if side == HANG_SIDE and d > rail_a - 4.0 and d < rail_b + 4.0:
+				continue   # dort steht die Leitplanke
+			var p := _point_at(d) + _right_at(i) * side * (half_widths[i] + SHOULDER + 0.7)
+			if not _free_spot(p, 1.5):
+				continue
+			p.y = terrain_height_at(p.x, p.z)
+			var body := RigidBody3D.new()
+			body.name = "Leitpfosten"
+			body.collision_layer = 1
+			body.collision_mask = 1
+			body.mass = 3.0
+			body.can_sleep = true
+			body.sleeping = true
+			body.position = p + Vector3.UP * 0.505
+			var mi := MeshInstance3D.new()
+			mi.mesh = post_mesh
+			body.add_child(mi)
+			var cs := CollisionShape3D.new()
+			cs.shape = post_shape
+			body.add_child(cs)
+			root.add_child(body)
+			furniture_positions.append(p)
+			_reserved.append(p)
+		d += 25.0
+
+	# --- Leitplanke an der Hangseite ---
+	var rail_st := SurfaceTool.new()
+	rail_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rail_body := _static_body("Guardrail", "")
+	var rail_posts: Array[Transform3D] = []
+	var rv := 0
+	var prev := Vector3.ZERO
+	var u := 0.0
+	d = rail_a
+	while d <= rail_b:
+		var i := _index_at(d)
+		var p := _point_at(d) + _right_at(i) * HANG_SIDE * (half_widths[i] + SHOULDER + 0.9)
+		p.y = terrain_height_at(p.x, p.z)
+		guardrail_points.append(p)
+		_reserved.append(p)
+		if d > rail_a:
+			var u2 := u + prev.distance_to(p) / 2.0
+			rail_st.set_uv(Vector2(u, 1)); rail_st.add_vertex(prev + Vector3.UP * 0.45)
+			rail_st.set_uv(Vector2(u2, 1)); rail_st.add_vertex(p + Vector3.UP * 0.45)
+			rail_st.set_uv(Vector2(u, 0)); rail_st.add_vertex(prev + Vector3.UP * 0.78)
+			rail_st.set_uv(Vector2(u2, 0)); rail_st.add_vertex(p + Vector3.UP * 0.78)
+			rail_st.add_index(rv); rail_st.add_index(rv + 1); rail_st.add_index(rv + 2)
+			rail_st.add_index(rv + 1); rail_st.add_index(rv + 3); rail_st.add_index(rv + 2)
+			rv += 4
+			u = u2
+			# Kollision je Teilstück
+			var mid := (prev + p) * 0.5 + Vector3.UP * 0.45
+			var dir := p - prev
+			var flat_dir := Vector3(dir.x, 0.0, dir.z)
+			var cs := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(0.2, 0.9, flat_dir.length() + 0.05)
+			cs.shape = box
+			cs.transform = Transform3D(Basis.looking_at(flat_dir.normalized(), Vector3.UP), mid)
+			rail_body.add_child(cs)
+		if int(roundf(d - rail_a)) % 4 == 0:
+			rail_posts.append(Transform3D(Basis(), p + Vector3.UP * 0.4))
+		prev = p
+		d += 2.0
+	if rv > 0:
+		rail_st.generate_normals()
+		var rm := rail_st.commit()
+		rm.surface_set_material(0, _mats["rail"])
+		var rmi := MeshInstance3D.new()
+		rmi.mesh = rm
+		rail_body.add_child(rmi)
+	var rp_mesh := BoxMesh.new()
+	rp_mesh.size = Vector3(0.1, 0.8, 0.1)
+	rp_mesh.material = _mats["metal"]
+	_multimesh("GuardrailPosts", rp_mesh, rail_posts)
+
+	# --- Kurvenwarnschilder vor den Wechselkurven ---
+	var sign_body := _static_body("Signs", "")
+	var pole_shape := CylinderShape3D.new()
+	pole_shape.radius = 0.05
+	pole_shape.height = 2.4
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.04
+	pole_mesh.bottom_radius = 0.04
+	pole_mesh.height = 2.4
+	pole_mesh.radial_segments = 5
+	pole_mesh.rings = 1
+	pole_mesh.material = _mats["metal"]
+	var sign_tex := {true: _tex_curve_sign(true), false: _tex_curve_sign(false)}
+	for k in LAYOUT.size():
+		var seg: Array = LAYOUT[k]
+		if absf(seg[1]) < 30.0:
+			continue
+		var sd := segment_start[k] - 40.0
+		if sd < sr.x + 30.0 or sd > sr.y:
+			continue
+		var i := _index_at(sd)
+		var side := 1.0
+		var p := _point_at(sd) + _right_at(i) * side * (half_widths[i] + SHOULDER + 1.3)
+		if not _free_spot(p, 1.5):
+			p += forwards[i] * 3.0
+		p.y = terrain_height_at(p.x, p.z)
+		var holder := Node3D.new()
+		holder.name = "CurveSign"
+		var f := Vector3(forwards[i].x, 0.0, forwards[i].z).normalized()
+		holder.transform = Transform3D(Basis.looking_at(f, Vector3.UP), p)
+		root.add_child(holder)
+		var pole := MeshInstance3D.new()
+		pole.mesh = pole_mesh
+		pole.position = Vector3.UP * 1.2
+		holder.add_child(pole)
+		var quad := QuadMesh.new()
+		quad.size = Vector2(1.0, 1.0)
+		var m := _mat(sign_tex[float(seg[1]) > 0.0])
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		quad.material = m
+		var qi := MeshInstance3D.new()
+		qi.mesh = quad
+		qi.position = Vector3(0.0, 2.35, 0.06)
+		holder.add_child(qi)
+		var cs := CollisionShape3D.new()
+		cs.shape = pole_shape
+		cs.position = p + Vector3.UP * 1.2
+		sign_body.add_child(cs)
+		furniture_positions.append(p)
+		_reserved.append(p)
+
+	# --- Telegrafenmasten mit Leitungen (Talseite gegenüber dem Hang) ---
+	var mast_body := _static_body("Masts", "")
+	var mast_shape := CylinderShape3D.new()
+	mast_shape.radius = 0.15
+	mast_shape.height = 7.5
+	var mast_mesh := CylinderMesh.new()
+	mast_mesh.top_radius = 0.11
+	mast_mesh.bottom_radius = 0.15
+	mast_mesh.height = 7.5
+	mast_mesh.radial_segments = 6
+	mast_mesh.rings = 1
+	mast_mesh.material = _mats["wood"]
+	var bar_mesh := BoxMesh.new()
+	bar_mesh.size = Vector3(1.6, 0.1, 0.1)
+	bar_mesh.material = _mats["wood"]
+	var mast_xf: Array[Transform3D] = []
+	var bar_xf: Array[Transform3D] = []
+	var tops: Array = []
+	d = sr.x + 5.0
+	while d < sr.y - 10.0:
+		var i := _index_at(d)
+		var p := _point_at(d) + _right_at(i) * -HANG_SIDE * (half_widths[i] + SHOULDER + FLAT_BEYOND + 2.5)
+		if _free_spot(p, 2.5):
+			p.y = terrain_height_at(p.x, p.z) - 0.2
+			var f := Vector3(forwards[i].x, 0.0, forwards[i].z).normalized()
+			var b := Basis.looking_at(f, Vector3.UP)
+			mast_xf.append(Transform3D(b, p + Vector3.UP * 3.75))
+			bar_xf.append(Transform3D(b, p + Vector3.UP * 7.2))
+			tops.append([p + b.x * 0.7 + Vector3.UP * 7.25, p - b.x * 0.7 + Vector3.UP * 7.25])
+			var cs := CollisionShape3D.new()
+			cs.shape = mast_shape
+			cs.position = p + Vector3.UP * 3.75
+			mast_body.add_child(cs)
+			furniture_positions.append(p)
+			_reserved.append(p)
+		d += 40.0
+	_multimesh("MastMeshes", mast_mesh, mast_xf)
+	_multimesh("MastBars", bar_mesh, bar_xf)
+	if tops.size() >= 2:
+		var wst := SurfaceTool.new()
+		wst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var wv := 0
+		for t in tops.size() - 1:
+			for w in 2:
+				var a: Vector3 = tops[t][w]
+				var b: Vector3 = tops[t + 1][w]
+				for k in 8:
+					var t0 := k / 8.0
+					var t1 := (k + 1) / 8.0
+					var p0 := a.lerp(b, t0) + Vector3.DOWN * 0.6 * (1.0 - pow(2.0 * t0 - 1.0, 2.0))
+					var p1 := a.lerp(b, t1) + Vector3.DOWN * 0.6 * (1.0 - pow(2.0 * t1 - 1.0, 2.0))
+					wst.add_vertex(p0); wst.add_vertex(p1)
+					wst.add_vertex(p0 + Vector3.UP * 0.04); wst.add_vertex(p1 + Vector3.UP * 0.04)
+					wst.add_index(wv); wst.add_index(wv + 1); wst.add_index(wv + 2)
+					wst.add_index(wv + 1); wst.add_index(wv + 3); wst.add_index(wv + 2)
+					wv += 4
+		var wm := wst.commit()
+		wm.surface_set_material(0, _mats["wire"])
+		var wmi := MeshInstance3D.new()
+		wmi.name = "Wires"
+		wmi.mesh = wm
+		root.add_child(wmi)
+
+
+## Abzweig: Die Landstraße läuft geradeaus weiter und ist mit Absperrband,
+## Strohballen und einem Streckenposten gesperrt. Zuschauer stehen auf der
+## gesperrten Straße hinter der Absperrung.
+func _build_junction() -> void:
+	if stub_points.size() < 2:
+		return
+	var root := Node3D.new()
+	root.name = "Junction"
+	_gen.add_child(root)
+	var o := stub_points[0]
+	var f := _stub_forward
+	var right := Vector3(-f.z, 0.0, f.x)
+	var outer := SNOW_HALF_WIDTH + SHOULDER
+
+	# Strohballen quer über die Straße (Kollision, leicht verschoben je Ballen)
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.65
+	mesh.bottom_radius = 0.65
+	mesh.height = 1.2
+	mesh.radial_segments = 8
+	mesh.rings = 1
+	mesh.material = _mats["hay"]
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.65
+	shape.height = 1.2
+	var body := _static_body("JunctionBarrier", "")
+	var xf: Array[Transform3D] = []
+	var bale_basis := Basis(right.cross(Vector3.UP), right, Vector3.UP).orthonormalized()
+	var lat := -outer
+	while lat <= outer + 0.01:
+		var p := o + f * 24.0 + right * lat
+		var q := nearest(p.x, p.z)
+		if float(q.dist) >= float(q.half_width) + SHOULDER + 0.9:
+			p.y = terrain_height_at(p.x, p.z) + 0.65
+			var t := Transform3D(bale_basis, p)
+			xf.append(t)
+			var cs := CollisionShape3D.new()
+			cs.shape = shape
+			cs.transform = t
+			body.add_child(cs)
+			obstacle_positions.append(p)
+			_reserved.append(p)
+		lat += 1.3
+	_multimesh("JunctionBales", mesh, xf)
+
+	# Absperrband vor den Ballen
+	var tape_st := SurfaceTool.new()
+	tape_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a := o + f * 21.0 - right * (outer + 0.5)
+	var b := o + f * 21.0 + right * (outer + 0.5)
+	a.y = terrain_height_at(a.x, a.z)
+	b.y = terrain_height_at(b.x, b.z)
+	var u2 := a.distance_to(b)
+	tape_st.set_uv(Vector2(0, 0)); tape_st.add_vertex(a + Vector3.UP * 0.85)
+	tape_st.set_uv(Vector2(u2, 0)); tape_st.add_vertex(b + Vector3.UP * 0.85)
+	tape_st.set_uv(Vector2(0, 1)); tape_st.add_vertex(a + Vector3.UP * 0.97)
+	tape_st.set_uv(Vector2(u2, 1)); tape_st.add_vertex(b + Vector3.UP * 0.97)
+	for idx in [0, 1, 2, 1, 3, 2]:
+		tape_st.add_index(idx)
+	var tm := tape_st.commit()
+	tm.surface_set_material(0, _mats["tape"])
+	var tmi := MeshInstance3D.new()
+	tmi.name = "JunctionTape"
+	tmi.mesh = tm
+	root.add_child(tmi)
+	var post_mesh := BoxMesh.new()
+	post_mesh.size = Vector3(0.06, 1.1, 0.06)
+	post_mesh.material = _mats["post"]
+	_multimesh("JunctionTapePosts", post_mesh,
+		[Transform3D(Basis(), a + Vector3.UP * 0.55), Transform3D(Basis(), b + Vector3.UP * 0.55)] as Array[Transform3D])
+
+	# Streckenposten mit Fahne (Kulisse) und Zuschauer hinter der Sperre
+	var marshal := Sprite3D.new()
+	marshal.name = "Streckenposten"
+	marshal.texture = _marshal_tex()
+	marshal.pixel_size = 0.11
+	marshal.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	marshal.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	marshal.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	marshal.shaded = false
+	var mp := o + f * 19.0 + right * (outer + 1.2)
+	mp.y = terrain_height_at(mp.x, mp.z)
+	marshal.position = mp + Vector3.UP * 0.88
+	root.add_child(marshal)
+	_reserved.append(mp)
+	for k in 14:
+		var sp := o + f * _rng.randf_range(27.0, 40.0) + right * _rng.randf_range(-outer, outer + 2.0)
+		sp.y = terrain_height_at(sp.x, sp.z)
+		var spr := Sprite3D.new()
+		spr.texture = _spectator_tex(_rng.randi_range(0, 5), _rng.randf() < 0.5)
+		spr.pixel_size = 0.11
+		spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		spr.shaded = false
+		spr.position = sp + Vector3.UP * 0.88
+		root.add_child(spr)
+		_reserved.append(sp)
+
+	# Leitpfosten entlang der gesperrten Straße
+	var dpost := CylinderMesh.new()
+	dpost.top_radius = 0.06
+	dpost.bottom_radius = 0.06
+	dpost.height = 1.0
+	dpost.radial_segments = 6
+	dpost.rings = 1
+	dpost.material = _mats["delineator"]
+	var dshape := CylinderShape3D.new()
+	dshape.radius = 0.06
+	dshape.height = 1.0
+	for sdist in [45.0, 70.0]:
+		for side: float in [-1.0, 1.0]:
+			var p: Vector3 = o + f * float(sdist) + right * side * (outer + 0.7)
+			if not _free_spot(p, 1.5):
+				continue
+			p.y = terrain_height_at(p.x, p.z)
+			var rb := RigidBody3D.new()
+			rb.name = "Leitpfosten"
+			rb.collision_layer = 1
+			rb.collision_mask = 1
+			rb.mass = 3.0
+			rb.sleeping = true
+			rb.position = p + Vector3.UP * 0.505
+			var mi := MeshInstance3D.new()
+			mi.mesh = dpost
+			rb.add_child(mi)
+			var cs := CollisionShape3D.new()
+			cs.shape = dshape
+			rb.add_child(cs)
+			root.add_child(rb)
+			furniture_positions.append(p)
+			_reserved.append(p)
+
+
+func _marshal_tex() -> ImageTexture:
+	var src := _spectator_tex(4, true).get_image()
+	var img := Image.create(12, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	img.blit_rect(src, Rect2i(0, 0, 8, 16), Vector2i(0, 0))
+	for y in range(5, 11):
+		img.set_pixel(1, y, Color(0.95, 0.9, 0.2))   # Warnweste-Streifen
+		img.set_pixel(6, y, Color(0.95, 0.9, 0.2))
+	for y in range(0, 10):
+		img.set_pixel(8, y, Color(0.35, 0.25, 0.15))  # Fahnenstange
+	for y in range(0, 4):
+		for x in range(9, 12):
+			img.set_pixel(x, y, Color(0.95, 0.85, 0.1))  # gelbe Fahne
+	return _img_tex(img)
 
 
 func _build_rocks() -> void:
@@ -998,7 +1614,9 @@ func _build_rocks() -> void:
 		var d := _rng.randf_range(40.0, total_length - 40.0)
 		var i := _index_at(d)
 		var side := -1.0 if _rng.randf() < 0.5 else 1.0
-		var lat := HALF_WIDTH + SHOULDER + _rng.randf_range(1.2, 4.5)
+		if sample_surface[i] == "snow":
+			continue   # Schneestraße: offene Felder, keine Felsen am Rand
+		var lat := half_widths[i] + SHOULDER + _rng.randf_range(1.2, 4.5)
 		var p := _point_at(d) + _right_at(i) * side * lat
 		if not _free_spot(p, 3.0):
 			continue
@@ -1033,9 +1651,18 @@ func _build_trees() -> void:
 	while d < total_length - 3.0 and tree_positions.size() < MAX_TREES:
 		var i := _index_at(d)
 		var k := curvature[i]
+		var hw := half_widths[i]
+		var snowy := sample_surface[i] == "snow"
 		for side in [-1.0, 1.0]:
+			# Schneestraße: nur vereinzelt Bäume, mit Abstand zum Rand
+			if snowy:
+				if _rng.randf() < 0.10:
+					_try_tree(d, side, hw + _rng.randf_range(9.0, 16.0), xf_normal, xf_snow, body, shape)
+				if d >= far_next and _rng.randf() < 0.28:
+					_try_tree(d, side, hw + _rng.randf_range(14.0, 30.0), xf_normal, xf_snow, body, shape)
+				continue
 			# Nahe Reihe: in Kurven-Außenseiten näher an der Fahrbahn
-			if _rng.randf() < 0.30:
+			if _rng.randf() < 0.36:
 				var outside: bool = absf(k) > 0.012 and signf(k) == side
 				var inside: bool = absf(k) > 0.012 and not outside
 				var off := _rng.randf_range(2.2, 5.5)
@@ -1043,10 +1670,10 @@ func _build_trees() -> void:
 					off = _rng.randf_range(1.6, 3.0)
 				elif inside:
 					off = _rng.randf_range(3.5, 7.0)
-				_try_tree(d, side, HALF_WIDTH + off, xf_normal, xf_snow, body, shape)
+				_try_tree(d, side, hw + off, xf_normal, xf_snow, body, shape)
 			# Hintere Reihe: Waldkulisse
 			if d >= far_next and _rng.randf() < 0.28:
-				_try_tree(d, side, HALF_WIDTH + _rng.randf_range(9.0, 26.0), xf_normal, xf_snow, body, shape)
+				_try_tree(d, side, hw + _rng.randf_range(9.0, 26.0), xf_normal, xf_snow, body, shape)
 		if d >= far_next:
 			far_next += 12.0
 		d += 5.0
@@ -1062,7 +1689,7 @@ func _try_tree(d: float, side: float, lat: float, xf_normal: Array[Transform3D],
 	var p := _point_at(d) + _right_at(i) * side * lat + forwards[i] * _rng.randf_range(-2.0, 2.0)
 	if not _free_spot(p, 2.4):
 		return
-	var q := nearest(p.x, p.z)
+	var q := nearest_any(p.x, p.z)
 	p.y = _terrain_height(p.x, p.z, q) - 0.35
 	var s := _rng.randf_range(0.8, 1.3)
 	var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.9, 1.2), s))
@@ -1080,8 +1707,8 @@ func _try_tree(d: float, side: float, lat: float, xf_normal: Array[Transform3D],
 
 ## Prüft Abstand zur Fahrbahn, zu reservierten Punkten und zu anderen Bäumen.
 func _free_spot(p: Vector3, min_sep: float) -> bool:
-	var q := nearest(p.x, p.z)
-	if float(q.dist) < TREE_MIN_CENTER_DIST:
+	var q := nearest_any(p.x, p.z)
+	if float(q.dist) < float(q.half_width) + TREE_MIN_EDGE_DIST:
 		return false
 	var p2 := Vector2(p.x, p.z)
 	for r in _reserved:
