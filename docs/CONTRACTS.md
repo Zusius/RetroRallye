@@ -208,6 +208,13 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - Zufahrt zum Service: Etappe `"service"` in `Stages.DATA` (nicht in `ORDER`) mit `service_at` = Mitte der Box. `track.service_park` (`service_park.gd`) ist nur dort gesetzt: keine Start-/Ziellinie, kein Beifahrer, HUD zeigt den Weg. `holds(car)` = steht in der Box, dann öffnet `main.gd` (`_arrive_at_service`) die Service-Seite.
 - Ablauf in `main.gd` (`_on_rally_leg`, `_on_run_finished`, `_show_standing`), Seiten `RALLY`, `STANDING`, `SERVICE` in `main_menu.gd`. Eintrag in der Bestenliste mit `legs` und `service_ms`.
 
+## Daily
+
+- `scripts/track/daily.gd` baut aus der Kennung `daily<VERSION>_JJJJMMTT` eine Etappe im Format von `Stages.DATA`; `Stages.get_def(id)`, `title()`, `run_id()` und `run_title()` kennen sie. Etappendaten immer über `get_def()` holen, nicht über `DATA`.
+- Alles kommt aus `_rng(id, salt)`. Jede Änderung an Reihenfolge oder Anzahl der Zufallswerte, an Bausteinen oder Prüfung ändert alle Tage: dann `VERSION` und `PREFIX` hochzählen.
+- `_check()` nennt den Grund, warum ein Verlauf verworfen wird (Abstände der Kehren wie bei Passstraße und Talfahrt).
+- Erster Versuch: `user://daily.json` (Kennung -> ms, -1 = nicht im Ziel), geschrieben von `main.gd` an Start- und Ziellinie. Ghosts vergangener Tage räumt `open_main_menu()` über `Leaderboard.drop_ghosts()` weg.
+
 ## Etappen und Landschaft
 
 - `scripts/track/stages.gd`: alle Etappen als Daten (`DATA`, Reihenfolge `ORDER`): Verlauf, Abzweig, Hang, Zuschauer, Häuser, Gipfel, Wiesen, Platz im Hauptmenü (`menu_dist`). `Stages.current` = gebaute Etappe. Neue Etappe = neuer Eintrag.
@@ -216,7 +223,7 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - Schneesturm: `TrackBuilder._build_drifts()` legt Verwehungen als eigene Körper `RoadDrift…` auf die Fahrbahn (`drifts`), `weather.gd` drückt das Auto mit Böen (`gusts`, nur vom Ort abhängig). Der Beifahrer sagt bei `Stages.HARD` früher an (`main.gd`).
 - Seitliche Treffer an festen Hindernissen schieben das Auto nur waagerecht (`car.gd`, `_soften_obstacle_contact`). Metadatum `soft` am Körper (Heuballen) = weniger Schaden (`soft_damage_factor`), Treffer an der Fahrzeugseite zählen mit `side_damage_factor`.
 - Ziel: `finish_bale.gd` bremst das Auto hinter dem Straßenende über seine Geschwindigkeit ab (kein Kollisionssignal, kein Schaden); das Gelände ist dort bis 26 m eben (`_terrain_height`).
-- Bestenliste im Menü: links/rechts = Strecke, hoch/runter = Wetter.
+- Bestenliste im Menü: links/rechts = Strecke, hoch/runter = Wetter (beim Daily: Tage).
 - Wasser: `TrackBuilder.water_at(global)`; `car.gd` senkt damit den Grip je Rad (`wet_tire_loss`, `wet_tire_dry_length`), `splash.gd` macht Tropfen und Geräusch.
 - Etappenwechsel: `main.gd` setzt `Stages.current` und `Stages.autostart` und lädt die Szene neu; danach startet die Etappe direkt.
 - `landscape.gd`: Gelände in drei Stufen (fein bis 55 m, 10-m-Raster bis 290 m, beide befahrbar; 50-m-Raster mit Bergen nur Kulisse), Wald, Häuser, Streckenrand. Bäume bis 24 m neben der Strecke sind fest.

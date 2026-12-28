@@ -152,13 +152,16 @@ Einstellbar in den Optionen:
 - Eigene Bestenliste mit der Gesamtzeit; Zeitjagd-Zeiten und Ghosts bleiben unberührt, in der Rallye fährt kein Ghost mit
 - Idee für später: zufällig gemischte Rallye, passt zum Daily
 
-### 5.3 Daily (Idee für später)
+### 5.3 Daily (gebaut)
 
-- Jeden Tag eine neue, automatisch erzeugte Etappe mit einem zufälligen Zustand (Winter, Sommer, Regen …)
-- Das Datum dient als Startwert: Alle bekommen am selben Tag dieselbe Strecke, ohne dass Strecken vorproduziert oder verteilt werden müssen
-- Eigene Tages-Bestenliste; passt gut zur Online-Bestenliste
-- Voraussetzung: ein Generator, der Verläufe aus Bausteinen (Kurven, Kuppen, Abzweig, Furt, Sprung) zusammensetzt und prüft, dass sich die Strecke nicht selbst kreuzt und fahrbar ist
-- Zeiten hängen an der Version des Generators, sonst wären alte Tagesstrecken nach einem Update nicht mehr dieselben
+- Jeden Tag eine neue, automatisch erzeugte Etappe von 2,5 bis 3,3 km. Das Datum bestimmt Verlauf, Landschaft, Wetter und Namen: Am selben Tag bekommen alle dieselbe Strecke, auch ohne Internet. Um Mitternacht kommt die nächste
+- Bausteine: Dorfstraße, Abzweig, Schotter, Matsch, Haarnadeln, Kuppen, Sprünge, Bachfurt, See. Etwa jeder vierte Tag ist eine Bergstrecke mit Kehren, bergauf oder bergab
+- Der Generator verwirft Verläufe, die sich zu nahe kommen, zu steil oder zu eng sind, und würfelt neu
+- Wetter: meist Winter, Sommer oder Regen; Nebel oder Sturm etwa an jedem sechsten Tag
+- Beliebig viele Versuche mit Ghost der Bestzeit. Die Zeit des **allerersten Versuchs** wird extra festgehalten; wer ihn abbricht, hat „nicht im Ziel“ stehen
+- Jeder Tag hat eine eigene Bestenliste, vergangene Tage kann man dort durchblättern. Fahren kann man nur die Strecke von heute; Ghosts vergangener Tage werden gelöscht
+- Zeiten hängen an der Version des Generators, damit ein Update keine alten Zeiten verfälscht
+- Später: gemeinsame Online-Bestenliste, weil alle dieselbe Strecke fahren
 
 ## 6. Inhalte (Version 1)
 
@@ -253,9 +256,10 @@ Einstellbar in den Optionen:
 - Eigene Pixelschrift; Weiß und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
 
 **Menüs**
-- Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
+- Hauptmenü: Zeitjagd · Rallye · Daily · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
 - Zeitjagd: Strecke wählen, mit Länge und eigener Bestzeit
 - Rallye: Übersicht der sechs Etappen, Starten oder Weiterfahren; danach Zwischenstand als Tafel; Service als Liste neben dem Auto im Teamzelt
+- Daily: Datum, Name, Länge und Wetter der Tagesstrecke, erster Versuch und Bestzeit
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
 - Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
 - Optionen: Lautstärken (gebaut); später Steuerung, Fahrhilfen, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
@@ -278,7 +282,7 @@ Einstellbar in den Optionen:
 2. **Vertical Slice:** eine fertige Etappe im Pixel-Look mit Schaden, Beifahrer und Zeitjagd
 3. **Version 1:** beide Schauplätze, 6 Etappen, Rallye-Modus mit Service, lokale Bestenliste, Eurobeat-Option
 4. **Online:** Bestenliste auf dem VPS
-5. **Daily:** täglich erzeugte Etappe mit zufälligem Zustand (Abschnitt 5.3)
+5. **Daily:** täglich erzeugte Etappe mit zufälligem Zustand (Abschnitt 5.3, lokal gebaut)
 6. **Karriere:** Saison, Freischaltungen, weitere Autos
 7. **Optional:** Adaptive Trigger für den DualSense (Godot-Erweiterung), Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, Wetterwechsel während der Fahrt
 
@@ -306,7 +310,7 @@ Einstellbar in den Optionen:
 - Inspiration: Group B, WRC-Spiele; Eurobeat optional beim Fahren
 - Fahrmodell: Sim-Arcade mit echtem Gewicht, vereinfachter Physik und Fahrhilfen-Regler
 - HUD mit Rundinstrumenten und blauer Turbo-Nadel (statt Digitalcockpit); Beifahrer nur als farbige Symbole ohne Schild, kein Beige
-- Strecken in mehreren Zuständen (Winter, Sommer, Regen); Daily mit täglich erzeugter Strecke als späterer Modus
+- Strecken in mehreren Zuständen (Winter, Sommer, Regen); Daily mit täglich erzeugter Strecke
 - Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
 
 **Vorschläge des Designers (änderbar)**

@@ -185,6 +185,19 @@ func add_entry(stage_id: String, entry: Dictionary, ghost: Dictionary = {}) -> i
 	return place
 
 
+## Verwirft die Ghosts einer Etappe, die niemand mehr fahren kann (vergangene Tagesstrecken).
+func drop_ghosts(stage_ids: Array) -> void:
+	var changed := false
+	for sid: String in stage_ids:
+		for e in get_entries(sid):
+			if str(e.get("ghost", "")) != "":
+				e["ghost"] = ""
+				changed = true
+	if changed:
+		save_file()
+		cleanup_ghosts()
+
+
 ## Loescht Ghost-Dateien, auf die kein Eintrag (irgendeiner Etappe) mehr verweist.
 func cleanup_ghosts() -> void:
 	var dir := DirAccess.open(ghost_dir())

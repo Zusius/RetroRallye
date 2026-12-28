@@ -233,7 +233,7 @@ func build() -> void:
 	var t0 := Time.get_ticks_msec()
 	if _gen != null and is_instance_valid(_gen):
 		_gen.free()
-	def = Stages.DATA[stage_id]
+	def = Stages.get_def(stage_id)
 	snowy = condition in ["winter", "sturm"]
 	run_id = Stages.run_id(stage_id, condition)
 	layout = def.layout

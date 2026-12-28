@@ -15,15 +15,17 @@ const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 const FlipBoard := preload("res://scripts/ui/flip_board.gd")
 const Settings := preload("res://scripts/core/settings.gd")
 const Stages := preload("res://scripts/track/stages.gd")
+const Daily := preload("res://scripts/track/daily.gd")
 const Rally := preload("res://scripts/core/rally.gd")
 const ResultPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
 
-enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE }
+enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY }
 
 const ITEMS := {
-	Page.MAIN: ["ZEITJAGD", "RALLYE", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
+	Page.MAIN: ["ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
 	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "ZURÜCK"],
 	Page.BOARD: ["ZURÜCK"],
+	Page.DAILY: ["FAHREN", "ZURÜCK"],
 }
 const VOLUME_KEYS := ["master", "engine", "world", "codriver"]
 const PART_NAMES := {"steering": "LENKUNG", "engine": "MOTOR", "suspension": "FEDERUNG", "body": "KAROSSERIE"}
@@ -44,6 +46,7 @@ var boards := {}
 var cond: String = Stages.condition         ## auf der Streckenseite gewählter Zustand
 var board_stage: String = Stages.current   ## in der Bestenliste gezeigte Etappe
 var rally_place := -1                      ## Platz der gerade beendeten Rallye, 0 = nicht in der Liste
+var _day := ""                             ## Tagesstrecke auf der Daily-Seite
 var _repairs := {}                         ## im Service angekreuzte Teile
 var _confirm := ""                         ## Menüpunkt, der noch einmal bestätigt werden muss
 var _scroll := 0
@@ -131,6 +134,8 @@ func _go(p: Page, item := 0) -> void:
 	_confirm = ""
 	if p == Page.SERVICE:
 		_repairs = {}
+	elif p == Page.DAILY:
+		_day = Daily.today_id()
 	_t = 0.0
 	_layout()
 
@@ -140,6 +145,8 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_open_t += delta
+	if page == Page.DAILY and _day != Daily.today_id():
+		_go(Page.DAILY)   # Mitternacht
 	if _wait_release:
 		_wait_release = Input.is_action_pressed("ui_accept") or Input.is_action_pressed("ui_cancel") or Input.is_action_pressed("pause")
 		return
@@ -178,13 +185,32 @@ func _cond_step(dir: int) -> void:
 func _board_step(dir: int, weather := 0) -> void:
 	var n := Stages.CONDITIONS.size()
 	var at: int = Stages.all_runs().find(board_stage)
-	# Hinter der letzten Strecke kommt die Rallye, sie hat kein Wetter zur Auswahl
-	var stage := posmod((at / n if at >= 0 else Stages.ORDER.size()) + dir, Stages.ORDER.size() + 1)
+	# Hinter der letzten Strecke kommen Rallye (kein Wetter) und Daily (hoch/runter = Tage)
+	var rally := Stages.ORDER.size()
+	var stage := at / n if at >= 0 else (rally + 1 if Daily.is_daily(board_stage) else rally)
 	if at >= 0:
 		_board_weather = posmod(at % n + weather, n)
-	board_stage = Rally.RUN if stage == Stages.ORDER.size() \
-			else Stages.run_id(Stages.ORDER[stage], Stages.CONDITIONS[_board_weather])
+	if stage == rally + 1 and dir == 0:
+		var days := _days()
+		board_stage = days[posmod(days.find(board_stage) + weather, days.size())]
+	else:
+		stage = posmod(stage + dir, rally + 2)
+		if stage == rally:
+			board_stage = Rally.RUN
+		elif stage > rally:
+			board_stage = _days()[0]
+		else:
+			board_stage = Stages.run_id(Stages.ORDER[stage], Stages.CONDITIONS[_board_weather])
 	_t = 0.0
+
+
+## Alle Tage mit Zeiten, der neueste zuerst; heute ist immer dabei.
+func _days() -> Array:
+	var list := boards.keys().filter(func(id: String) -> bool: return Daily.is_daily(id))
+	if not Daily.today_id() in list:
+		list.append(Daily.today_id())
+	list.sort_custom(func(a: String, b: String) -> bool: return a.get_slice("_", 1) > b.get_slice("_", 1))
+	return list
 
 
 func _slide_input(delta: float) -> void:
@@ -253,6 +279,8 @@ func _back() -> void:
 			sel = _items().find("BESTENLISTE")
 		Page.RALLY:
 			_go(Page.MAIN, ITEMS[Page.MAIN].find("RALLYE"))
+		Page.DAILY:
+			_go(Page.MAIN, ITEMS[Page.MAIN].find("DAILY"))
 		Page.STAGES:
 			_go(Page.MAIN)
 		Page.PAUSE:
@@ -282,6 +310,8 @@ func _activate() -> void:
 		return
 	match item:
 		"RALLYE": _go(Page.RALLY)
+		"DAILY": _go(Page.DAILY)
+		"FAHREN": start_requested.emit(_day, Daily.condition(_day))
 		"STARTEN", "NEUE RALLYE":
 			Rally.start_new()
 			rally_leg_requested.emit()
@@ -329,7 +359,7 @@ func _layout() -> void:
 					_rects.append(Rect2(0, 72 + (i - _scroll) * 36, 170, 34))
 				else:
 					_rects.append(Rect2())
-			Page.RALLY:
+			Page.RALLY, Page.DAILY:
 				_rects.append(Rect2(0, _rally_y(i) - 4, 160, 21))
 			Page.STANDING:
 				_rects.append(Rect2(180, 243, 120, 21) if _items().size() == 1 else Rect2(116 + i * 128, 243, 120, 21))
@@ -338,7 +368,7 @@ func _layout() -> void:
 			Page.BOARD:
 				_rects.append(Rect2(180, 243, 120, 21))
 			_:
-				_rects.append(Rect2(0, 148 + i * 20, 128, 20))
+				_rects.append(Rect2(0, _home_y(i) - 4, 128, 18 if page == Page.MAIN else 20))
 
 
 # --- Zeichnen (480x270) ------------------------------------------------------
@@ -371,6 +401,8 @@ func _paint(p: PixelCanvas) -> void:
 		_paint_rally(p)
 	elif page == Page.SERVICE:
 		_paint_service(p)
+	elif page == Page.DAILY:
+		_paint_daily(p)
 	else:
 		p.text("GROUP", 16, 16, 6, p.WHITE)
 		p.text("P", 16, 66, 10, p.RED)
@@ -380,7 +412,7 @@ func _paint(p: PixelCanvas) -> void:
 			for i in 3:
 				p.text(["RALLYE", "GEGEN", "DIE ZEIT"][i], 78, 72 + i * 12, 1, p.GREY)
 		for i in _items().size():
-			_item(p, i, 152 + i * 20)
+			_item(p, i, _home_y(i))
 	var pad := not Input.get_connected_joypads().is_empty()
 	var hint := "X: OK" if pad else "ENTER: OK"
 	if page != Page.MAIN and page != Page.SERVICE:
@@ -456,8 +488,31 @@ func _paint_stages(p: PixelCanvas) -> void:
 	_item(p, Stages.ORDER.size(), 230)
 
 
+## Hauptmenü und Pause
+func _home_y(i: int) -> int:
+	return 144 + i * 18 if page == Page.MAIN else 152 + i * 20
+
+
 func _rally_y(i: int) -> int:
 	return 240 - (_items().size() - 1 - i) * 20
+
+
+func _paint_daily(p: PixelCanvas) -> void:
+	var c := Daily.condition(_day)
+	var list: Array = boards.get(_day, [])
+	p.text("DAILY", 16, 16, 3, p.WHITE)
+	p.text(Daily.date_text(_day), 16, 44, 1, p.GREY)
+	p.text(Stages.title(_day), 16, 60, 2, p.YELLOW)
+	p.text(str(Stages.get_def(_day).length_km) + " KM", 16, 80, 1, p.WHITE)
+	p.text(c.to_upper(), 62, 80, 1, p.RED if c in Stages.HARD else p.WHITE)
+	p.text("ERSTER VERSUCH", 16, 106, 1, p.GREY)
+	p.text(Daily.first_text(_day), 16, 117, 2, p.WHITE)
+	p.text("BESTZEIT", 16, 142, 1, p.GREY)
+	p.text(Leaderboard.format_ms(int(list[0].get("time_ms", -1)) if not list.is_empty() else -1), 16, 153, 2, p.WHITE)
+	p.text("NUR HEUTE. MORGEN KOMMT", 16, 184, 1, p.GREY)
+	p.text("DIE NÄCHSTE STRECKE.", 16, 195, 1, p.GREY)
+	for i in _items().size():
+		_item(p, i, _rally_y(i), 160)
 
 
 func _paint_rally(p: PixelCanvas) -> void:
@@ -562,6 +617,7 @@ func _paint_service(p: PixelCanvas) -> void:
 	for i in [4, 5]:
 		_item(p, i, 214 + (i - 4) * 21, 160)
 
+
 func _paint_board(p: PixelCanvas) -> void:
 	var entries: Array = boards.get(board_stage, [])
 	FlipBoard.case(p, Rect2i(74, 20, 332, 216))
@@ -583,6 +639,9 @@ func _paint_board(p: PixelCanvas) -> void:
 		FlipBoard.tiles(p, 226, y, Leaderboard.format_ms(int(e.get("time_ms", -1))) if has else "        ", c, false, _t, i, 8)
 		FlipBoard.tiles(p, 312, y, ("+%.1f" % (pen / 1000.0) if pen > 0 else "").lpad(6), p.RED, false, _t, i, 14)
 		FlipBoard.tiles(p, 380, y, "H" if e.get("assisted", false) else " ", p.BLUE, false, _t, i, 20)
+	if Daily.is_daily(board_stage):
+		p.box(306, 243, 160, 21, p.INK)
+		p.text("1. VERSUCH " + Daily.first_text(board_stage), 386, 250, 1, p.WHITE, false, 1)
 	p.box(180, 243, 120, 21, p.INK)
 	p.box(182, 245, 116, 17, p.YELLOW)
 	p.text("ZURÜCK", 240, 247, 2, p.INK, false, 1)

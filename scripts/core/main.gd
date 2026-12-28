@@ -18,6 +18,7 @@ const MainMenu := preload("res://scripts/ui/main_menu.gd")
 const Settings := preload("res://scripts/core/settings.gd")
 const Stages := preload("res://scripts/track/stages.gd")
 const Rally := preload("res://scripts/core/rally.gd")
+const Daily := preload("res://scripts/track/daily.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
 
@@ -55,6 +56,7 @@ var _menu_cam: Camera3D
 var _menu_t := 0.0
 var _in_main_menu := false
 var _rally_view := -1.0        ## Restzeit bis zum Zwischenstand, < 0 = aus
+var _first_try := false          ## dieser Lauf ist der erste Versuch auf der Tagesstrecke
 var _block_reset := false      ## bis die Tasten nach einem Menue losgelassen sind
 
 
@@ -229,9 +231,16 @@ func open_main_menu() -> void:
 	if ghosts:
 		for id: String in Stages.all_runs():
 			_menu.boards[id] = ghosts.leaderboard.get_entries(id)
+		var old := []
+		for id: String in ghosts.leaderboard.data.stages:
+			if Daily.is_daily(id):
+				_menu.boards[id] = ghosts.leaderboard.get_entries(id)
+				if id != Daily.today_id() and id != Stages.current:
+					old.append(id)
+		ghosts.leaderboard.drop_ghosts(old)
 		_menu.boards[Rally.RUN] = ghosts.leaderboard.get_entries(Rally.RUN)
 		Rally.best = ghosts.leaderboard.best_entry(Rally.RUN)
-		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition) if Stages.current in Stages.ORDER else Rally.RUN
+		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition) if Stages.current != "service" else Rally.RUN
 	_menu_t = 0.0
 	_update_menu_camera(0.0)
 	_menu_cam.make_current()
@@ -249,7 +258,7 @@ func start_stage() -> void:
 
 func _on_stage_chosen(id: String, condition: String) -> void:
 	Rally.driving = false
-	_load_stage(id, condition, condition.to_upper())
+	_load_stage(id, condition, (Daily.date_text(id) + "  " if Daily.is_daily(id) else "") + condition.to_upper())
 
 
 ## Andere Etappe: Szene neu laden, vorher ein Bild lang das Ladebild zeigen.
@@ -280,14 +289,21 @@ func _on_rally_leg() -> void:
 
 
 func _on_run_started() -> void:
+	# Tagesstrecke: der allererste Start zählt als erster Versuch, auch wenn er nicht im Ziel endet
+	_first_try = Daily.is_daily(Stages.current) and not Daily.firsts().has(Stages.current)
+	if _first_try:
+		Daily.set_first(Stages.current, -1)
 	if Rally.driving:
 		Rally.begin_stage()
 
 
 func _on_run_finished() -> void:
+	var timer := get_tree().get_first_node_in_group("stage_timer") as StageTimer
+	if _first_try:
+		_first_try = false
+		Daily.set_first(Stages.current, roundi(timer.elapsed_seconds() * 1000.0))
 	if not Rally.driving or not Rally.on_stage:
 		return
-	var timer := get_tree().get_first_node_in_group("stage_timer") as StageTimer
 	var car := _car()
 	Rally.finish_stage(roundi(timer.elapsed_seconds() * 1000.0), roundi(timer.penalty_seconds() * 1000.0),
 		car.get_damage_state(), car.steering_assist > 0.0 or car.traction_control > 0.0)

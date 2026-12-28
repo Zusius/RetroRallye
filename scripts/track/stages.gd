@@ -34,6 +34,8 @@ const ORDER := ["forstweg", "talrunde", "moorpfad", "seestrasse", "passstrasse",
 const CONDITIONS := ["winter", "sommer", "regen", "nebel", "sturm"]
 const HARD := ["nebel", "sturm"]
 
+const Daily := preload("res://scripts/track/daily.gd")
+
 static var current := "forstweg"
 static var condition := "winter"
 static var autostart := false     ## nach dem Szenenwechsel direkt losfahren
@@ -41,6 +43,8 @@ static var autostart := false     ## nach dem Szenenwechsel direkt losfahren
 
 ## Kennung für Bestenliste und Ghosts; Winter behält die alten Kennungen.
 static func run_id(id: String, cond: String) -> String:
+	if Daily.is_daily(id):
+		return id   # das Wetter gehört fest zum Tag
 	return id if cond == "winter" else id + "_" + cond
 
 
@@ -54,6 +58,8 @@ static func all_runs() -> Array:
 
 ## "forstweg_regen" -> "FORSTWEG REGEN"
 static func run_title(run: String) -> String:
+	if Daily.is_daily(run):
+		return Daily.date_text(run) + (" " + title(run) if run.begins_with(Daily.PREFIX) else "")
 	for id: String in ORDER:
 		for cond: String in CONDITIONS:
 			if run_id(id, cond) == run:
@@ -61,7 +67,14 @@ static func run_title(run: String) -> String:
 	return title(run)
 
 
+## Etappendaten, auch für die Tagesstrecke
+static func get_def(id: String) -> Dictionary:
+	return Daily.data(id) if Daily.is_daily(id) else DATA[id]
+
+
 static func title(id: String) -> String:
+	if Daily.is_daily(id):
+		return Daily.data(id).title
 	return DATA[id].title if DATA.has(id) else id.replace("_", " ").to_upper()
 
 
