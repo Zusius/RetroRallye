@@ -68,6 +68,7 @@ Weitere öffentliche Mitglieder dürfen ergänzt werden (z. B. `rpm`, `gear`) �
 | 1 | 1 | `world` | Boden, Wände, Hindernisse (StaticBody3D) | – |
 | 2 | 2 | `car` | Car | 1 (world) |
 | 3 | 4 | `triggers` | Start-/Ziel-/Checkpoint-Area3D | 2 (car) |
+| 4 | 8 | `props` | Leitpfosten, Hütchen (leichte RigidBody3D, berühren das Auto nicht physikalisch; Treffer per Box-Erkennung in der Strecke) | 1 \| 8 |
 
 ## Untergründe (Metadaten)
 
@@ -148,3 +149,7 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 ### Main
 
 `_reset_car_to_spawn()` ruft nach `car.reset_to()` `call_group("stage_timer", "reset_run")` und `call_group("chase_camera", "snap")`.
+
+### Zerstörbare/biegsame Objekte (Strecke)
+
+`reset_props()`, `bend_hit(rec, away, speed)`, Array `knockables`. Bäume/Masten/Schilder tragen `metadata/bendable` und neigen sich bei `Car.collided`. Neustart über `stage_timer.run_reset` stellt alles zurück.
