@@ -1,0 +1,113 @@
+# Schnittstellen (Contracts) – Group P Prototyp
+
+Verbindliche Referenz für alle Agents. Pfade, Namen, Gruppen und Layer nicht ändern, ohne diese Datei mitzuändern.
+Engine: Godot 4.8, GDScript. Konvention: Fahrzeug-Vorwärts = **-Z**, oben = +Y, Einheiten = Meter / Sekunden.
+
+## Projekt
+
+| Einstellung | Wert |
+|---|---|
+| Hauptszene | `res://scenes/main.tscn` |
+| Physik-Ticks | 120/s (`_physics_process` läuft mit delta ≈ 1/120) |
+| Renderer | Forward+ |
+| Basis-Canvas | 960x540, Stretch `canvas_items`, Aspect `keep`, Fenster 1280x720 |
+| Interne 3D-Auflösung | 480x270 (SubViewportContainer `stretch_shrink = 2`), Nearest-Filter |
+
+## Szenenbaum `main.tscn`
+
+```
+Main (Node, scripts/core/main.gd)
+├─ GameView (SubViewportContainer, stretch, shrink 2, texture_filter nearest)
+│  └─ SubViewport (480x270)
+│     └─ World (Node3D)
+│        ├─ Sun (DirectionalLight3D)
+│        ├─ WorldEnvironment (kühler, leicht nebliger Himmel)
+│        ├─ TestTrack  ← scenes/track/test_track.tscn
+│        ├─ Car        ← scenes/car/car.tscn
+│        └─ ChaseCamera← scenes/camera/chase_camera.tscn
+└─ HUDLayer (CanvasLayer)
+   └─ HUD             ← scenes/ui/hud.tscn
+```
+
+Main sucht beim Start per Gruppe das Auto (`player_car`) und den Spawn (`spawn_point`) und ruft `car.reset_to(spawn.global_transform)`. Main behandelt außerdem die Action `reset_car` (setzt aktuell auf den SpawnPoint zurück) – das Auto selbst soll `reset_car` **nicht** abfragen.
+Knoten gegenseitig **immer über Gruppen** finden, nie über feste NodePaths.
+
+## Szenen und Skripte
+
+| Szene | Root (Name : Typ) | Skript | Zuständig |
+|---|---|---|---|
+| `res://scenes/car/car.tscn` | `Car` : RigidBody3D | `res://scripts/car/car.gd` (`class_name Car`) | Auto |
+| `res://scenes/track/test_track.tscn` | `TestTrack` : Node3D | (optional `res://scripts/track/…`) | Strecke |
+| `res://scenes/camera/chase_camera.tscn` | `ChaseCamera` : Camera3D | `res://scripts/camera/chase_camera.gd` | Kamera/HUD |
+| `res://scenes/ui/hud.tscn` | `HUD` : Control | `res://scripts/ui/hud.gd` | Kamera/HUD |
+
+### `Car` (öffentliche API, Pflicht)
+
+```gdscript
+class_name Car extends RigidBody3D
+var speed_kmh: float                   # aktuelle Geschwindigkeit, jeden Physik-Tick aktualisiert
+var current_surface: String = "gravel" # "gravel" | "mud" | "snow", vom Untergrund gelesen
+func reset_to(t: Transform3D) -> void  # setzt Transform, nullt lineare + Winkelgeschwindigkeit
+```
+
+Weitere öffentliche Mitglieder dürfen ergänzt werden (z. B. `rpm`, `gear`) – dann hier eintragen.
+
+## Gruppen
+
+| Gruppe | Knoten | Anzahl |
+|---|---|---|
+| `player_car` | Car-Root | genau 1 |
+| `spawn_point` | Marker3D `SpawnPoint` in der Strecke (Startposition + Ausrichtung, -Z = Fahrtrichtung) | genau 1 |
+| `start_line` | Area3D am Start | 1 |
+| `finish_line` | Area3D im Ziel | 1 |
+
+## Collision-Layer (3D-Physik)
+
+| Layer | Bitwert | Name | Wer liegt darauf | Typische Mask |
+|---|---|---|---|---|
+| 1 | 1 | `world` | Boden, Wände, Hindernisse (StaticBody3D) | – |
+| 2 | 2 | `car` | Car | 1 (world) |
+| 3 | 4 | `triggers` | Start-/Ziel-/Checkpoint-Area3D | 2 (car) |
+
+## Untergründe (Metadaten)
+
+Jeder befahrbare StaticBody3D trägt das Metadatum `surface` (String):
+
+| Wert | Bedeutung |
+|---|---|
+| `"gravel"` | Schotter (Standard, mehr Grip) |
+| `"mud"` | Matsch (träge, rutscht weit) |
+| `"snow"` | Schnee (wenig Grip) |
+
+Setzen: im Inspector „Metadaten hinzufügen“ bzw. in `.tscn` `metadata/surface = "mud"`.
+Lesen (Auto): Collider des Bodenkontakts/Raycasts → `collider.get_meta("surface", "gravel")`. Fehlt das Metadatum, gilt `"gravel"`.
+
+## Input-Actions
+
+Alle Achsen-Actions mit Deadzone 0.1. Analogwert über `Input.get_action_strength()` bzw. `Input.get_axis("steer_left", "steer_right")`.
+
+| Action | Gamepad | Tastatur |
+|---|---|---|
+| `steer_left` | Linker Stick X negativ (Achse 0, -1) | A, Pfeil links |
+| `steer_right` | Linker Stick X positiv (Achse 0, +1) | D, Pfeil rechts |
+| `throttle` | Rechter Trigger (Achse 5) | W, Pfeil hoch |
+| `brake` | Linker Trigger (Achse 4) | S, Pfeil runter |
+| `handbrake` | RB / rechte Schulter (Button 10) | Leertaste |
+| `camera_toggle` | Y / Dreieck (Button 3) | C |
+| `reset_car` | Back / Select (Button 4) | R |
+| `pause` | Start (Button 6) | Escape |
+
+Tastatur nutzt physische Tasten (`physical_keycode`), funktioniert also auf QWERTZ und QWERTY gleich.
+
+## Pixel-Look-Regeln
+
+- 3D-Materialien: `texture_filter = Nearest` (in `.tscn`: `texture_filter = 0` auf StandardMaterial3D), kein Mipmapping für Pixeltexturen.
+- Kein MSAA/FXAA/TAA – Kanten sollen pixelig bleiben.
+- HUD liegt außerhalb des SubViewports (960x540-Canvas), wird also nicht mit verpixelt.
+
+## Ordner
+
+```
+scenes/{car,track,camera,ui}   scripts/{car,track,camera,ui,core}
+assets/{textures,fonts,audio}  docs/
+```
