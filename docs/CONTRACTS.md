@@ -131,7 +131,7 @@ assets/{textures,fonts,audio}  docs/
 
 ### Strecke (`TrackBuilder`, Gruppe `track`)
 
-`get_length()`, `project_distance(world_pos) -> float`, `transform_at(d) -> Transform3D` (lokal), `surface_at(d)`, `nearest(x, z) -> Dictionary`, `terrain_height_at(x, z)`, Felder `start_dist`, `finish_dist`. Mittellinie als Path3D unter `Generated/Centerline`.
+`get_length()`, `project_distance(world_pos) -> float`, `transform_at(d) -> Transform3D` (lokal), `surface_at(d)`, `nearest(x, z) -> Dictionary`, `terrain_height_at(x, z)`, Felder `start_dist`, `finish_dist`. Mittellinie als Path3D unter `Generated/Centerline`. Außerdem `half_width_at(d)`, `nearest_any(x, z)` (inkl. gesperrter Straßenfortsetzung), `stub_points`. Leitpfosten sind leichte RigidBody3D auf Layer 1 ohne `surface` (gelten als "gravel").
 
 ### Kamera (`ChaseCamera`, Gruppe `chase_camera`)
 
