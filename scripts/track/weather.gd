@@ -9,13 +9,13 @@ const LOOK := {
 	"regen": {"top": Color(0.33, 0.37, 0.42), "horizon": Color(0.55, 0.59, 0.62), "fog": Color(0.53, 0.57, 0.60),
 		"density": 0.88, "far": 1300.0, "sun": Color(0.80, 0.86, 0.95), "energy": 0.40, "ambient": 1.05},
 	"nebel": {"top": Color(0.66, 0.69, 0.71), "horizon": Color(0.66, 0.69, 0.71), "fog": Color(0.66, 0.69, 0.71),
-		"density": 1.0, "near": 7.0, "far": 105.0, "sun": Color(0.90, 0.93, 0.95), "energy": 0.22, "ambient": 0.95},
+		"density": 1.0, "near": 4.0, "far": 58.0, "sun": Color(0.90, 0.93, 0.95), "energy": 0.22, "ambient": 0.95},
 	"sturm": {"top": Color(0.70, 0.74, 0.80), "horizon": Color(0.70, 0.74, 0.80), "fog": Color(0.70, 0.74, 0.80),
-		"density": 1.0, "near": 5.0, "far": 135.0, "sun": Color(0.86, 0.90, 1.0), "energy": 0.32, "ambient": 0.95},
+		"density": 1.0, "near": 3.0, "far": 66.0, "sun": Color(0.86, 0.90, 1.0), "energy": 0.32, "ambient": 0.95},
 }
 
 var condition := "winter"
-const WIND := 2.5                  ## stärkste Böe: seitliche Beschleunigung (m/s²)
+const WIND := 4.2                  ## stärkste Böe: seitliche Beschleunigung (m/s²)
 
 var track: Node3D
 var gusts: Array[Dictionary] = []  ## {from, to, dir, power}: Böen an festen Stellen, für alle gleich

@@ -1524,10 +1524,11 @@ func _build_hay_bales() -> void:
 	mesh.radial_segments = 8
 	mesh.rings = 1
 	mesh.material = _mats["hay"]
-	var shape := CylinderShape3D.new()
-	shape.radius = 0.65
-	shape.height = 1.2
+	# Senkrechte Seiten: unter eine Rundung geriete das Auto und würde nach unten gedrückt
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.2, 1.4, 1.3)
 	var body := _static_body("HayBales", "")
+	body.set_meta("soft", true)
 	var xf: Array[Transform3D] = []
 	for s: Array in spots:
 		var d: float = s[0] - s[1] * 0.5
@@ -1851,10 +1852,11 @@ func _build_junction(nr: int) -> void:
 	mesh.radial_segments = 8
 	mesh.rings = 1
 	mesh.material = _mats["hay"]
-	var shape := CylinderShape3D.new()
-	shape.radius = 0.65
-	shape.height = 1.2
+	# Senkrechte Seiten: unter eine Rundung geriete das Auto und würde nach unten gedrückt
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.2, 1.4, 1.3)
 	var body := _static_body("JunctionBarrier", "")
+	body.set_meta("soft", true)
 	var xf: Array[Transform3D] = []
 	# Weit genug hinten, dass die Etappenfahrbahn frei bleibt
 	var back := _clear_distance(o, f, right, outer)

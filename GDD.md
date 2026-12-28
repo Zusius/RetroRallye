@@ -173,8 +173,8 @@ Einstellbar in den Optionen:
 - **Passstraße** (gebaut, Schneepass, 3,3 km, rund 2:30 Minuten): Bergdorf, fünf Rampen mit vier Kehren den Hang hinauf, Sprung auf der Passhöhe (89 m über dem Start), am Abgrund entlang bergab, Abzweig in den Bergwald, enge Matschkehren, Almwiesen ins Ziel. Leitplanken immer auf der Talseite
 - **Zustände** (gebaut): Jede Etappe gibt es im Winter (Schnee auf der Landstraße), im Sommer (trockener Asphalt, mehr Grip) und im Regen (nasser Asphalt, alles rutschiger, trüber Himmel). Der Verlauf bleibt gleich. Weitere Zustände (z. B. Nacht, Herbst) sind möglich
 - **Schwere Verhältnisse** (im Menü rot als „schwer“ gekennzeichnet):
-  - **Nebel** (gebaut): nur rund 50–70 m klare Sicht, Straße feucht wie im Regen. Der Beifahrer zeigt die Kurven früher an
-  - **Sturm** (gebaut): Schneetreiben mit wenig Sicht, alles zugeschneit, weniger Grip als im Winter. Böen drücken das Auto zur Seite, auf der Passhöhe am stärksten. Verwehungen ragen von einer Seite in die Fahrbahn, daneben bleibt eine freie Spur. Böen und Verwehungen liegen immer an denselben Stellen, damit Zeiten vergleichbar sind
+  - **Nebel** (gebaut): nach knapp 60 m ist alles weg, Straße feucht wie im Regen. Der Beifahrer zeigt die Kurven früher an
+  - **Sturm** (gebaut): Schneetreiben, nach gut 65 m ist alles weiß, alles zugeschneit, weniger Grip als im Winter. Böen drücken das Auto spürbar zur Seite, auf der Passhöhe am stärksten. Verwehungen ragen von einer Seite in die Fahrbahn, daneben bleibt eine freie Spur. Böen und Verwehungen liegen immer an denselben Stellen, damit Zeiten vergleichbar sind
   - **Weitere Ideen:** Gewitter mit Starkregen und tiefen Pfützen (Aquaplaning), Glatteis mit einzelnen spiegelnden Eisplatten, Tauwetter mit Schneematsch, Nacht mit Zusatzscheinwerfern
   - Regeln: eigene Bestenliste je Zustand, im Menü als „schwer“ gekennzeichnet, im Daily seltener als die normalen Zustände. Die Sicht darf nie so schlecht sein, dass man ohne Beifahrer-Symbole raten muss
 - **Auslauf hinter dem Ziel:** Ein riesiger weicher Heuballen fängt das Auto auf. Er staucht sich, rutscht mit und verursacht keinen Schaden

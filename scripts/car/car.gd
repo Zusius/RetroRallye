@@ -315,6 +315,12 @@ var input_handbrake: float = 0.0
 @export var obstacle_align_margin_deg: float = 2.0
 ## Maximale Aenderung der Nick-/Rollrate pro Tick durch Hindernis-Kontakt (rad/s).
 @export var obstacle_max_tilt_kick: float = 0.5
+## Dasselbe bei seitlichen Treffern (Baum, Heuballen, Planke): kaum Kippen, das Auto bleibt auf den Raedern.
+@export var obstacle_side_tilt_kick: float = 0.06
+## Schaden an weichen Hindernissen (Metadatum "soft", Heuballen) als Anteil.
+@export_range(0.0, 1.0) var soft_damage_factor: float = 0.3
+## Schaden bei Treffern an der Fahrzeugseite als Anteil (frontal bleibt voll).
+@export_range(0.0, 1.0) var side_damage_factor: float = 0.55
 ## Rueckwaerts: so lange muss die Bremse im Stand gehalten werden (s).
 @export var reverse_delay: float = 0.3
 ## Rueckwaerts nur unterhalb dieses Gesamttempos (km/h).
@@ -360,6 +366,7 @@ class Wheel:
 var _wheels: Array[Wheel] = []
 var _static_load: float = 2700.0
 var _wheelbase: float = 2.55
+var _obstacle_time: float = -10.0   # letzter Kontakt mit einem festen Hindernis
 var _track: Node = null            # fuer water_at()
 var _slide_power: float = 0.0      # 0..1, Power-Slide im letzten Tick
 var _prev_beta: float = 0.0        # Schwimmwinkel im letzten Tick (rad)
@@ -551,7 +558,8 @@ func _physics_process(delta: float) -> void:
 		if over > 0.0:
 			f_susp += bump_stop_stiffness * over * over + bump_stop_damping * maxf(comp_vel, 0.0)
 			# Harte Landung: Durchschlag in den Endanschlag beschaedigt die Federung dieser Ecke
-			if comp_vel > landing_damage_speed and _landing_cooldown[w.index] <= 0.0 and _reset_grace <= 0.0:
+			# (nicht, wenn gerade ein Hindernis das Auto einfedert: das ist keine Landung)
+			if comp_vel > landing_damage_speed and _phys_time - _obstacle_time > 0.3 and _landing_cooldown[w.index] <= 0.0 and _reset_grace <= 0.0:
 				_landing_cooldown[w.index] = 0.4
 				_damage_landing(w.index, comp_vel)
 		w.spring_force = clampf(f_susp, 0.0, max_suspension_force)
@@ -785,6 +793,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			if col is Node:
 				_pending_collisions.append([col, p, nrm, impact])
 	if not hard_normals.is_empty():
+		_obstacle_time = _phys_time
 		_soften_obstacle_contact(state, hard_normals, hard_impacts)
 	_contacts_prev = now
 	_prev_lin_vel = state.linear_velocity
@@ -801,6 +810,14 @@ func _soften_obstacle_contact(state: PhysicsDirectBodyState3D, normals: Array[Ve
 		var v_sep := lv.dot(n)
 		if v_sep > limit:
 			lv -= n * (v_sep - limit)
+	# Seitlicher Treffer: das Hindernis schiebt nur waagerecht, drueckt also weder nach unten
+	# noch hebt es an. Nur wer obenauf liegt (Normale zeigt hoch), wird getragen.
+	var steep := false
+	for nn in normals:
+		steep = steep or nn.y > 0.6
+	if not steep:
+		var free := 9.8 * state.step + 0.15
+		lv.y = clampf(lv.y, _prev_lin_vel.y - free, _prev_lin_vel.y + free)
 	state.linear_velocity = lv
 	var up := state.transform.basis.y
 	var dw := state.angular_velocity - _prev_ang_vel
@@ -827,7 +844,7 @@ func _soften_obstacle_contact(state: PhysicsDirectBodyState3D, normals: Array[Ve
 			var turning_away := up.cross(fw).dot(n_avg) * from_contact
 			if turning_away > 0.0 and fw.dot(n_avg) > -sin(deg_to_rad(obstacle_align_margin_deg)):
 				from_contact = 0.0
-	d_tilt = d_tilt.limit_length(obstacle_max_tilt_kick)
+	d_tilt = d_tilt.limit_length(obstacle_max_tilt_kick if steep else obstacle_side_tilt_kick)
 	state.angular_velocity = _prev_ang_vel + up * (own + from_contact) + d_tilt
 
 
@@ -843,7 +860,7 @@ func _emit_pending_collisions() -> void:
 	_pending_collisions = []
 	for c in list:
 		if is_instance_valid(c[0]):
-			_damage_from_impact(to_local(c[1]), float(c[3]))
+			_damage_from_impact(to_local(c[1]), float(c[3]), soft_damage_factor if (c[0] as Node).has_meta("soft") else 1.0)
 			collided.emit(c[0], c[1], c[2], c[3])
 
 
@@ -911,10 +928,12 @@ func _impact_severity(v: float) -> float:
 
 
 ## Treffer an der Karosserie: Zone aus Kontaktpunkt (Fahrzeugkoordinaten, -Z = vorne).
-func _damage_from_impact(local_p: Vector3, impact: float) -> void:
+func _damage_from_impact(local_p: Vector3, impact: float, factor := 1.0) -> void:
 	if not damage_enabled:
 		return
-	var sev := _impact_severity(impact)
+	var sev := _impact_severity(impact) * factor
+	if absf(local_p.z) < 1.5 and absf(local_p.x) > 0.6:
+		sev *= side_damage_factor
 	if sev <= 0.0:
 		return
 	var x := local_p.x
