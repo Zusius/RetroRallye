@@ -14,11 +14,17 @@ extends RefCounted
 ##   loop = Rundkurs mit flachem Talboden; birch = mehr Laubbäume;
 ##   lake = See {at Lauflänge, lat Abstand (+ rechts), rx längs, ry quer, level Höhe};
 ##   stream = Bach quer über die Strecke {at Lauflänge}.
+## Bergstrecke (slope = true): das Gelände folgt allen Straßenteilen ringsum, statt hang gelten
+##   rails = Leitplanke mit Abhang dahinter, walls = Böschung bzw. Schneewand,
+##     beide [Segment, + m, Segment, + m, Seite (+1 rechts, -1 links)];
+##   tilt = Quergefälle [Segment, + m, Segment, + m, m je m (+ = links hoch, rechts runter)];
+##   valleys = Täler [neben Lauflänge, Abstand (+ rechts), Radius, Tiefe]; bare = [von m, bis m] fast ohne Wald;
+##   tree_line = Höhe der Baumgrenze; masts_to = Telegrafenmasten nur bis zu dieser Lauflänge.
 ## houses / props: [Lauflänge m, Seite, Abstand zur Mitte m, Art].
 ## peaks: große Gipfel [von Lauflänge m aus, Grad zur Fahrtrichtung (+ = rechts), Abstand m, Höhe m].
 ## meadows: [von m, bis m] offene Wiesen statt Wald. fences: [von, bis, Seite].
 
-const ORDER := ["forstweg", "talrunde", "test_track"]
+const ORDER := ["forstweg", "talrunde", "passstrasse", "test_track"]
 
 ## Zustände: Winter wie gebaut, Sommer = trockener Asphalt statt Schnee, Regen = alles nass.
 ## Der Verlauf ist immer gleich; jeder Zustand hat eigene Bestenliste und Ghosts.
@@ -176,6 +182,77 @@ const DATA := {
 			[130.0, 40.0, "snow", 1.0],
 			[110.0, -45.0, "snow", 1.0],
 			[260.0, 0.0, "snow", 0.0],
+		],
+	},
+	"passstrasse": {
+		"title": "PASSSTRASSE", "length_km": "3.3", "seed": 3377, "terrain": "open", "menu_dist": 1330.0,
+		"slope": true, "junction": 24, "cones": 32, "tree_line": 100.0, "masts_to": 330.0,
+		"rails": [[4, 28.0, 7, 0.0, -1.0], [7, 10.0, 9, 0.0, 1.0], [9, 10.0, 11, 0.0, -1.0], [11, 10.0, 13, 0.0, 1.0],
+			[13, 10.0, 15, 10.0, -1.0], [17, 40.0, 22, 0.0, 1.0]],
+		"walls": [[5, 0.0, 6, 0.0, 1.0], [7, 0.0, 8, 0.0, -1.0], [9, 0.0, 10, 0.0, 1.0], [11, 0.0, 12, 0.0, -1.0],
+			[13, 0.0, 14, 0.0, 1.0], [17, 30.0, 21, 90.0, -1.0]],
+		"tilt": [[17, 20.0, 22, 0.0, 0.55]],
+		"valleys": [[1640.0, 230.0, 330.0, 95.0], [60.0, -260.0, 260.0, 25.0]], "bare": [330.0, 1500.0],
+		"spectators": [[2, 40.0, 24.0, 1], [6, 32.0, 18.0, 1], [8, 32.0, 18.0, -1], [10, 32.0, 18.0, 1], [12, 32.0, 18.0, -1],
+			[16, 45.0, 30.0, 0], [28, 35.0, 22.0, -1], [35, 25.0, 24.0, 1]],
+		"hay": [[32, 22.0, 14.0, -1.0], [34, 25.0, 14.0, 1.0], [26, 40.0, 14.0, -1.0]],
+		"houses": [[36.0, 1.0, 22.0, "house"], [66.0, -1.0, 23.0, "house"], [40.0, -1.0, 24.0, "barn"], [92.0, 1.0, 22.0, "house"],
+			[100.0, -1.0, 44.0, "church"], [1322.0, -1.0, 24.0, "hut"],
+			[2300.0, -1.0, 17.0, "hut"], [2990.0, 1.0, 27.0, "barn"],
+			[3170.0, 1.0, 24.0, "house"], [3205.0, -1.0, 23.0, "house"], [3240.0, 1.0, 26.0, "house"], [3262.0, -1.0, 27.0, "barn"]],
+		"props": [[2110.0, -1.0, 7.5, "logs"], [2275.0, 1.0, 7.5, "logs"], [2520.0, -1.0, 7.5, "logs"], [3020.0, -1.0, 14.0, "stand"]],
+		"peaks": [[1345.0, 78.0, 820.0, 560.0], [1345.0, -82.0, 900.0, 640.0], [130.0, 14.0, 1750.0, 640.0], [1900.0, -4.0, 1500.0, 560.0],
+			[2900.0, 10.0, 1350.0, 580.0]],
+		"meadows": [[2925.0, 3305.0]],
+		"fences": [[2945.0, 3035.0, -1.0], [3060.0, 3140.0, 1.0]],
+		"layout": [
+			# --- Bergdorf, Anlauf zum Hang ---
+			[130.0, 0.0, "snow", 0.0],
+			[80.0, -40.0, "snow", 3.0],
+			[80.0, 40.0, "snow", 6.0],
+			[60.0, 0.0, "snow", 9.0],
+			# --- Serpentinen: fünf Rampen, vier Kehren ---
+			[45.0, 80.0, "snow", 12.0],
+			[110.0, 0.0, "snow", 22.0],
+			[65.0, -165.0, "snow", 25.0],
+			[120.0, 0.0, "snow", 36.0],
+			[65.0, 165.0, "snow", 39.0],
+			[120.0, 0.0, "snow", 50.0],
+			[65.0, -165.0, "snow", 53.0],
+			[120.0, 0.0, "snow", 64.0],
+			[65.0, 165.0, "snow", 67.0],
+			[100.0, 0.0, "snow", 76.0],
+			[50.0, -80.0, "snow", 80.0],
+			# --- Passhöhe mit Sprung ---
+			[70.0, 0.0, "snow", 84.0],
+			[50.0, 0.0, "snow", 89.0],
+			[80.0, 0.0, "snow", 83.0],
+			# --- Am Abgrund entlang bergab ---
+			[110.0, -50.0, "snow", 75.0],
+			[100.0, 45.0, "snow", 67.0],
+			[130.0, 0.0, "snow", 57.0],
+			[110.0, -60.0, "snow", 49.0],
+			[60.0, 0.0, "snow", 47.0],
+			[50.0, 0.0, "snow", 47.0],      # Anfahrt Abzweig (eben)
+			# --- Abzweig links in den Bergwald ---
+			[35.0, 80.0, "gravel", 47.0],
+			[90.0, 0.0, "gravel", 43.0],
+			[80.0, -60.0, "gravel", 38.0],
+			[90.0, 0.0, "gravel", 32.0],
+			[70.0, 55.0, "gravel", 27.0],
+			[90.0, -45.0, "gravel", 22.0],
+			[80.0, 0.0, "gravel", 18.0],
+			# --- Enge Matschkehren ---
+			[40.0, 0.0, "mud", 16.0],
+			[45.0, -95.0, "mud", 14.0],
+			[70.0, 0.0, "mud", 11.0],
+			[50.0, 100.0, "mud", 9.0],
+			[70.0, 0.0, "mud", 7.0],
+			# --- Auslauf über Almwiesen ins Ziel ---
+			[90.0, -40.0, "gravel", 5.0],
+			[110.0, 0.0, "gravel", 3.0],
+			[80.0, 45.0, "gravel", 2.0],
+			[180.0, 0.0, "gravel", 1.0],
 		],
 	},
 	"test_track": {

@@ -14,6 +14,8 @@ const FAR := 50.0
 const FAR_MARGIN := 2000.0
 const CHUNK := 140.0
 const TREE_LINE := 150.0
+const SLOPE_REACH := 110.0        ## Bergstrecke: so weit wirken Straßenteile auf das Gelände
+const SLOPE_CELL := 40.0
 const SOLID_TREES := 24.0         ## Bäume bis zu diesem Abstand sind fest
 
 const C_FOREST := Color(0.27, 0.38, 0.19)
@@ -37,6 +39,11 @@ var _far := {}
 var _snow: Array[Vector2] = []
 var _probes: Array = []           ## [Vector2, Höhe, Schnee] entlang der Strecke (nur Rundkurs)
 var _outline := PackedVector2Array()
+var _slope := false
+var _bare := Vector2.ZERO
+var _valleys: Array = []          ## [Vector2 Mitte, Radius, Tiefe]
+var _samples := {}                ## Kachel -> [x, z, Höhe, rechts x, rechts z, Quergefälle, ...]
+var _tree_line := TREE_LINE
 var _lake := {}
 var _stream := {}
 
@@ -57,11 +64,123 @@ func _init(builder: TrackBuilder) -> void:
 		for d in range(0, int(tb.total_length), 160):
 			_probes.append([_v2(tb._point_at(d)), tb._point_at(d).y, tb.surface_mix(d, 60.0).r])
 			_outline.append(_v2(tb._point_at(d)))
+	_slope = tb.def.get("slope", false)
+	_tree_line = tb.def.get("tree_line", TREE_LINE)
+	if _slope:
+		for d in range(0, int(tb.total_length), 80):
+			_probes.append([_v2(tb._point_at(d)), tb._point_at(d).y, tb.surface_mix(d, 60.0).r])
+		_collect_samples()
+		_bare = Vector2(tb.def.bare[0], tb.def.bare[1])
+		for e: Array in tb.def.valleys:
+			_valleys.append([_place({"at": e[0], "lat": e[1]}).c, float(e[2]), float(e[3])])
 	if tb.def.has("lake"):
 		_lake = _place(tb.def.lake)
 		_lake["edge"] = (absf(_lake.lat) - 9.0) / float(_lake.ry)   # bis hierhin fällt das Ufer, davor ist die Straße
 	if tb.def.has("stream"):
 		_stream = _place(tb.def.stream)
+
+
+func _collect_samples() -> void:
+	for i in range(0, tb.points.size(), 6):
+		var tilt := 0.0
+		for r in tb.tilts:
+			tilt += r.z * smoothstep(r.x, r.x + 60.0, tb.dists[i]) * (1.0 - smoothstep(r.y - 60.0, r.y, tb.dists[i]))
+		_add_sample(tb.points[i], tb._right_at(i), tilt)
+	for s in tb._stubs:
+		for k in range(6, s.points.size(), 6):
+			_add_sample(s.points[k], Vector3.ZERO, 0.0)
+
+
+func _add_sample(p: Vector3, right: Vector3, tilt: float) -> void:
+	var key := Vector2i(floori(p.x / SLOPE_CELL), floori(p.z / SLOPE_CELL))
+	if not _samples.has(key):
+		_samples[key] = PackedFloat32Array()
+	var a: PackedFloat32Array = _samples[key]
+	a.append_array([p.x, p.z, p.y, right.x, right.z, tilt])
+	_samples[key] = a
+
+
+## Bergstrecke: Grundhöhe aus allen Straßenteilen ringsum, nahe Teile zählen am
+## meisten. So fällt der Hang zwischen zwei Serpentinen weich ab, statt in der
+## Mitte zu brechen. x = Abstand zum ebenen Streifen neben der Straße.
+func _slope_base(p: Vector2, x: float, own: float) -> float:
+	var flat := tb.SNOW_HALF_WIDTH + tb.SHOULDER + tb.FLAT_BEYOND
+	var sum := 0.0
+	var ws := 0.0
+	var cx := floori(p.x / SLOPE_CELL)
+	var cz := floori(p.y / SLOPE_CELL)
+	for iz in range(cz - 3, cz + 4):
+		for ix in range(cx - 3, cx + 4):
+			var a: Variant = _samples.get(Vector2i(ix, iz))
+			if a == null:
+				continue
+			var s: PackedFloat32Array = a
+			for k in range(0, s.size(), 6):
+				var dx := p.x - s[k]
+				var dz := p.y - s[k + 1]
+				var d2 := dx * dx + dz * dz
+				if d2 >= SLOPE_REACH * SLOPE_REACH:
+					continue
+				var h := s[k + 2]
+				if s[k + 5] != 0.0:
+					var lat := dx * s[k + 3] + dz * s[k + 4]
+					h -= s[k + 5] * signf(lat) * clampf(absf(lat) - flat, 0.0, 70.0)
+				var g := 1.0 - d2 / (SLOPE_REACH * SLOPE_REACH)
+				var e := maxf(sqrt(d2) - flat, 0.5)
+				var w := g * g / (e * e * e)
+				sum += h * w
+				ws += w
+	return lerpf(own, sum / ws, smoothstep(0.0, 4.0, x)) if ws > 0.0 else own
+
+
+## Feines Gelände der Bergstrecke: Fels in den Böschungen (ohne Schnee) und ein
+## Rand, der unter das mittlere Raster taucht, damit dort keine Kante steht.
+func bank_look(idx: int, px: float, pz: float, q: Dictionary, hgt: PackedFloat32Array, tint: PackedColorArray) -> void:
+	hgt[idx] -= 2.0 * smoothstep(48.0, 55.0, float(q.dist))
+	if tb.snowy or float(q.dist) > 26.0:
+		return
+	var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.FLAT_BEYOND
+	var w := tb.range_weight(tb.walls, q.along, q.side) * smoothstep(0.0, 1.5, x) * (1.0 - smoothstep(4.0, 9.0, x))
+	w *= smoothstep(-0.25, 0.1, _dens.get_noise_2d(px * 4.0, pz * 4.0))
+	if w > 0.05:
+		tint[idx] = Color(C_ROCK.r, C_ROCK.g, C_ROCK.b, w)
+
+
+## Felsbrocken am Hang, oben mehr und größer. Nahe der Strecke fest.
+func _boulders() -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	mesh.material = tb._mats["rock"]
+	var body := tb._static_body("Boulders", "")
+	var xf: Array[Transform3D] = []
+	for t in 900:
+		var i := tb._index_at(rng.randf_range(330.0, tb.total_length))
+		var high := smoothstep(5.0, 60.0, tb.points[i].y)
+		if rng.randf() > 0.12 + 0.6 * high:
+			continue
+		var p := tb.points[i] + tb._right_at(i) * (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(15.0, 46.0)
+		var q := tb.nearest_any(p.x, p.z)
+		var s := rng.randf_range(0.5, 1.2) + 1.6 * high * pow(rng.randf(), 3.0)
+		if float(q.dist) < float(q.half_width) + 6.5 + s or not _spot_ok(_v2(p)) or not tb._no_neighbor(p, 2.0 + s):
+			continue
+		p.y = tb._terrain_height(p.x, p.z, q) + s * 0.1
+		xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.6, 0.95), s * rng.randf_range(0.8, 1.3))), p))
+		tb._reserved.append(p)
+		if float(q.dist) < SOLID_TREES + 6.0:
+			var cs := CollisionShape3D.new()
+			var sph := SphereShape3D.new()
+			sph.radius = s * 0.85
+			cs.shape = sph
+			cs.position = p
+			body.add_child(cs)
+	tb._multimesh("BoulderMeshes", mesh, xf)
+
+
+func _is_bare(along: float) -> bool:
+	return _bare.y > _bare.x and along > _bare.x and along < _bare.y
 
 
 ## Ort neben der Strecke mit Achsen längs (f) und quer (r).
@@ -131,6 +250,8 @@ func open_height(px: float, pz: float, q: Dictionary) -> float:
 	var base: float = q.height
 	if x <= 0.0:
 		return base
+	if _slope and float(q.dist) < SLOPE_REACH:
+		base = _slope_base(Vector2(px, pz), x, base)
 	var n := tb._noise.get_noise_2d(px, pz)
 	var fade := clampf(x / 6.0, 0.0, 1.0)
 	var near := minf(x, 40.0)
@@ -142,10 +263,18 @@ func open_height(px: float, pz: float, q: Dictionary) -> float:
 		if float(q.side) == tb.HANG_SIDE:
 			hs = lerpf(hs, -1.5 * smoothstep(0.0, 5.0, x) - 0.32 * near + n * 0.5 * fade, tb._hang_weight(q.along))
 		h = lerpf(h, hs, snow)
+	if _slope and not q.get("stub", false):
+		# Böschung bzw. Schneewand auf der Bergseite, steiler Abhang hinter der Leitplanke
+		h += 2.7 * tb.range_weight(tb.walls, q.along, q.side) * (smoothstep(0.0, 2.4, x) - smoothstep(6.0, 15.0, x))
+		h -= 3.2 * tb.range_weight(tb.rails, q.along, q.side) * (smoothstep(0.0, 6.0, x) - smoothstep(9.0, 20.0, x))
 	var rel := _relief.get_noise_2d(px, pz)
 	if not _probes.is_empty() and float(q.dist) > 60.0:
-		base = lerpf(base, _climate(Vector2(px, pz)).x, smoothstep(60.0, 220.0, q.dist))
+		base = lerpf(base, _climate(Vector2(px, pz)).x, smoothstep(60.0, 140.0 if _slope else 220.0, q.dist))
 	var y := base + h + (rel * 17.0 + 3.0) * smoothstep(6.0, 80.0, x)
+	for v: Array in _valleys:
+		var t := 1.0 - Vector2(px, pz).distance_to(v[0]) / float(v[1])
+		if t > 0.0:
+			y -= float(v[2]) * smoothstep(0.0, 1.0, t) * smoothstep(8.0, 90.0, x)
 	if not _lake.is_empty():
 		# Zum Ufer hin abfallend, im See tiefer
 		var e := _lake_dist(Vector2(px, pz))
@@ -165,6 +294,8 @@ func open_height(px: float, pz: float, q: Dictionary) -> float:
 ## Hügel und Berge, beginnen erst weit neben der Strecke.
 func _distant(p: Vector2, d: float) -> float:
 	var h := (_hill.get_noise_2dv(p) * 0.6 + 0.45) * 75.0 * smoothstep(90.0, 480.0, d)
+	for v: Array in _valleys:
+		h *= smoothstep(0.5, 1.4, p.distance_to(v[0]) / float(v[1]))
 	if not _outline.is_empty() and Geometry2D.is_point_in_polygon(p, _outline):
 		h *= 0.2   # flacher Talboden
 	var m := 0.0
@@ -238,7 +369,7 @@ func build_far() -> void:
 		box = box.expand(_v2(p))
 	_mid = _grid(box.grow(MID_REACH + MID), MID, 0.0, MID_REACH, curve)
 	_far = _grid(box.grow(FAR_MARGIN), FAR, 0.0, INF, curve)
-	_grid_mesh(_mid, "Hills", 50.0, 0.9, Vector2(47.0, 60.0), true)
+	_grid_mesh(_mid, "Hills", 50.0, 0.9, Vector2(38.0, 47.0) if _slope else Vector2(47.0, 60.0), true)
 	_grid_mesh(_far, "Mountains", 248.0, 6.0, Vector2(262.0, 330.0), false)
 	_far_forest()
 	_flush()
@@ -261,7 +392,7 @@ func ground_color(p: Vector2, q: Dictionary, h: float) -> Color:
 	var meadow := clampf(0.35 + n * 1.2, 0.0, 1.0)
 	meadow = lerpf(meadow, 0.85, _meadow_mix(q.along) * (1.0 - smoothstep(110.0, 200.0, q.dist)))
 	var c := C_FOREST.lerp(C_MEADOW, meadow)
-	c = c.lerp(C_ROCK, smoothstep(TREE_LINE - 30.0, TREE_LINE + 40.0, h + n * 60.0))
+	c = c.lerp(C_ROCK, smoothstep(_tree_line - 30.0, _tree_line + 40.0, h + n * (25.0 if _slope else 60.0)))
 	c = c.lerp(C_SNOW, snow)
 	c.a = snow
 	return c
@@ -387,8 +518,12 @@ func _far_forest() -> void:
 					continue
 				if q.surface == "snow" and s.z < 100.0 or _is_meadow(q.along) and s.z < 120.0:
 					dens -= 0.42
+				if _is_bare(q.along):
+					dens -= 0.3
 				if float(q.dist) < 60.0:
 					s.x = tb._terrain_height(p.x, p.y, q)
+			if _slope:
+				dens -= 0.9 * smoothstep(_tree_line - 35.0, _tree_line + 10.0, s.x)
 			if dens < 0.0 and rng.randf() > 0.05 or not _spot_ok(p):
 				continue
 			_tree("far", Vector3(p.x, s.x - 0.8, p.y), rng.randf_range(0.75, 1.35), _snow_tree(p, s.y))
@@ -403,7 +538,7 @@ func _far_forest() -> void:
 			var p := Vector2(x + rng.randf_range(-17, 17), y + rng.randf_range(-17, 17))
 			x += step
 			var s := _sample(_far, p)
-			if s.z < MID_REACH + 45.0 or s.x > TREE_LINE + rng.randf_range(-35, 25) or _dens.get_noise_2dv(p * 0.45) < -0.10:
+			if s.z < MID_REACH + 45.0 or s.x > _tree_line + rng.randf_range(-35, 25) or _dens.get_noise_2dv(p * 0.45) < -0.10:
 				continue
 			_tree("clump", Vector3(p.x, s.x - 2.5, p.y), rng.randf_range(0.9, 1.5), _snow_tree(p, s.y))
 		y += step
@@ -436,6 +571,8 @@ func build_near() -> void:
 		_prop(e)
 	for e: Array in tb.def.fences:
 		_fence(e)
+	if _slope:
+		_boulders()
 	if open:
 		_near_forest()
 	_verge()
@@ -465,6 +602,10 @@ func _near_forest() -> void:
 					chance *= 0.0 if float(r[0]) < 5.0 else (0.12 if float(r[0]) < 20.0 else 0.4)
 				elif meadow:
 					chance *= 0.0 if float(r[0]) < 9.0 else (0.10 if float(r[0]) < 30.0 else 0.3)
+				if _is_bare(d):
+					chance *= 0.45 if float(r[0]) < 20.0 else 0.22
+				if _slope:
+					chance *= 1.0 - 0.85 * smoothstep(_tree_line - 35.0, _tree_line - 10.0, tb.points[i].y)
 				if rng.randf() > chance:
 					continue
 				var p := tb._point_at(d) + tb._right_at(i) * side * (tb.half_widths[i] + room + rng.randf_range(r[0], r[1])) \

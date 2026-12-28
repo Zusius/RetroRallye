@@ -64,6 +64,10 @@ var half_widths := PackedFloat32Array()  ## halbe Fahrbahnbreite je Punkt
 var furniture_positions := PackedVector3Array()  ## Leitpfosten, Schilder, Masten
 var guardrail_points := PackedVector3Array()     ## Stützpunkte der Leitplanke
 var hang_start := 0.0
+## Bergstrecke: [von m, bis m, Seite bzw. Gefälle], siehe stages.gd
+var rails: Array[Vector3] = []
+var walls: Array[Vector3] = []
+var tilts: Array[Vector3] = []
 var stub_points := PackedVector3Array()  ## Mittellinie der gesperrten Straßenfortsetzung
 var _stub_curve: Curve3D
 var _stub_forward := Vector3.FORWARD
@@ -378,8 +382,14 @@ func _compute_centerline() -> void:
 				w = 1.0
 		half_widths.append(lerpf(HALF_WIDTH, SNOW_HALF_WIDTH, w))
 	_snow_b = snow[0].y if not snow.is_empty() else -INF
-	hang_start = segment_start[int(def.hang[0])] + float(def.hang[1])
-	hang_end = segment_start[int(def.hang[2])] + float(def.hang[3])
+	hang_start = 0.0
+	hang_end = 0.0
+	if def.has("hang"):
+		hang_start = segment_start[int(def.hang[0])] + float(def.hang[1])
+		hang_end = segment_start[int(def.hang[2])] + float(def.hang[3])
+	rails = _ranges("rails")
+	walls = _ranges("walls")
+	tilts = _ranges("tilt")
 
 	# Gesperrte Straßenfortsetzung geradeaus hinter dem Abzweig (ohne Wölbung,
 	# 3 mm unter der Etappenfahrbahn, damit diese im Überlappungsbereich oben liegt)
@@ -402,6 +412,30 @@ func _compute_centerline() -> void:
 
 var _heights_kd := PackedFloat32Array()
 var _heights_kh := PackedFloat32Array()
+
+
+## Bereiche aus den Etappendaten in Lauflängen umgerechnet.
+func _ranges(key: String) -> Array[Vector3]:
+	var list: Array[Vector3] = []
+	for e: Array in def.get(key, []):
+		list.append(Vector3(segment_start[int(e[0])] + float(e[1]), segment_start[int(e[2])] + float(e[3]), e[4]))
+	return list
+
+
+## 0..1: liegt `along` auf dieser Seite in einem der Bereiche? Weiche Enden.
+static func range_weight(list: Array[Vector3], along: float, side: float, blend := 14.0) -> float:
+	var w := 0.0
+	for r in list:
+		if r.z == side:
+			w = maxf(w, smoothstep(r.x, r.x + blend, along) * (1.0 - smoothstep(r.y - blend, r.y, along)))
+	return w
+
+
+func _on_rail(d: float, side: float) -> bool:
+	for r in rails:
+		if r.z == side and d > r.x - 4.0 and d < r.y + 4.0:
+			return true
+	return false
 
 
 func _add_stub(along: float, dir: float, segment: int) -> void:
@@ -1012,6 +1046,8 @@ func _build_terrain() -> void:
 			if to_far > 0.0:
 				tint[idx] = _land.ground_color(Vector2(px, pz), q, hgt[idx])
 				tint[idx].a = to_far
+			if def.get("slope", false):
+				_land.bank_look(idx, px, pz, q, hgt, tint)
 	# Weich verkleinerte Karte der Untergründe für den Shader
 	var smap := Image.create_from_data(nx, nz, false, Image.FORMAT_RGB8, splat)
 	smap.resize(maxi(4, nx / 5), maxi(4, nz / 5), Image.INTERPOLATE_LANCZOS)
@@ -1429,46 +1465,8 @@ func _snow_ranges() -> Array[Vector2]:
 	return list
 
 
-## Schnee-Landstraße: Leitpfosten (leichte RigidBodys), Leitplanke an der
-## Hangseite, Kurvenwarnschilder, Telegrafenmasten mit Leitungen.
-func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
-	var tag := "" if nr == 0 else str(nr + 1)   # Namen der MultiMeshes müssen eindeutig sein
-	var root := Node3D.new()
-	root.name = "SnowRoad"
-	_gen.add_child(root)
-	var rail_a := hang_start + 18.0
-	var rail_b := hang_end - 18.0
-	if nr > 0:   # Hang und Leitplanke nur am ersten Abschnitt
-		rail_a = INF
-		rail_b = -INF
-
-	# --- Leitpfosten ---
-	var post_mesh := CylinderMesh.new()
-	post_mesh.top_radius = 0.06
-	post_mesh.bottom_radius = 0.06
-	post_mesh.height = 1.0
-	post_mesh.radial_segments = 6
-	post_mesh.rings = 1
-	post_mesh.material = _mats["delineator"]
-	var post_shape := CylinderShape3D.new()
-	post_shape.radius = 0.06
-	post_shape.height = 1.0
-	var d := sr.x + 12.0
-	while d < sr.y - DIRTY_LENGTH:
-		var i := _index_at(d)
-		for side: float in [-1.0, 1.0]:
-			if side == HANG_SIDE and d > rail_a - 4.0 and d < rail_b + 4.0:
-				continue   # dort steht die Leitplanke
-			var p := _point_at(d) + _right_at(i) * side * (half_widths[i] + SHOULDER + 0.7)
-			if not _free_spot(p, 1.5):
-				continue
-			p.y = terrain_height_at(p.x, p.z)
-			_add_knockable(root, "Leitpfosten", post_mesh, post_shape, p + Vector3.UP * 0.505, 0.06)
-			furniture_positions.append(p)
-			_reserved.append(p)
-		d += 25.0
-
-	# --- Leitplanke an der Hangseite ---
+## Leitplanke von rail_a bis rail_b auf einer Seite (+1 rechts, -1 links).
+func _build_rail(rail_a: float, rail_b: float, rail_side: float, tag: String) -> void:
 	var rail_st := SurfaceTool.new()
 	rail_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rail_body := _static_body("Guardrail", "")
@@ -1485,10 +1483,10 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 	var rv := 0
 	var prev := Vector3.ZERO
 	var u := 0.0
-	d = rail_a
+	var d := rail_a
 	while d <= rail_b:
 		var i := _index_at(d)
-		var p := _point_at(d) + _right_at(i) * HANG_SIDE * (half_widths[i] + SHOULDER + 0.9)
+		var p := _point_at(d) + _right_at(i) * rail_side * (half_widths[i] + SHOULDER + 0.9)
 		p.y = terrain_height_at(p.x, p.z)
 		guardrail_points.append(p)
 		_reserved.append(p)
@@ -1512,7 +1510,7 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 			# 0,3 m Überlappung je Ende, Vorderseite 0,08 m hinter der Wand
 			var dir := p - prev
 			var flat_dir := Vector3(dir.x, 0.0, dir.z).normalized()
-			var to_road := -_right_at(i) * HANG_SIDE
+			var to_road := -_right_at(i) * rail_side
 			to_road = (to_road - flat_dir * to_road.dot(flat_dir)).normalized()
 			var fwd := dir.normalized()
 			var up := fwd.cross(to_road).normalized()
@@ -1552,6 +1550,53 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 	rp_mesh.size = Vector3(0.1, 0.8, 0.1)
 	rp_mesh.material = _mats["metal"]
 	_multimesh("GuardrailPosts" + tag, rp_mesh, rail_posts)
+
+
+## Schnee-Landstraße: Leitpfosten (leichte RigidBodys), Leitplanke an der
+## Hangseite, Kurvenwarnschilder, Telegrafenmasten mit Leitungen.
+func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
+	var tag := "" if nr == 0 else str(nr + 1)   # Namen der MultiMeshes müssen eindeutig sein
+	var root := Node3D.new()
+	root.name = "SnowRoad"
+	_gen.add_child(root)
+	var rail_a := hang_start + 18.0
+	var rail_b := hang_end - 18.0
+	if nr > 0:   # Hang und Leitplanke nur am ersten Abschnitt
+		rail_a = INF
+		rail_b = -INF
+
+	# --- Leitpfosten ---
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.06
+	post_mesh.bottom_radius = 0.06
+	post_mesh.height = 1.0
+	post_mesh.radial_segments = 6
+	post_mesh.rings = 1
+	post_mesh.material = _mats["delineator"]
+	var post_shape := CylinderShape3D.new()
+	post_shape.radius = 0.06
+	post_shape.height = 1.0
+	var d := sr.x + 12.0
+	while d < sr.y - DIRTY_LENGTH:
+		var i := _index_at(d)
+		for side: float in [-1.0, 1.0]:
+			if side == HANG_SIDE and d > rail_a - 4.0 and d < rail_b + 4.0:
+				continue   # dort steht die Leitplanke
+			if _on_rail(d, side):
+				continue
+			var p := _point_at(d) + _right_at(i) * side * (half_widths[i] + SHOULDER + 0.7)
+			if not _free_spot(p, 1.5):
+				continue
+			p.y = terrain_height_at(p.x, p.z)
+			_add_knockable(root, "Leitpfosten", post_mesh, post_shape, p + Vector3.UP * 0.505, 0.06)
+			furniture_positions.append(p)
+			_reserved.append(p)
+		d += 25.0
+
+	_build_rail(rail_a, rail_b, HANG_SIDE, tag)
+	if nr == 0:
+		for k in rails.size():
+			_build_rail(rails[k].x, rails[k].y, rails[k].z, "Berg%d" % k)
 
 	# --- Kurvenwarnschilder vor den Wechselkurven ---
 	var sign_body := _static_body("Signs", "")
@@ -1627,7 +1672,7 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 	var bar_xf: Array[Transform3D] = []
 	var tops: Array = []
 	d = sr.x + 5.0
-	while d < sr.y - 10.0:
+	while d < minf(sr.y - 10.0, def.get("masts_to", INF)):
 		var i := _index_at(d)
 		var p := _point_at(d) + _right_at(i) * -HANG_SIDE * (half_widths[i] + SHOULDER + FLAT_BEYOND + 2.5)
 		if _free_spot(p, 2.5):
@@ -2046,6 +2091,7 @@ func _add_knockable(root: Node3D, n: String, mesh: Mesh, shape: Shape3D, pos: Ve
 	rb.angular_damp = 0.1
 	rb.can_sleep = true
 	rb.sleeping = true
+	rb.freeze = def.get("slope", false)   # auf der Steigung kippten sie sonst von allein um
 	rb.position = pos
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -2203,6 +2249,7 @@ func _launch(rb: RigidBody3D, car_pos: Vector3, car_vel: Vector3, car_right: Vec
 	else:
 		v = car_vel * _rng.randf_range(0.7, 1.0) + car_right * side * _rng.randf_range(1.0, 3.0) \
 			+ Vector3.UP * _rng.randf_range(3.0, 6.0)
+	rb.freeze = false
 	rb.sleeping = false
 	rb.linear_velocity = global_basis * v
 	rb.angular_velocity = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)).normalized() \
@@ -2223,6 +2270,7 @@ func reset_props() -> void:
 		PhysicsServer3D.body_set_state(rb.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
 		PhysicsServer3D.body_set_state(rb.get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
 		rb.sleeping = true
+		rb.freeze = def.get("slope", false)
 	_knock_cool.clear()
 	for rec in _bendables:
 		if rec.tilt == Vector2.ZERO and not _active_bend.has(rec):

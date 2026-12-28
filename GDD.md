@@ -170,8 +170,13 @@ Einstellbar in den Optionen:
 - **Forstweg** (gebaut, Matschwald, 3,0 km, gut 2 Minuten): Start im verschneiten Dorf, Kuppe, Abzweig auf den Feldweg, Schotter mit Sprung, Matschkehren mit Haarnadel, Vollgas über Wiesen ins Zieldorf. Die Teststrecke bleibt daneben wählbar
 - **Landschaft bis zum Horizont:** Eine Strecke soll sich wie ein echter Ort anfühlen, nicht wie ein Ausschnitt. Berge in der Ferne, dichter Wald mit hohen Bäumen, Häuser, Weiden und Holzstapel; nirgends ist ein Rand der Welt zu sehen
 - **Talrunde** (gebaut, Matschwald, 3,2 km, gut 2 Minuten): schnelle lange Bögen auf der verschneiten Straße, Kuppe, Abzweig ins Tal, Waldslalom, Matsch mit Bachfurt, Sprung mit Blick auf den See, zurück auf die Straße ins Dorf
-- „Passstraße“ ist für den Schneepass vorgemerkt
-- **Zustände** (gebaut): Jede Etappe gibt es im Winter (Schnee auf der Landstraße), im Sommer (trockener Asphalt, mehr Grip) und im Regen (nasser Asphalt, alles rutschiger, trüber Himmel). Der Verlauf bleibt gleich. Weitere Zustände (z. B. Nebel, Nacht, Herbst) sind möglich
+- **Passstraße** (gebaut, Schneepass, 3,3 km, rund 2:30 Minuten): Bergdorf, fünf Rampen mit vier Kehren den Hang hinauf, Sprung auf der Passhöhe (89 m über dem Start), am Abgrund entlang bergab, Abzweig in den Bergwald, enge Matschkehren, Almwiesen ins Ziel. Leitplanken immer auf der Talseite
+- **Zustände** (gebaut): Jede Etappe gibt es im Winter (Schnee auf der Landstraße), im Sommer (trockener Asphalt, mehr Grip) und im Regen (nasser Asphalt, alles rutschiger, trüber Himmel). Der Verlauf bleibt gleich. Weitere Zustände (z. B. Nacht, Herbst) sind möglich
+- **Schwere Verhältnisse (vorgemerkt, noch nicht gebaut):**
+  - **Dichter Nebel:** nur rund 40–60 m Sicht, die Kurve kommt erst spät aus dem Grau. Hier zählt der Beifahrer, seine Symbole sollten etwas früher kommen. Grip wie nasse Straße
+  - **Schneesturm:** treibender Schnee und schlechte Sicht, Seitenwind in Böen (vor allem auf der Passhöhe), Schneeverwehungen auf der Fahrbahn, weniger Grip als im Winter
+  - **Weitere Ideen:** Gewitter mit Starkregen und tiefen Pfützen (Aquaplaning), Glatteis mit einzelnen spiegelnden Eisplatten, Tauwetter mit Schneematsch, Nacht mit Zusatzscheinwerfern
+  - Regeln: eigene Bestenliste je Zustand, im Menü als „schwer“ gekennzeichnet, im Daily seltener als die normalen Zustände. Die Sicht darf nie so schlecht sein, dass man ohne Beifahrer-Symbole raten muss
 - **Wasser** platscht beim Durchfahren und macht die Reifen kurz nass (weniger Grip, trocknet auf rund 45 m)
 - Jeder Zustand hat eine **eigene Bestenliste** und eigene Ghosts, damit Zeiten vergleichbar sind
 - Eine Rallye in Version 1 = alle 6 Etappen
