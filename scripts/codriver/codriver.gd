@@ -1,33 +1,41 @@
 class_name Codriver
 extends Node
 ## Beifahrer (GDD 4.5): erzeugt beim Start die Noten aus der Strecke, sagt sie
-## zeitrichtig an (Text-to-Speech + Funk-Klick) und zeigt die nächsten zwei als
-## Pixel-Symbole (CanvasLayer "NotesLayer" mit NotesDisplay).
+## zeitrichtig an (prozedurales Funk-Brabbeln, RadioBabble) und zeigt die
+## nächsten zwei als Pixel-Symbole (CanvasLayer "NotesLayer" mit NotesDisplay).
 ##
 ## Eigenständige Szene: Strecke, Auto und Zeitmessung werden über die Gruppen
 ## track, player_car und stage_timer gefunden (auch wenn sie später kommen).
 ## Position immer über track.project_distance(), damit Zurücksetzen und
 ## Neustart (stage_timer.run_reset) korrekt funktionieren.
 ##
-## TTS braucht in project.godot: audio/general/text_to_speech = true.
-## Ohne diese Einstellung, ohne Stimme oder headless wird nur protokolliert.
+## Keine echte Sprache und keine Audiodateien: das Brabbeln wird pro Ansage
+## synthetisiert (gecacht) und über den zur Laufzeit angelegten Bus "CoDriver"
+## abgespielt.
 
 signal note_called(index: int, text: String, dist_to_entry: float, speed_ms: float)
 signal mode_changed(new_mode: String)
+## Brabbeln einer Ansage beginnt (bzw. im Modus "symbols" die Ansage selbst).
+signal babble_started(index: int, text: String)
 
-const MODES := ["both", "voice", "symbols", "off"]
-const MODE_NAMES := {"both": "Stimme + Symbole", "voice": "nur Stimme", "symbols": "nur Symbole", "off": "aus"}
+const MODES := ["both", "symbols", "babble", "off"]
+const MODE_NAMES := {"both": "Funk + Symbole", "symbols": "nur Symbole", "babble": "nur Funk", "off": "aus"}
+const BUS_NAME := "CoDriver"
 
-## "voice" | "symbols" | "both" | "off" – F4 schaltet zyklisch um.
+## "both" | "symbols" | "babble" | "off" – F4 schaltet zyklisch um.
 @export var mode := "both"
 ## Ansage so viele Sekunden vor dem Kurveneingang (bei aktuellem Tempo) ...
 @export var lead_time := 3.0
 ## ... aber mindestens/höchstens so viele Meter vorher.
 @export var min_call_dist := 40.0
 @export var max_call_dist := 200.0
-## Sprechgeschwindigkeit (1.0 = normal).
-@export var tts_rate := 1.25
-@export var tts_volume := 80
+## Lautstärke des Brabbelns (dB) auf dem Bus "CoDriver" – unter dem Motor halten.
+@export var babble_volume_db := -9.0:
+	set(v):
+		babble_volume_db = v
+		var bi := AudioServer.get_bus_index(BUS_NAME)
+		if bi >= 0:
+			AudioServer.set_bus_volume_db(bi, v)
 ## Ansagen im Ausgabefenster protokollieren.
 @export var log_calls := true
 
@@ -45,11 +53,9 @@ var _speed := 0.0
 var _hold_first := false          ## Zustand READY: erste Note erst beim Start
 var _finish_called := false
 var _queue: Array[Dictionary] = []
-var _speak_delay := -1.0
-var _speak_item: Dictionary = {}
-var _tts_ok := false
-var _voice := ""
-var _click: AudioStreamPlayer
+var _player: AudioStreamPlayer
+var _babble_cache := {}           ## Ansagetext -> AudioStreamWAV
+var _warm_index := -1
 var _display: Control
 var _car_d := 0.0
 
@@ -57,8 +63,7 @@ var _car_d := 0.0
 func _ready() -> void:
 	add_to_group("codriver")
 	_display = get_node_or_null("NotesLayer/NotesDisplay") as Control
-	_setup_voice()
-	_setup_click()
+	_setup_audio()
 
 
 # ---------------------------------------------------------------------
@@ -71,8 +76,8 @@ func set_mode(m: String) -> void:
 	mode = m
 	if not _voice_on():
 		_queue.clear()
-		if _tts_ok:
-			DisplayServer.tts_stop()
+		if _player:
+			_player.stop()
 	if _display and _display.has_method("show_mode"):
 		_display.call("show_mode", "BEIFAHRER: " + String(MODE_NAMES[m]).to_upper())
 	mode_changed.emit(mode)
@@ -104,12 +109,24 @@ func symbols_on() -> bool:
 	return mode == "both" or mode == "symbols"
 
 
+## true, wenn das Funk-Brabbeln im aktuellen Modus zu hören ist.
 func has_voice() -> bool:
-	return _tts_ok
+	return _voice_on()
 
 
 func voice_name() -> String:
-	return _voice
+	return "Funk-Brabbeln"
+
+
+## Synthetisiertes Brabbeln für Note index (gecacht, deterministisch).
+func babble_for(index: int) -> AudioStreamWAV:
+	var nt: Dictionary = notes[index] if index >= 0 and index < notes.size() else {}
+	# Ziel: kurzer Jubel statt nur einer Silbe
+	var text: String = nt.get("call", "Ziel!") if index >= 0 else "Ziel, super gemacht!"
+	if not _babble_cache.has(text):
+		var prof := RadioBabble.profile_for(nt) if index >= 0 else {"urgency": 0.55, "rising": false}
+		_babble_cache[text] = RadioBabble.to_wav(RadioBabble.synth(text, prof))
+	return _babble_cache[text]
 
 
 # ---------------------------------------------------------------------
@@ -133,6 +150,16 @@ func _process(delta: float) -> void:
 		notes = Pacenotes.generate(_track)
 		_print_notes()
 		_reset_state()
+		_warm_index = 0
+	# Brabbel-Puffer vorab erzeugen, eine Note pro Frame (kein Ruckler beim Abspielen)
+	if _warm_index >= 0:
+		if _warm_index < notes.size():
+			if not notes[_warm_index].chained:
+				babble_for(_warm_index)
+			_warm_index += 1
+		else:
+			babble_for(-1)
+			_warm_index = -1
 
 	var pos := _car.global_position
 	var d: float = _track.project_distance(pos)
@@ -216,11 +243,10 @@ func _connect() -> void:
 func _reset_state() -> void:
 	_announced.clear()
 	_queue.clear()
-	_speak_delay = -1.0
 	_finish_called = false
 	_hold_first = _timer != null and _timer_state() == 0
-	if _tts_ok:
-		DisplayServer.tts_stop()
+	if _player:
+		_player.stop()
 
 
 func _on_run_reset() -> void:
@@ -248,7 +274,9 @@ func _announce(i: int, dist: float) -> void:
 		print("[Beifahrer] %6.0f m (%3.0f m vor Eingang, %3.0f km/h): %s" % [_car_d, dist, _speed * 3.6, text])
 	note_called.emit(i, text, dist, _speed)
 	if _voice_on():
-		_queue.append({"text": text, "entry": float(nt.entry)})
+		_queue.append({"index": i, "text": text, "entry": float(nt.entry)})
+	else:
+		_flash(i, text)
 
 
 func _finish() -> void:
@@ -261,7 +289,7 @@ func _finish() -> void:
 		print("[Beifahrer] Ziel!")
 	if _voice_on():
 		_queue.clear()
-		_queue.append({"text": "Ziel!", "entry": INF})
+		_queue.append({"index": -1, "text": "Ziel!", "entry": INF})
 
 
 func _print_notes() -> void:
@@ -271,84 +299,41 @@ func _print_notes() -> void:
 
 
 # ---------------------------------------------------------------------
-# Stimme (TTS) und Funk-Klick
+# Funk-Brabbeln
 # ---------------------------------------------------------------------
 
 func _voice_on() -> bool:
-	return mode == "both" or mode == "voice"
+	return mode == "both" or mode == "babble"
 
 
-func _setup_voice() -> void:
-	_tts_ok = false
-	if DisplayServer.get_name() == "headless":
+func _setup_audio() -> void:
+	# Eigener Bus zur Laufzeit (ohne default_bus_layout zu ändern)
+	if AudioServer.get_bus_index(BUS_NAME) < 0:
+		AudioServer.add_bus()
+		var bi := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bi, BUS_NAME)
+		AudioServer.set_bus_send(bi, "Master")
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(BUS_NAME), babble_volume_db)
+	_player = AudioStreamPlayer.new()
+	_player.bus = BUS_NAME
+	add_child(_player)
+
+
+func _flash(index: int, text: String) -> void:
+	if _display and _display.has_method("flash"):
+		_display.call("flash", index)
+	babble_started.emit(index, text)
+
+
+func _update_voice(_delta: float) -> void:
+	if not _voice_on() or _queue.is_empty():
 		return
-	if not bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)):
-		push_warning("Beifahrer: TTS ist in den Projekteinstellungen aus (audio/general/text_to_speech) – nur Symbole.")
-		return
-	var de := DisplayServer.tts_get_voices_for_language("de")
-	if de.size() > 0:
-		_voice = de[0]
-	else:
-		var all := DisplayServer.tts_get_voices()
-		if all.size() > 0:
-			_voice = String(all[0].get("id", ""))
-	_tts_ok = _voice != ""
-	if log_calls:
-		print("Beifahrer: Stimme ", _voice if _tts_ok else "keine gefunden – ohne Ton")
-
-
-func _setup_click() -> void:
-	_click = AudioStreamPlayer.new()
-	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = 22050.0
-	gen.buffer_length = 0.25
-	_click.stream = gen
-	_click.volume_db = -16.0
-	add_child(_click)
-
-
-## Kurzes Funk-Rauschen mit Klick (ca. 90 ms), direkt in den Generator geschrieben.
-func _play_click() -> void:
-	if _click == null:
-		return
-	_click.play()
-	var pb := _click.get_stream_playback() as AudioStreamGeneratorPlayback
-	if pb == null:
-		return
-	var rate := 22050.0
-	var frames := int(rate * 0.09)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4242
-	var lp := 0.0
-	for f in mini(frames, pb.get_frames_available()):
-		var t := f / rate
-		var noise := rng.randf_range(-1.0, 1.0)
-		lp = lerpf(lp, noise, 0.55)            # leicht gefiltertes Rauschen
-		var env := exp(-t * 30.0) * 0.35
-		var s := (noise - lp) * env
-		if f < 3:
-			s += 0.8 * (1.0 if f % 2 == 0 else -1.0)   # Klick
-		pb.push_frame(Vector2(s, s))
-
-
-func _update_voice(delta: float) -> void:
-	if not _voice_on():
-		return
-	if _speak_delay >= 0.0:
-		_speak_delay -= delta
-		if _speak_delay < 0.0:
-			var text: String = _speak_item.get("text", "")
-			if _tts_ok and text != "":
-				DisplayServer.tts_speak(text, _voice, tts_volume, 1.0, tts_rate)
-		return
-	if _queue.is_empty():
-		return
-	if _tts_ok and DisplayServer.tts_is_speaking():
+	if _player.playing:
 		return
 	var item: Dictionary = _queue.pop_front()
 	# veraltet? (Auto schon an der Kurve) -> verwerfen
 	if _car_d > float(item.entry) - 5.0:
 		return
-	_speak_item = item
-	_play_click()
-	_speak_delay = 0.1
+	_player.stream = babble_for(int(item.index))
+	_player.play()
+	_flash(int(item.index), String(item.text))
