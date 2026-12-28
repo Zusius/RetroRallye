@@ -30,6 +30,9 @@ const HANG_SIDE := -1.0           ## Hangseite (links) im Schnee-Abschnitt, dort
 const Stages := preload("res://scripts/track/stages.gd")
 const Landscape := preload("res://scripts/track/landscape.gd")
 
+const SURFACE_SHADER := preload("res://scripts/track/surface.gdshader")
+const SURFACE_BLEND := 14.0        ## Untergründe laufen so weit vor und hinter dem Wechsel aus (Optik)
+
 const STUB_LENGTH := 90.0         ## gesperrte Straßenfortsetzung hinter dem Abzweig
 const DIRTY_LENGTH := 30.0        ## vor dem Abzweig: Matsch/Schotter auf die Straße getragen
 
@@ -367,6 +370,23 @@ var _heights_kd := PackedFloat32Array()
 var _heights_kh := PackedFloat32Array()
 
 
+## Anteile bei Lauflänge d: r Schnee, g Matsch, b schmutziger Schnee (Rest Schotter).
+func surface_mix(d: float, blend := SURFACE_BLEND) -> Color:
+	var c := Color(0, 0, smoothstep(_snow_b - 55.0, _snow_b - 5.0, d))
+	for k in sections.size():
+		var sec: Dictionary = sections[k]
+		var w := 1.0
+		if k > 0:
+			w *= smoothstep(sec.start_dist - blend, sec.start_dist + blend, d)
+		if k < sections.size() - 1:
+			w *= 1.0 - smoothstep(sec.end_dist - blend, sec.end_dist + blend, d)
+		if sec.surface == "snow":
+			c.r += w
+		elif sec.surface == "mud":
+			c.g += w
+	return c
+
+
 func _height_from_dist(d: float) -> float:
 	return _hermite(d, _heights_kd, _heights_kh)
 
@@ -420,13 +440,18 @@ func _right_at(i: int) -> Vector3:
 
 func _build_materials() -> void:
 	_mats.clear()
-	_mats["road_gravel"] = _mat(_tex_road("gravel"))
-	_mats["road_mud"] = _mat(_tex_road("mud"))
-	_mats["road_snow"] = _mat(_tex_snow_road(false))
-	_mats["road_snow_dirty"] = _mat(_tex_snow_road(true))
-	_mats["ground_forest"] = _mat(_tex_ground("forest"), true)
-	_mats["ground_mud"] = _mat(_tex_ground("mud"), true)
-	_mats["ground_snow"] = _mat(_tex_ground("snow"), true)
+	for n: String in ["road", "ground"]:
+		var m := ShaderMaterial.new()
+		m.shader = SURFACE_SHADER
+		m.set_shader_parameter("road", n == "road")
+		_mats[n] = m
+	var tex := {"tex_gravel": _tex_road("gravel"), "tex_mud": _tex_road("mud"),
+		"tex_snow": _tex_snow_road(false), "tex_dirty": _tex_snow_road(true),
+		"ground_forest": _tex_ground("forest"), "ground_mud": _tex_ground("mud"),
+		"ground_snow": _tex_ground("snow"), "far_grain": Landscape.grain(self)}
+	for n: String in tex:
+		_mats.road.set_shader_parameter(n, tex[n])
+		_mats.ground.set_shader_parameter(n, tex[n])
 	_mats["trunk"] = _mat(_tex_noise(16, Color(0.36, 0.25, 0.16), 0.10, 7))
 	_mats["crown"] = _mat(_tex_crown(false))
 	_mats["crown_snow"] = _mat(_tex_crown(true))
@@ -702,9 +727,12 @@ func _build_road() -> void:
 		var rights := PackedVector3Array()
 		for r in range(s, e + 1):
 			rights.append(_right_at(r))
+		var mixes := PackedColorArray()
+		for r in range(s, e + 1):
+			mixes.append(surface_mix(dists[r]))
 		var mesh := _ribbon(points.slice(s, e + 1), rights, half_widths.slice(s, e + 1),
-			dists.slice(s, e + 1), 2.0 * ((SNOW_HALF_WIDTH if surf == "snow" else HALF_WIDTH) + SHOULDER), CROWN)
-		mesh.surface_set_material(0, _mats["road_" + key])
+			dists.slice(s, e + 1), mixes, CROWN)
+		mesh.surface_set_material(0, _mats.road)
 		counter[key] = int(counter.get(key, 0)) + 1
 		var body := _static_body("Road_%s_%d" % [key, counter[key]], surf)
 		_add_mesh_and_trimesh(body, mesh)
@@ -716,19 +744,21 @@ func _build_road() -> void:
 	var rights := PackedVector3Array()
 	var hws := PackedFloat32Array()
 	var vs := PackedFloat32Array()
+	var stub_mix := PackedColorArray()
 	var right := Vector3(-_stub_forward.z, 0.0, _stub_forward.x)
 	for k in n:
 		rights.append(right)
 		hws.append(SNOW_HALF_WIDTH)
 		vs.append(float(k))
-	var stub_mesh := _ribbon(stub_points, rights, hws, vs, 2.0 * (SNOW_HALF_WIDTH + SHOULDER), 0.0)
-	stub_mesh.surface_set_material(0, _mats["road_snow"])
+		stub_mix.append(Color(1, 0, 1.0 - smoothstep(5.0, 30.0, k)))   # Schmutz vom Abzweig läuft aus
+	var stub_mesh := _ribbon(stub_points, rights, hws, vs, stub_mix, 0.0)
+	stub_mesh.surface_set_material(0, _mats.road)
 	var stub_body := _static_body("RoadStub_closed", "snow")
 	_add_mesh_and_trimesh(stub_body, stub_mesh)
 
 
 func _ribbon(pts: PackedVector3Array, rights: PackedVector3Array, hws: PackedFloat32Array,
-		vdist: PackedFloat32Array, v_len: float, crown: float) -> ArrayMesh:
+		vdist: PackedFloat32Array, mixes: PackedColorArray, crown: float) -> ArrayMesh:
 	var rel_cols := [-1.0, -0.77, -0.4, 0.0, 0.4, 0.77, 1.0]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -738,7 +768,9 @@ func _ribbon(pts: PackedVector3Array, rights: PackedVector3Array, hws: PackedFlo
 			var rc: float = rel_cols[c]
 			if absf(rc) == 0.77:
 				rc = signf(rc) * hws[i] / outer   # Fahrbahnrand
-			st.set_uv(Vector2((rc + 1.0) * 0.5, vdist[i] / v_len))
+			st.set_color(mixes[i])
+			st.set_uv(Vector2((rc + 1.0) * 0.5, 0.0))
+			st.set_uv2(Vector2(vdist[i], 0.0))
 			st.add_vertex(pts[i] + rights[i] * (rc * outer) + Vector3.UP * (crown * (1.0 - rc * rc)))
 	var nc := rel_cols.size()
 	for r in pts.size() - 1:
@@ -854,6 +886,11 @@ func _build_terrain() -> void:
 	var grp := PackedByteArray()
 	grp.resize(nx * nz)
 	grp.fill(255)
+	var tint := PackedColorArray()     # Farbe des fernen Geländes, a = Anteil
+	tint.resize(nx * nz)
+	tint.fill(Color(0, 0, 0, 0))
+	var splat := PackedByteArray()
+	splat.resize(nx * nz * 3)
 	for iz in nz:
 		var pz := minp.y + iz * GRID
 		for ix in nx:
@@ -866,6 +903,18 @@ func _build_terrain() -> void:
 			var idx := iz * nx + ix
 			hgt[idx] = _terrain_height(px, pz, q)
 			grp[idx] = _ground_group(q.surface)
+			splat[idx * 3] = 255 if grp[idx] == 2 else 0
+			splat[idx * 3 + 1] = 255 if grp[idx] == 1 else 0
+			splat[idx * 3 + 2] = 255
+			var to_far := smoothstep(24.0, 50.0, float(q.dist))
+			if to_far > 0.0:
+				tint[idx] = _land.ground_color(Vector2(px, pz), q, hgt[idx])
+				tint[idx].a = to_far
+	# Weich verkleinerte Karte der Untergründe für den Shader
+	var smap := Image.create_from_data(nx, nz, false, Image.FORMAT_RGB8, splat)
+	smap.resize(maxi(4, nx / 5), maxi(4, nz / 5), Image.INTERPOLATE_LANCZOS)
+	_mats.ground.set_shader_parameter("splat", _img_tex(smap))
+	_mats.ground.set_shader_parameter("splat_rect", Vector4(minp.x - GRID * 0.5, minp.y - GRID * 0.5, nx * GRID, nz * GRID))
 
 	var names := ["forest", "mud", "snow"]
 	var metas := ["mud", "mud", "snow"]
@@ -894,8 +943,15 @@ func _build_terrain() -> void:
 					var vx: float = minp.x + (vi % nx) * GRID
 					var vz: float = minp.y + float(vi / nx) * GRID
 					var shade := 0.86 + 0.14 * (0.5 + 0.5 * _noise.get_noise_2d(vx * 3.1, vz * 3.1))
-					st.set_color(Color(shade, shade, shade))
-					st.set_uv(Vector2(vx / 4.0, vz / 4.0))
+					st.set_color(tint[vi])
+					st.set_uv2(Vector2(shade, 0.0))
+					# Normale aus dem Höhenfeld, damit an Gruppengrenzen keine Kante entsteht
+					var hc := hgt[vi]
+					var hl := hgt[vi - 1] if vi % nx > 0 and grp[vi - 1] != 255 else hc
+					var hr := hgt[vi + 1] if vi % nx < nx - 1 and grp[vi + 1] != 255 else hc
+					var hu := hgt[vi - nx] if vi >= nx and grp[vi - nx] != 255 else hc
+					var hd := hgt[vi + nx] if vi + nx < hgt.size() and grp[vi + nx] != 255 else hc
+					st.set_normal(Vector3(hl - hr, 2.0 * GRID, hu - hd).normalized())
 					st.add_vertex(Vector3(vx, hgt[vi], vz))
 					m[vi] = counts[g]
 					counts[g] += 1
@@ -906,9 +962,8 @@ func _build_terrain() -> void:
 	for g in 3:
 		if counts[g] == 0:
 			continue
-		tools[g].generate_normals()
 		var mesh := tools[g].commit()
-		mesh.surface_set_material(0, _mats["ground_" + names[g]])
+		mesh.surface_set_material(0, _mats.ground)
 		var body := _static_body("Terrain_" + names[g], metas[g])
 		_add_mesh_and_trimesh(body, mesh)
 

@@ -80,13 +80,14 @@ func open_height(px: float, pz: float, q: Dictionary) -> float:
 	var n := tb._noise.get_noise_2d(px, pz)
 	var fade := clampf(x / 6.0, 0.0, 1.0)
 	var near := minf(x, 40.0)
-	var h: float
-	if q.surface == "snow":
-		h = 0.65 * smoothstep(0.0, 3.0, x) - 0.3 * smoothstep(4.0, 8.0, x) + 0.03 * near + n * 0.8 * fade
+	# Schnee- und Waldprofil gehen ineinander über
+	var snow := 1.0 if q.get("stub", false) else tb.surface_mix(q.along, 22.0).r
+	var h := 0.10 * near * smoothstep(0.0, 3.0, x) + n * 1.5 * fade
+	if snow > 0.0:
+		var hs := 0.65 * smoothstep(0.0, 3.0, x) - 0.3 * smoothstep(4.0, 8.0, x) + 0.03 * near + n * 0.8 * fade
 		if float(q.side) == tb.HANG_SIDE:
-			h = lerpf(h, -1.5 * smoothstep(0.0, 5.0, x) - 0.32 * near + n * 0.5 * fade, tb._hang_weight(q.along))
-	else:
-		h = 0.10 * near * smoothstep(0.0, 3.0, x) + n * 1.5 * fade
+			hs = lerpf(hs, -1.5 * smoothstep(0.0, 5.0, x) - 0.32 * near + n * 0.5 * fade, tb._hang_weight(q.along))
+		h = lerpf(h, hs, snow)
 	var rel := _relief.get_noise_2d(px, pz)
 	return base + h + (rel * 17.0 + 3.0) * smoothstep(6.0, 80.0, x)
 
@@ -127,6 +128,13 @@ func _is_meadow(along: float) -> bool:
 	return false
 
 
+func _meadow_mix(along: float) -> float:
+	var w := 0.0
+	for m: Array in tb.def.meadows:
+		w = maxf(w, smoothstep(float(m[0]) - 40.0, float(m[0]) + 40.0, along) * (1.0 - smoothstep(float(m[1]) - 40.0, float(m[1]) + 40.0, along)))
+	return w
+
+
 # --- Fernes Gelände ----------------------------------------------------------
 
 func build_far() -> void:
@@ -140,8 +148,8 @@ func build_far() -> void:
 		box = box.expand(_v2(p))
 	_mid = _grid(box.grow(MID_REACH + MID), MID, 0.0, MID_REACH, curve)
 	_far = _grid(box.grow(FAR_MARGIN), FAR, 0.0, INF, curve)
-	_grid_mesh(_mid, "Hills", 50.0, 0.9, Vector2(55.0, 78.0), true)
-	_grid_mesh(_far, "Mountains", 248.0, 7.0, Vector2(290.0, 380.0), false)
+	_grid_mesh(_mid, "Hills", 50.0, 0.9, Vector2(47.0, 60.0), true)
+	_grid_mesh(_far, "Mountains", 248.0, 6.0, Vector2(262.0, 330.0), false)
 	_far_forest()
 	_flush()
 
@@ -154,6 +162,23 @@ func _query(p: Vector2, curve: Curve3D) -> Dictionary:
 	var rel := p - _v2(tb.points[i])
 	return {"dist": rel.length(), "height": tb.points[i].y, "along": along, "surface": tb.sample_surface[i],
 		"half_width": tb.half_widths[i], "side": 1.0 if rel.dot(Vector2(-f.z, f.x)) >= 0.0 else -1.0}
+
+
+## Farbe des mittleren und fernen Geländes, a = Schnee.
+func ground_color(p: Vector2, q: Dictionary, h: float) -> Color:
+	var snow := _snowy(p, q, h)
+	var n := _dens.get_noise_2dv(p * 1.7)
+	var meadow := clampf(0.35 + n * 1.2, 0.0, 1.0)
+	meadow = lerpf(meadow, 0.85, _meadow_mix(q.along) * (1.0 - smoothstep(110.0, 200.0, q.dist)))
+	var c := C_FOREST.lerp(C_MEADOW, meadow)
+	c = c.lerp(C_ROCK, smoothstep(TREE_LINE - 30.0, TREE_LINE + 40.0, h + n * 60.0))
+	c = c.lerp(C_SNOW, snow)
+	c.a = snow
+	return c
+
+
+static func grain(builder: TrackBuilder) -> ImageTexture:
+	return builder._tex_noise(32, Color(0.90, 0.90, 0.90), 0.08, 41)
 
 
 func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) -> Dictionary:
@@ -177,13 +202,7 @@ func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) 
 			if float(q.dist) > reach + step * 2.0:
 				continue
 			h[k] = _height(p.x, p.y, q)
-			var snow := _snowy(p, q, h[k])
-			var n := _dens.get_noise_2dv(p * 1.7)
-			var c := C_FOREST.lerp(C_MEADOW, clampf(0.35 + n * 1.2, 0.0, 1.0) if not _is_meadow(q.along) or float(q.dist) > 160.0 else 0.85)
-			c = c.lerp(C_ROCK, smoothstep(TREE_LINE - 30.0, TREE_LINE + 40.0, h[k] + n * 60.0))
-			c = c.lerp(C_SNOW, snow)
-			c.a = snow
-			col[k] = c
+			col[k] = ground_color(p, q, h[k])
 	return {"box": box, "step": step, "nx": nx, "nz": nz, "h": h, "dist": dist, "col": col}
 
 
@@ -225,7 +244,7 @@ func _grid_mesh(g: Dictionary, n: String, from: float, sink: float, blend: Vecto
 					st.set_uv(Vector2(v[t].x, v[t].z) / (12.0 if solid else 60.0))
 					st.add_vertex(v[t])
 	var mesh := st.commit()
-	var m := tb._mat(tb._tex_noise(32, Color(0.90, 0.90, 0.90), 0.08, 41), true)
+	var m := tb._mat(grain(tb), true)
 	m.vertex_color_is_srgb = true
 	mesh.surface_set_material(0, m)
 	var mi := MeshInstance3D.new()
@@ -282,7 +301,7 @@ func _far_forest() -> void:
 					s.x = tb._terrain_height(p.x, p.y, q)
 			if dens < 0.0 and rng.randf() > 0.05 or not _spot_ok(p):
 				continue
-			_tree("far", Vector3(p.x, s.x - 0.8, p.y), rng.randf_range(0.75, 1.35), s.y > 0.5)
+			_tree("far", Vector3(p.x, s.x - 0.8, p.y), rng.randf_range(0.75, 1.35), _snow_tree(p, s.y))
 		y += step
 	# Dahinter bis zur Baumgrenze: Baumgruppen
 	box = (_far.box as Rect2).grow(-650.0)
@@ -296,8 +315,13 @@ func _far_forest() -> void:
 			var s := _sample(_far, p)
 			if s.z < MID_REACH + 45.0 or s.x > TREE_LINE + rng.randf_range(-35, 25) or _dens.get_noise_2dv(p * 0.45) < -0.10:
 				continue
-			_tree("clump", Vector3(p.x, s.x - 2.5, p.y), rng.randf_range(0.9, 1.5), s.y > 0.5)
+			_tree("clump", Vector3(p.x, s.x - 2.5, p.y), rng.randf_range(0.9, 1.5), _snow_tree(p, s.y))
 		y += step
+
+
+## Verschneite und grüne Bäume mischen sich im Übergang.
+func _snow_tree(p: Vector2, snow: float) -> bool:
+	return snow > clampf(0.5 + 1.1 * _dens.get_noise_2dv(p * 13.0), 0.05, 0.95)
 
 
 func _spot_ok(p: Vector2) -> bool:
@@ -368,7 +392,7 @@ func _near_forest() -> void:
 				elif roll < 0.53:
 					kind = "snag"
 				var solid := float(q.dist) < SOLID_TREES
-				_tree(kind, p, rng.randf_range(0.8, 1.25), q.surface == "snow", solid)
+				_tree(kind, p, rng.randf_range(0.8, 1.25), _snow_tree(p2, 1.0 if q.get("stub", false) else tb.surface_mix(q.along, 45.0).r), solid)
 				if solid:
 					var cs := CollisionShape3D.new()
 					cs.shape = shape
