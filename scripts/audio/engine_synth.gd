@@ -26,9 +26,13 @@ const INV_RS := 1.0 / 2147483647.0
 
 ## Gesamtpegel (linear) vor dem Soft-Clip.
 var level := 0.62
-var turbo_level := 1.4
-var backfire_level := 1.0
-var blowoff_level := 1.25
+## Auspuff/Motor ohne Turbo (linear). Unter 1, damit der Turbo vorne steht.
+var exhaust_level := 0.72
+## So weit weicht der Auspuff zurück, solange das Turbo-Flattern läuft (0..1).
+var flutter_duck := 0.6
+var turbo_level := 2.6
+var backfire_level := 0.55
+var blowoff_level := 2.8
 var whine_level := 1.0
 
 static var _tab_on := PackedFloat32Array()
@@ -69,6 +73,7 @@ var _bo_hp := 0.0
 # Turbo-Flattern ("sutututu", Verdichterpumpen) statt Abblasventil
 var _fl_ph := 0.0
 var _fl_tph := 0.0
+var _fl_duck := 0.0
 
 # --- Steuerung pro Block ---
 var _rng := RandomNumberGenerator.new()
@@ -318,6 +323,8 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	var bo_hp := _bo_hp
 	var fl_ph := _fl_ph
 	var fl_tph := _fl_tph
+	var fl_duck := _fl_duck
+	var duck_k := flutter_duck / maxf(blowoff_level, 0.01)
 	var rpm_c := rpm0
 	var load_c := load0
 	var tf_c := tf0
@@ -462,7 +469,9 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 		var yt := tcb * w + zt1
 		zt1 = zt2 - tca * yt
 		zt2 = -tcb * w - tcc * yt
-		var o := yd + (sin(tph * TAU) + yt * 1.6) * ta_c
+		# Auspuff geglättet absenken, solange der Turbo flattert
+		fl_duck += (minf(bo_amp * bo_dec * duck_k, flutter_duck) - fl_duck) * 0.01
+		var o := yd * exhaust_level * (1.0 - fl_duck) + (sin(tph * TAU) + yt * 1.6) * ta_c
 
 		# --- Turbo-Flattern
 		if bo_amp * bo_dec > 0.0002:
@@ -520,6 +529,7 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	_bo_hp = bo_hp
 	_fl_ph = fl_ph
 	_fl_tph = fl_tph
+	_fl_duck = fl_duck
 	if bo_amp * bo_dec <= 0.0002:
 		_bo_amp = 0.0
 	# verpasste Knaller (Block übersprungen) nachholen statt hängen
