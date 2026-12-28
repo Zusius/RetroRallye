@@ -1974,11 +1974,6 @@ func reset_props() -> void:
 	_active_bend.clear()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not Engine.is_editor_hint() and event.is_action_pressed("reset_car"):
-		reset_props()   # Main setzt das Auto zurück; hier nur die Kulisse
-
-
 func _connect_runtime() -> void:
 	if _car == null or not is_instance_valid(_car):
 		_car = get_tree().get_first_node_in_group("player_car") as Node3D

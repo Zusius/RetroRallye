@@ -97,6 +97,7 @@ Alle Achsen-Actions mit Deadzone 0.1. Analogwert über `Input.get_action_strengt
 | `camera_toggle` | Y / Dreieck (Button 3) | C |
 | `reset_car` | Back / Select (Button 4) | R |
 | `pause` | Start (Button 6) | Escape |
+| `restart_stage` | Touchpad-Klick (Button 20) | Rücktaste |
 
 Tastatur nutzt physische Tasten (`physical_keycode`), funktioniert also auf QWERTZ und QWERTY gleich.
 
@@ -154,3 +155,10 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 ### Zerstörbare/biegsame Objekte (Strecke)
 
 `reset_props()`, `bend_hit(rec, away, speed)`, Array `knockables`. Bäume/Masten/Schilder tragen `metadata/bendable` und neigen sich bei `Car.collided`. Neustart über `stage_timer.run_reset` stellt alles zurück.
+
+## Zurücksetzen und Neustart (ab Vertical Slice, verbindlich)
+
+- `reset_car` **kurz** (R / Share): Auto zurück **auf die Strecke** an die letzte gültige Stelle, **+5 s Strafe**, Schaden bleibt. Zuständig: `scripts/core/main.gd`.
+- `reset_car` **1 s halten** oder `restart_stage`: **Neustart der Etappe** (Spawn, Zeit auf Bereit, Schaden repariert, Kulisse aufgestellt).
+- Kein anderer Knoten wertet `reset_car`/`restart_stage` selbst aus. Wer beim Neustart etwas zurücksetzen muss, hört auf `StageTimer.run_reset` (Gruppe `stage_timer`).
+- Main ruft beim Neustart: `car.reset_to(spawn)`, `car.repair_all()` (falls vorhanden), `call_group("stage_timer", "reset_run")`, `call_group("chase_camera", "snap")`.
