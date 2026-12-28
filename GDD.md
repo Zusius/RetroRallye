@@ -63,7 +63,7 @@ Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
   - *Matsch:* träge, rutscht weit, das Auto „schwimmt“
   - *Schnee:* wenig Grip, präzise Gasdosierung nötig
   - *Schotter/Asphalt-Abschnitte* (optional): mehr Grip als Kontrast
-- **Fahrhilfen-Regler:** Lenkhilfe und Traktionskontrolle, jeweils stufenlos oder in Stufen (aus / leicht / stark). Zeiten mit Fahrhilfen zählen gleich, werden aber in der Bestenliste mit einem Symbol markiert.
+- **Fahrhilfen-Regler (gebaut):** Lenkhilfe und Traktionskontrolle, jeweils aus / leicht / mittel / stark. „Leicht“ ist der Standard und das abgestimmte Fahrgefühl. Die Lenkhilfe fängt ein ausbrechendes Heck ab, die Traktionskontrolle nimmt ab „mittel“ Gas weg, wenn das Heck kommt; Handbremsdrifts bleiben möglich. Zeiten mit Fahrhilfen zählen gleich, werden aber in der Bestenliste mit einem H markiert. Es zählt die stärkste Hilfe seit dem Start.
 
 ### 4.3 Steuerung
 
@@ -262,7 +262,7 @@ Einstellbar in den Optionen:
 - Daily: Datum, Name, Länge und Wetter der Tagesstrecke, erster Versuch und Bestzeit
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
 - Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
-- Optionen: Lautstärken (gebaut); später Steuerung, Fahrhilfen, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
+- Optionen: Lautstärken und Fahrhilfen (gebaut); später Steuerung, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
 - Wenig Klicks bis zur Strecke
 
 ## 11. Technik

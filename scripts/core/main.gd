@@ -289,6 +289,7 @@ func _on_rally_leg() -> void:
 
 
 func _on_run_started() -> void:
+	_car().reset_assists_used()
 	# Tagesstrecke: der allererste Start zählt als erster Versuch, auch wenn er nicht im Ziel endet
 	_first_try = Daily.is_daily(Stages.current) and not Daily.firsts().has(Stages.current)
 	if _first_try:
@@ -306,7 +307,7 @@ func _on_run_finished() -> void:
 		return
 	var car := _car()
 	Rally.finish_stage(roundi(timer.elapsed_seconds() * 1000.0), roundi(timer.penalty_seconds() * 1000.0),
-		car.get_damage_state(), car.steering_assist > 0.0 or car.traction_control > 0.0)
+		car.get_damage_state(), car.assists_used != Vector2.ZERO)
 	_menu.rally_place = -1
 	if Rally.finished():
 		var ghosts := get_node_or_null("GhostSystem")
@@ -357,6 +358,8 @@ func _setup_menu() -> void:
 	_menu.menu_requested.connect(open_main_menu)
 	_menu.quit_requested.connect(get_tree().quit)
 	_menu.volume_changed.connect(_on_volume_changed)
+	_menu.assists_changed.connect(_apply_assists)
+	_apply_assists()
 	_menu_cam = Camera3D.new()
 	_menu_cam.name = "MenuCamera"
 	_menu_cam.fov = 56.0
@@ -412,6 +415,11 @@ func _update_menu_camera(delta: float) -> void:
 	var high := 0.75 + sin(_menu_t * 0.17) * 0.12
 	_menu_cam.global_position = o + b.x * side + Vector3.UP * high - b.z * 5.0
 	_menu_cam.look_at(o + b.x * 1.7 + Vector3.UP * 0.9)
+
+
+func _apply_assists() -> void:
+	if _car():
+		_car().set_assists(_menu.settings.assist("steering"), _menu.settings.assist("traction"))
 
 
 ## Hoerprobe: Der Beifahrer ist im Menue sonst still.

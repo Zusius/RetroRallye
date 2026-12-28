@@ -1,5 +1,5 @@
 extends RefCounted
-## Spieleinstellungen (user://settings.cfg). Bisher: Lautstaerken je Audio-Bus.
+## Spieleinstellungen (user://settings.cfg). Lautstaerken je Audio-Bus und Fahrhilfen.
 ## Stufe 7 entspricht der Grundmischung aus default_bus_layout.tres bzw. codriver.gd.
 
 const PATH := "user://settings.cfg"
@@ -13,7 +13,16 @@ const VOLUMES := {
 	"codriver": ["CoDriver"],
 }
 
+## Stufen der Fahrhilfen: aus, leicht, mittel, stark. LEICHT ist das abgestimmte Fahrgefühl.
+const ASSIST_NAMES := ["AUS", "LEICHT", "MITTEL", "STARK"]
+const ASSIST_BASE := 1
+const ASSISTS := {
+	"steering": [0.0, 0.15, 0.5, 1.0],
+	"traction": [0.0, 0.3, 0.65, 1.0],
+}
+
 var levels := {}
+var assists := {}
 static var _base_db := {}          ## statisch: übersteht den Wechsel der Etappe
 
 
@@ -29,6 +38,14 @@ func _init() -> void:
 			if i >= 0 and not _base_db.has(bus):
 				_base_db[bus] = AudioServer.get_bus_volume_db(i)
 		_apply(key)
+	for key: String in ASSISTS:
+		var raw: Variant = cf.get_value("assists", key, ASSIST_BASE)
+		assists[key] = clampi(int(raw), 0, ASSIST_NAMES.size() - 1) if (raw is int or raw is float) else ASSIST_BASE
+
+
+## Stärke 0..1 für das Auto
+func assist(key: String) -> float:
+	return ASSISTS[key][assists[key]]
 
 
 func set_level(key: String, level: int) -> void:
@@ -41,6 +58,8 @@ func save() -> void:
 	cf.load(PATH)
 	for key: String in levels:
 		cf.set_value("volume", key, levels[key])
+	for key: String in assists:
+		cf.set_value("assists", key, assists[key])
 	var err := cf.save(PATH)
 	if err != OK:
 		push_warning("Einstellungen nicht gespeichert: %s" % error_string(err))

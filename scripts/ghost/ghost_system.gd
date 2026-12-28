@@ -316,8 +316,9 @@ func _on_run_finished(time_sec: float, _best: float, _delta: float, _had_prev: b
 	var penalty_ticks := int(_timer.get("penalty_ticks")) if "penalty_ticks" in _timer else 0
 	var rate := Engine.physics_ticks_per_second
 	var time_ms := roundi(time_sec * 1000.0)
-	var steering := float(_car.get("steering_assist")) if is_instance_valid(_car) and "steering_assist" in _car else 0.0
-	var traction := float(_car.get("traction_control")) if is_instance_valid(_car) and "traction_control" in _car else 0.0
+	var used: Vector2 = _car.assists_used if is_instance_valid(_car) and "assists_used" in _car else Vector2.ZERO
+	var steering := used.x
+	var traction := used.y
 	var entry := {
 		"id": Leaderboard.make_id(),
 		"name": player_name,

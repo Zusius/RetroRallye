@@ -130,7 +130,7 @@ assets/{textures,fonts,audio}  docs/
 | `is_grounded: bool`, `wheels_on_ground: int` | Bodenkontakt (≥ 2 Räder) |
 | `boost: float` | Ladedruck 0..1 (Sound/HUD) |
 | `use_player_input: bool` + `input_steer/throttle/brake/handbrake` | `false` → KI, Tests, Replays setzen die Eingaben direkt |
-| `@export steering_assist`, `@export traction_control` | Fahrhilfen 0..1 (Standard 0.15 / 0.3) |
+| `@export steering_assist`, `@export traction_control` | Fahrhilfen 0..1 (Standard 0.15 / 0.3 = Stufe LEICHT). Im Spiel nur über `set_assists()` setzen; `assists_used` merkt sich die stärksten Werte seit der Startlinie (`reset_assists_used()`), daraus entsteht das H. Traktion über `tc_cut_from` nimmt Gas nach Schwimmwinkel weg |
 | `signal collided(body, point, normal, impact_speed)` | Karosseriekontakt mit Nicht-Boden-Körpern; `impact_speed` in m/s entlang der Normalen, Weltkoordinaten, > 1 m/s, max. 1× pro Körper pro 0,2 s, einen Tick verzögert |
 
 `reset_to()` ruft zusätzlich `reset_physics_interpolation()` auf (Physik-Interpolation ist im Projekt an).
@@ -197,7 +197,7 @@ Von main.gd als Kind "CarAudio" instanziert; findet das Auto über `player_car`.
 Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6), SFX (−12) ← Engine (+3), Surface (−3), Impacts (−1); CoDriver (−24, Funk ist nebensächlich, Symbole tragen die Info; Pegel setzt codriver.gd) → Master. Menü-Lautstärkeregler regeln diese Busse.
 
 ### Hauptmenü und Pause
-`main.gd`: `open_main_menu()`, `start_stage()`, Export `start_in_menu` (false = Tests starten direkt am Start). Im Hauptmenü sind HUD, Beifahrer und Ghost-System aus, das Auto steht als Kulisse. `pause` hält den Baum an. `scripts/ui/main_menu.gd` zeichnet und meldet nur Signale; Bedienung über `ui_*` (X/O werden dort ergänzt) und Maus. `scripts/core/settings.gd` speichert Lautstärken in `user://settings.cfg` (0–10, 7 = Grundmischung). `scripts/ui/flip_board.gd`: gemeinsame Klapptafel-Bausteine.
+`main.gd`: `open_main_menu()`, `start_stage()`, Export `start_in_menu` (false = Tests starten direkt am Start). Im Hauptmenü sind HUD, Beifahrer und Ghost-System aus, das Auto steht als Kulisse. `pause` hält den Baum an. `scripts/ui/main_menu.gd` zeichnet und meldet nur Signale; Bedienung über `ui_*` (X/O werden dort ergänzt) und Maus. `scripts/core/settings.gd` speichert in `user://settings.cfg` Lautstärken (0–10, 7 = Grundmischung) und die Stufen der Fahrhilfen (`ASSISTS`, 0–3, 1 = Standard). `scripts/ui/flip_board.gd`: gemeinsame Klapptafel-Bausteine.
 
 ## Rallye
 

@@ -67,6 +67,8 @@ var input_handbrake: float = 0.0
 # Tuning
 # ---------------------------------------------------------------------------
 @export_group("Fahrhilfen")
+## Stärkste Hilfen seit dem Start (Lenkung, Traktion): Wer sie unterwegs abschaltet, behält das H.
+var assists_used := Vector2.ZERO
 ## Lenkhilfe: daempft Uebersteuern und zieht leicht in Fahrtrichtung (0 = aus, 1 = stark).
 @export_range(0.0, 1.0, 0.05) var steering_assist: float = 0.15
 ## Traktionskontrolle: begrenzt Radschlupf beim Beschleunigen (0 = aus, 1 = stark).
@@ -81,6 +83,12 @@ var input_handbrake: float = 0.0
 @export var assist_countersteer: float = 0.6
 ## Ziel-Schlupfgrenze der Traktionskontrolle (Anteil des verfuegbaren Grips).
 @export var tc_grip_target: float = 0.85
+## Traktionskontrolle oberhalb von tc_cut_from: nimmt Gas weg, wenn das Heck kommt
+## (tc_cut_max bei Stufe 1 und tc_cut_full_deg Schwimmwinkel). Darunter unverändert.
+@export var tc_cut_from: float = 0.3
+@export var tc_cut_max: float = 0.85
+@export var tc_cut_start_deg: float = 8.0
+@export var tc_cut_full_deg: float = 26.0
 
 @export_group("Fahrwerk")
 ## Federweg (m) zwischen Aufnahmepunkt und Radmitte bei voll ausgefedertem Rad.
@@ -592,6 +600,11 @@ func _physics_process(delta: float) -> void:
 	var hb := input_handbrake
 	var drift_power := smoothstep(0.0, power_slide_full_throttle, drive_input) * smoothstep(power_slide_start_deg, power_slide_full_deg, absf(beta_fwd_deg)) \
 			* (1.0 - smoothstep(power_slide_end_deg, power_slide_end_deg + 15.0, absf(beta_fwd_deg)))
+	var tc_keep := 1.0
+	if traction_control > tc_cut_from and drive_force > 0.0:
+		tc_keep -= tc_cut_max * inverse_lerp(tc_cut_from, 1.0, traction_control) * (1.0 - hb) \
+				* smoothstep(tc_cut_start_deg, tc_cut_full_deg, absf(beta_fwd_deg))
+		drift_power *= tc_keep
 	for w in _wheels:
 		if not w.grounded:
 			w.spinning = false
@@ -627,6 +640,7 @@ func _physics_process(delta: float) -> void:
 		var drive := drive_force * axle_share * 0.5
 		if not w.front:
 			drive *= (1.0 - hb)
+		drive *= tc_keep
 		if traction_control > 0.0 and absf(drive) > fmax * tc_grip_target:
 			drive = lerpf(drive, signf(drive) * fmax * tc_grip_target, traction_control)
 		var fx := drive
@@ -882,6 +896,17 @@ func repair_all() -> void:
 
 
 ## Kompletter Schaden samt Dellen als JSON-taugliche Werte (Rallye: Uebernahme in die naechste Etappe).
+func set_assists(steering: float, traction: float) -> void:
+	steering_assist = steering
+	traction_control = traction
+	assists_used = assists_used.max(Vector2(steering, traction))
+
+
+## An der Startlinie: ab hier zählt, welche Hilfen an sind.
+func reset_assists_used() -> void:
+	assists_used = Vector2(steering_assist, traction_control)
+
+
 func get_damage_state() -> Dictionary:
 	var dents := {}
 	for n: String in _dents:

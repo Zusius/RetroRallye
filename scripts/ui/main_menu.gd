@@ -9,6 +9,7 @@ signal restart_requested
 signal menu_requested
 signal quit_requested
 signal volume_changed(key: String)
+signal assists_changed
 signal rally_leg_requested          ## nächste Etappe der Rallye fahren
 
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
@@ -19,15 +20,24 @@ const Daily := preload("res://scripts/track/daily.gd")
 const Rally := preload("res://scripts/core/rally.gd")
 const ResultPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
 
-enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY }
+enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS }
 
 const ITEMS := {
 	Page.MAIN: ["ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
-	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "ZURÜCK"],
+	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "FAHRHILFEN", "ZURÜCK"],
+	Page.ASSISTS: ["LENKHILFE", "TRAKTION", "ZURÜCK"],
 	Page.BOARD: ["ZURÜCK"],
 	Page.DAILY: ["FAHREN", "ZURÜCK"],
 }
 const VOLUME_KEYS := ["master", "engine", "world", "codriver"]
+const ASSIST_KEYS := ["steering", "traction"]
+## Was die Stufe beim Fahren macht, je zwei Zeilen
+const ASSIST_TEXTS := {
+	"steering": [["DU FÄNGST DAS HECK", "GANZ ALLEINE AB"], ["FÄNGT NUR DIE", "SCHLIMMSTEN DREHER AB"],
+		["LENKT MIT GEGEN,", "KAUM NOCH DREHER"], ["HÄLT DAS HECK FEST", "IM GRIFF"]],
+	"traction": [["VOLLE KRAFT,", "IMMER"], ["ZÜGELT NUR", "DURCHDREHENDE RÄDER"],
+		["NIMMT ETWAS GAS WEG,", "WENN DAS HECK KOMMT"], ["VOLLGAS OHNE DREHER,", "ABER KÜRZERE DRIFTS"]],
+}
 const PART_NAMES := {"steering": "LENKUNG", "engine": "MOTOR", "suspension": "FEDERUNG", "body": "KAROSSERIE"}
 const PART_EFFECTS := {"steering": "ZIEHT ZUR SEITE", "engine": "WENIGER LEISTUNG", "suspension": "SCHWAMMIG",
 	"body": "NUR OPTIK"}
@@ -39,6 +49,7 @@ const SLIDE_TIME := 0.25
 const ROWS := 10
 const SLIDER_X := 16
 const SLIDER_STEP := 11
+const ASSIST_STEP := 32
 
 var settings: Settings
 ## Bestenlisten je Etappe und Zustand (run_id -> sortierte Eintraege).
@@ -174,7 +185,21 @@ func _process(delta: float) -> void:
 		_cond_step(1)
 	elif page == Page.STAGES and Input.is_action_just_pressed("ui_left"):
 		_cond_step(-1)
+	elif page == Page.ASSISTS and Input.is_action_just_pressed("ui_right"):
+		_assist_step(1)
+	elif page == Page.ASSISTS and Input.is_action_just_pressed("ui_left"):
+		_assist_step(-1)
 	_slide_input(delta)
+
+
+func _assist_step(dir: int) -> void:
+	if sel < ASSIST_KEYS.size():
+		_set_assist(sel, int(settings.assists[ASSIST_KEYS[sel]]) + dir)
+
+
+func _set_assist(i: int, level: int) -> void:
+	settings.assists[ASSIST_KEYS[i]] = clampi(level, 0, Settings.ASSIST_NAMES.size() - 1)
+	assists_changed.emit()
 
 
 func _cond_step(dir: int) -> void:
@@ -258,6 +283,8 @@ func _input(event: InputEvent) -> void:
 		sel = hit
 		if page == Page.OPTIONS and hit < VOLUME_KEYS.size():
 			_volume_at(hit, m.x)
+		elif page == Page.ASSISTS and hit < ASSIST_KEYS.size():
+			_set_assist(hit, int((m.x - SLIDER_X) / ASSIST_STEP))
 		else:
 			_activate()
 
@@ -274,6 +301,9 @@ func _back() -> void:
 			settings.save()
 			_go(_home)
 			sel = _items().find("OPTIONEN")
+		Page.ASSISTS:
+			settings.save()
+			_go(Page.OPTIONS, ITEMS[Page.OPTIONS].find("FAHRHILFEN"))
 		Page.BOARD:
 			_go(_home)
 			sel = _items().find("BESTENLISTE")
@@ -295,6 +325,9 @@ func _activate() -> void:
 		var part: String = Rally.PARTS[sel]
 		if Rally.minutes_for(part) > 0:
 			_repairs[part] = not _repairs.get(part, false)
+		return
+	if page == Page.ASSISTS and sel < ASSIST_KEYS.size():
+		_set_assist(sel, (int(settings.assists[ASSIST_KEYS[sel]]) + 1) % Settings.ASSIST_NAMES.size())
 		return
 	var item: String = _items()[sel]
 	# Rallye wegwerfen erst beim zweiten Druck
@@ -320,6 +353,7 @@ func _activate() -> void:
 		"ZEITJAGD": _go(Page.STAGES, maxi(0, Stages.ORDER.find(Stages.current)))
 		"BESTENLISTE": _go(Page.BOARD)
 		"OPTIONEN": _go(Page.OPTIONS)
+		"FAHRHILFEN": _go(Page.ASSISTS)
 		"BEENDEN": quit_requested.emit()
 		"WEITER": resume_requested.emit()
 		"NEUSTART": restart_requested.emit()
@@ -351,7 +385,9 @@ func _layout() -> void:
 	for i in _items().size():
 		match page:
 			Page.OPTIONS:
-				_rects.append(Rect2(0, 72 + i * 36, 150, 30) if i < 4 else Rect2(0, 226, 128, 21))
+				_rects.append(Rect2(0, 68 + i * 34, 150, 30) if i < 4 else Rect2(0, 207 + (i - 4) * 21, 144, 21))
+			Page.ASSISTS:
+				_rects.append(Rect2(0, 62 + i * 76, 150, 66) if i < 2 else Rect2(0, 226, 128, 21))
 			Page.STAGES:
 				if i == Stages.ORDER.size():
 					_rects.append(Rect2(0, 226, 128, 21))
@@ -403,6 +439,8 @@ func _paint(p: PixelCanvas) -> void:
 		_paint_service(p)
 	elif page == Page.DAILY:
 		_paint_daily(p)
+	elif page == Page.ASSISTS:
+		_paint_assists(p)
 	else:
 		p.text("GROUP", 16, 16, 6, p.WHITE)
 		p.text("P", 16, 66, 10, p.RED)
@@ -449,7 +487,7 @@ func _paint_options(p: PixelCanvas) -> void:
 	p.text("OPTIONEN", 16, 16, 3, p.WHITE)
 	p.text("LAUTSTÄRKE", 16, 48, 1, p.GREY)
 	for i in VOLUME_KEYS.size():
-		var y := 74 + i * 36
+		var y := 70 + i * 34
 		var on := i == sel
 		var level: int = settings.levels[VOLUME_KEYS[i]]
 		if on:
@@ -461,7 +499,27 @@ func _paint_options(p: PixelCanvas) -> void:
 			if n < level:
 				c = p.RED if n >= 8 else (p.YELLOW if on else p.WHITE)
 			p.box(SLIDER_X + n * SLIDER_STEP, y + 11, SLIDER_STEP - 2, 12, c)
-	_item(p, 4, 230)
+	_item(p, 4, 211, 144)
+	_item(p, 5, 232, 144)
+
+
+func _paint_assists(p: PixelCanvas) -> void:
+	p.text("FAHRHILFEN", 16, 16, 3, p.WHITE)
+	p.text("ZEITEN MIT HILFE BEKOMMEN EIN H", 16, 44, 1, p.GREY)
+	for i in ASSIST_KEYS.size():
+		var key: String = ASSIST_KEYS[i]
+		var y := 64 + i * 76
+		var on := i == sel
+		var level: int = settings.assists[key]
+		if on:
+			p.box(0, y - 1, 8, 62, p.YELLOW)
+		p.text(_items()[i], SLIDER_X, y, 1, p.YELLOW if on else p.WHITE)
+		p.text(Settings.ASSIST_NAMES[level], SLIDER_X, y + 11, 2, p.WHITE if level > 0 else p.GREY)
+		for n in Settings.ASSIST_NAMES.size():
+			p.box(SLIDER_X + n * ASSIST_STEP, y + 29, ASSIST_STEP - 2, 8, p.BLUE if n <= level and level > 0 else COL_OFF)
+		for n in 2:
+			p.text(ASSIST_TEXTS[key][level][n], SLIDER_X, y + 42 + n * 10, 1, p.GREY)
+	_item(p, 2, 230)
 
 
 func _paint_stages(p: PixelCanvas) -> void:
