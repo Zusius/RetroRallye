@@ -1,7 +1,7 @@
 class_name EngineSynth
 extends RefCounted
 ## Prozeduraler Motorklang des Falke B8 (4-Zylinder-Turbo, Group B), plus Turbo,
-## Blow-off und Fehlzündungen. Läuft komplett zur Laufzeit, keine Dateien.
+## Turbo-Flattern und Fehlzündungen. Läuft komplett zur Laufzeit, keine Dateien.
 ##
 ## Aufbau pro Sample:
 ## - Pulstabelle über einen Arbeitszyklus (720° = 4 Zündungen, Zylinder leicht
@@ -17,7 +17,7 @@ extends RefCounted
 ## - Sättigung (Last = mehr Drive), DC-Sperre.
 ## - Jede Zündung kann einzeln ausfallen (Begrenzer, Zündaussetzer) – weich
 ##   gegatet, ausgefallene Zündungen knallen gelegentlich im Auspuff nach.
-## Danach sauber dazu: Turbo-Pfeifen (Sinus + Bandrauschen), Blow-off ("Pschhh").
+## Danach sauber dazu: Turbo-Pfeifen (Sinus + Bandrauschen), Turbo-Flattern ("sutututu") beim Gaswegnehmen.
 
 const RATE := 22050.0
 const INV_RATE := 1.0 / 22050.0
@@ -66,6 +66,9 @@ var _bo_kdec := 0.999
 var _bo_t := 0.0
 var _bo_len := 0.4
 var _bo_hp := 0.0
+# Turbo-Flattern ("sutututu", Verdichterpumpen) statt Abblasventil
+var _fl_ph := 0.0
+var _fl_tph := 0.0
 
 # --- Steuerung pro Block ---
 var _rng := RandomNumberGenerator.new()
@@ -136,7 +139,7 @@ static func _build_tables() -> void:
 		_tab_off[i] /= pk
 
 
-## Blow-off / Schaltzischen auslösen.
+## Turbo-Flattern (Gaswegnehmen) / kurzes Flattern beim Hochschalten auslösen.
 func _blowoff(amp: float, tau: float) -> void:
 	if amp * blowoff_level <= _bo_amp * _bo_dec:
 		return
@@ -146,6 +149,7 @@ func _blowoff(amp: float, tau: float) -> void:
 	_bo_kdec = SynthUtil.decay(tau)
 	_bo_t = 0.0
 	_bo_len = tau * 3.0
+	_fl_ph = 0.0
 
 
 func _schedule_bang(delay_s: float, amp: float) -> void:
@@ -177,7 +181,7 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 		if st.gear > _last_gear and _last_gear >= 1:
 			_shift_t = 0.12
 			if _boost_peak > 0.4:
-				_blowoff(0.4 * _boost_peak, 0.06)
+				_blowoff(0.35 * _boost_peak, 0.09)
 			if st.rpm > 5000.0 and _rng.randf() < 0.45:
 				_schedule_bang(0.03 + _rng.randf() * 0.04, 0.5)
 		elif st.gear < _last_gear and st.gear >= 1:
@@ -195,7 +199,7 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	elif _lift_armed and thr < 0.2 and _thr_peak > 0.6:
 		_lift_armed = false
 		if _boost_peak > 0.3:
-			_blowoff(0.55 + 0.45 * _boost_peak, 0.16 + 0.08 * _boost_peak)
+			_blowoff(0.55 + 0.45 * _boost_peak, 0.26 + 0.14 * _boost_peak)
 		if _rpm_peak > 4800.0:
 			var hi := clampf((_rpm_peak - 4800.0) / 2400.0, 0.0, 1.0)
 			var count := 1 + int(_rng.randf() * (1.0 + 3.0 * hi))
@@ -252,8 +256,12 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	var wa1 := 0.03 * smoothstep(10.0, 70.0, spd) * (0.35 + 0.65 * load1) * whine_level
 	_wamp = wa1
 
-	# Blow-off Filter-Sweep
-	var bocf := SynthUtil.bp(lerpf(4200.0, 1500.0, clampf(_bo_t / maxf(_bo_len, 0.01), 0.0, 1.0)), 1.4)
+	# Turbo-Flattern: luftiges Band um ~1,1 kHz, Stoßrate fällt von ~24 auf ~10 Hz
+	var bo_prog := clampf(_bo_t / maxf(_bo_len, 0.01), 0.0, 1.0)
+	var bocf := SynthUtil.bp(lerpf(1350.0, 950.0, bo_prog), 2.2)
+	var fl_rate := lerpf(24.0, 10.0, bo_prog)
+	var fl_hiss := _bo_t < 0.035
+	var fl_tf := lerpf(260.0, 190.0, bo_prog)
 	_bo_t += dt
 	var bo_katt := SynthUtil.decay(0.004)
 
@@ -308,6 +316,8 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	var bo_dec := _bo_dec
 	var bo_kdec := _bo_kdec
 	var bo_hp := _bo_hp
+	var fl_ph := _fl_ph
+	var fl_tph := _fl_tph
 	var rpm_c := rpm0
 	var load_c := load0
 	var tf_c := tf0
@@ -454,7 +464,7 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 		zt2 = -tcb * w - tcc * yt
 		var o := yd + (sin(tph * TAU) + yt * 1.6) * ta_c
 
-		# --- Blow-off
+		# --- Turbo-Flattern
 		if bo_amp * bo_dec > 0.0002:
 			bo_att *= bo_katt
 			bo_dec *= bo_kdec
@@ -463,7 +473,17 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 			var yb := bob * hpw + zb1
 			zb1 = zb2 - boa * yb
 			zb2 = -bob * hpw - boc * yb
-			o += yb * bo_amp * (1.0 - bo_att) * bo_dec * 0.95
+			fl_ph += fl_rate * INV_RATE
+			if fl_ph >= 1.0:
+				fl_ph -= 1.0
+			fl_tph += fl_tf * INV_RATE
+			if fl_tph >= 1.0:
+				fl_tph -= 1.0
+			# "s" am Anfang durchgehend, danach "tu"-Stöße: harter Einsatz, schnelles Abklingen
+			var q := 1.0 - fl_ph
+			var gate := 1.0 if fl_hiss else q * q * q * minf(fl_ph * 60.0, 1.0)
+			var tu := yb * 1.1 + sin(fl_tph * TAU) * 0.35
+			o += tu * gate * bo_amp * (1.0 - bo_att) * bo_dec * 0.95
 
 		# --- Pegel + weicher Clip (Spitze <= 0.94)
 		o *= lvl
@@ -498,6 +518,8 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	_bo_att = bo_att
 	_bo_dec = bo_dec
 	_bo_hp = bo_hp
+	_fl_ph = fl_ph
+	_fl_tph = fl_tph
 	if bo_amp * bo_dec <= 0.0002:
 		_bo_amp = 0.0
 	# verpasste Knaller (Block übersprungen) nachholen statt hängen
