@@ -146,6 +146,7 @@ Einstellbar in den Optionen:
 ### 6.1 Auto
 
 - **Falke B8**: ein fiktives Auto im Stil der Group-B-Monster der 80er: kantige Karosserie, riesiger Heckflügel, Turbo-Zischen, Fehlzündungen, Flammen aus dem Auspuff
+- Aussehen: klobig mit klaren Konturen, Rot mit gelben Streifen, Verbreiterungen in Wagenfarbe, vier runde Zusatzscheinwerfer, goldene Fünfspeichenfelgen, Startnummer 8
 - Keine echten Modelle oder Marken
 - Alle Spieler fahren dasselbe Auto, damit die Bedingungen gleich sind
 
@@ -216,9 +217,10 @@ Einstellbar in den Optionen:
 - Eigene Pixelschrift; Weiß und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
 
 **Menüs**
-- Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen
-- Bestenliste im Hauptmenü: ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
-- Optionen: Steuerung, Fahrhilfen, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
+- Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
+- Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
+- Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
+- Optionen: Lautstärken (gebaut); später Steuerung, Fahrhilfen, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
 - Wenig Klicks bis zur Strecke
 
 ## 11. Technik
@@ -243,7 +245,6 @@ Einstellbar in den Optionen:
 
 ## 13. Offene Fragen
 
-- Aussehen und Farbgebung des Falke B8
 - Prüfen, ob die Namen „Group P“ und „Falke B8“ schon vergeben sind (z. B. Steam-Suche)
 - Genaue Reparaturkosten und Zeitbudget im Service (durch Playtests festlegen)
 - Höhe der Zeitstrafe beim Zurücksetzen

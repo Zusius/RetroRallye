@@ -7,11 +7,19 @@ extends Node
 ## - reset_car kurz  -> zurueck auf die Strecke (+5 s Strafe im Lauf, Schaden bleibt);
 ##   vor dem Start ohne Strafe auf den Spawn.
 ## - reset_car 1 s halten oder restart_stage -> Neustart der Etappe.
+## - Hauptmenue (Auto steht als Kulisse im Wald) und Pause, siehe main_menu.gd.
 ## Einziger Knoten, der reset_car/restart_stage auswertet (siehe CONTRACTS.md).
 
 const CODRIVER_SCENE := "res://scenes/codriver/codriver.tscn"
 const GHOST_SCENE := "res://scenes/ghost/ghost_system.tscn"
 const CAR_AUDIO_SCENE := "res://scenes/audio/car_audio.tscn"
+const MainMenu := preload("res://scripts/ui/main_menu.gd")
+const Settings := preload("res://scripts/core/settings.gd")
+
+## false = direkt am Start stehen (Tests).
+@export var start_in_menu: bool = true
+## Hier steht das Auto als Kulisse fuer das Hauptmenue (Streckenmeter).
+@export var menu_dist: float = 700.0
 
 ## Strafe fuer Zuruecksetzen auf die Strecke (s).
 @export var reset_penalty_sec: float = 5.0
@@ -36,6 +44,11 @@ var _hold_time := 0.0
 var _hold_active := false
 var _hold_consumed := false
 var _sample_accum := 0.0
+var _menu: MainMenu
+var _menu_cam: Camera3D
+var _menu_t := 0.0
+var _in_main_menu := false
+var _block_reset := false      ## bis die Tasten nach einem Menue losgelassen sind
 
 
 func _ready() -> void:
@@ -46,7 +59,10 @@ func _ready() -> void:
 	_add_optional_scene(CODRIVER_SCENE, "CoDriver")
 	_add_optional_scene(GHOST_SCENE, "GhostSystem")
 	_add_optional_scene(CAR_AUDIO_SCENE, "CarAudio")
+	_setup_menu()
 	restart_stage()
+	if start_in_menu:
+		open_main_menu()
 
 
 func _add_optional_scene(path: String, node_name: String) -> void:
@@ -62,6 +78,15 @@ func _add_optional_scene(path: String, node_name: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if _in_main_menu:
+		_update_menu_camera(delta)
+		return
+	if Input.is_action_just_pressed("pause") and not _block_reset:
+		_open_pause()
+		return
+	if _block_reset:
+		_block_reset = Input.is_action_pressed("restart_stage") or Input.is_action_pressed("reset_car") or Input.is_action_pressed("pause")
+		return
 	if Input.is_action_just_pressed("restart_stage"):
 		_cancel_hold()
 		restart_stage()
@@ -143,6 +168,122 @@ func reset_to_track() -> void:
 	if timer_state == StageTimer.State.RUNNING and timer.has_method("add_penalty"):
 		timer.add_penalty(reset_penalty_sec)
 	_sample_accum = 0.0
+
+
+## Hauptmenue: Auto steht im Wald, HUD und Beifahrer sind aus.
+func open_main_menu() -> void:
+	get_tree().paused = false
+	restart_stage()
+	_set_driving(false)
+	var t := _track()
+	var car := _car()
+	if t and car:
+		var xf: Transform3D = t.global_transform * t.transform_at(menu_dist)
+		xf.basis = xf.basis.orthonormalized()
+		xf.origin += Vector3.UP * reset_height
+		car.reset_to(xf)
+	var ghosts := get_node_or_null("GhostSystem")
+	if ghosts:
+		_menu.entries = ghosts.leaderboard.get_entries(ghosts.stage_id)
+		_menu.stage_name = str(ghosts.stage_id).replace("_", " ").to_upper()
+	_menu_t = 0.0
+	_update_menu_camera(0.0)
+	_menu_cam.make_current()
+	_menu.open(MainMenu.Page.MAIN)
+
+
+func start_stage() -> void:
+	_menu.close()
+	get_tree().paused = false
+	_set_driving(true)
+	get_tree().call_group("chase_camera", "make_current")
+	restart_stage()
+	_block_reset = true
+
+
+# --- Menue ------------------------------------------------------------------
+
+func _setup_menu() -> void:
+	_menu = MainMenu.new()
+	_menu.name = "MainMenu"
+	_menu.settings = Settings.new()
+	add_child(_menu)
+	_menu.start_requested.connect(start_stage)
+	_menu.restart_requested.connect(start_stage)
+	_menu.resume_requested.connect(_resume)
+	_menu.menu_requested.connect(open_main_menu)
+	_menu.quit_requested.connect(get_tree().quit)
+	_menu.volume_changed.connect(_on_volume_changed)
+	_menu_cam = Camera3D.new()
+	_menu_cam.name = "MenuCamera"
+	_menu_cam.fov = 56.0
+	_menu_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var car := _car()
+	if car:
+		car.get_parent().add_child(_menu_cam)
+
+
+func _open_pause() -> void:
+	_cancel_hold()
+	get_tree().paused = true
+	_menu.open(MainMenu.Page.PAUSE)
+
+
+func _resume() -> void:
+	_menu.close()
+	get_tree().paused = false
+	_block_reset = true
+
+
+## Schaltet zwischen Fahren und Menuekulisse um.
+func _set_driving(on: bool) -> void:
+	_in_main_menu = not on
+	_cancel_hold()
+	var car := _car()
+	if car:
+		car.use_player_input = on
+		car.input_throttle = 0.0
+		car.input_brake = 0.0
+		car.input_steer = 0.0
+		car.input_handbrake = 0.0 if on else 1.0
+	for path in ["HUDLayer", "CoDriver/NotesLayer", "GhostSystem/LeaderboardLayer"]:
+		var l := get_node_or_null(path) as CanvasLayer
+		if l:
+			l.visible = on
+	for n in ["CoDriver", "GhostSystem"]:
+		var node := get_node_or_null(n)
+		if node:
+			node.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+
+## Schraeg von vorn, Auto rechts im Bild, langsam schwebend.
+func _update_menu_camera(delta: float) -> void:
+	var car := _car()
+	if car == null:
+		return
+	_menu_t += delta
+	var b := car.global_basis
+	var o := car.global_position - Vector3.UP * 0.7
+	var side := 2.4 + sin(_menu_t * 0.25) * 0.5
+	var high := 0.75 + sin(_menu_t * 0.17) * 0.12
+	_menu_cam.global_position = o + b.x * side + Vector3.UP * high - b.z * 5.0
+	_menu_cam.look_at(o + b.x * 1.7 + Vector3.UP * 0.9)
+
+
+## Hoerprobe: Der Beifahrer ist im Menue sonst still.
+func _on_volume_changed(key: String) -> void:
+	var cd := get_node_or_null("CoDriver")
+	if key != "codriver" or cd == null:
+		return
+	var pl := _menu.get_node_or_null("Preview") as AudioStreamPlayer
+	if pl == null:
+		pl = AudioStreamPlayer.new()
+		pl.name = "Preview"
+		pl.bus = &"CoDriver"
+		_menu.add_child(pl)
+	if not pl.playing:
+		pl.stream = cd.babble_for(0)
+		pl.play()
 
 
 # --- intern -----------------------------------------------------------------

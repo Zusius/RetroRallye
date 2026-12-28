@@ -166,7 +166,7 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 ## Vertical Slice – weitere Schnittstellen
 
 ### Schaden (`Car`)
-`damage` {steering, engine, suspension, body} 0..1, Signal `damage_changed(damage)`, `repair_all()`, `repair(part)`, `apply_damage(part, amount, side = 0.0)`, `is_misfiring`, Exports `damage_enabled`, `damage_scale`. `reset_to()` repariert nicht. Optik vollständig unter `Car/Visual` (nur Meshes/Partikel).
+`damage` {steering, engine, suspension, body} 0..1, Signal `damage_changed(damage)`, `repair_all()`, `repair(part)`, `apply_damage(part, amount, side = 0.0)`, `is_misfiring`, Exports `damage_enabled`, `damage_scale`. `reset_to()` repariert nicht. Optik vollständig unter `Car/Visual` (nur Meshes/Partikel) = `scenes/car/falke_b8.scn`, erzeugt von `tools/build_falke.gd` (nicht von Hand ändern: Skript anpassen und neu ausführen). Ein Material je Teil; Teile in `_DENT_SKIP` (car.gd) verbeulen nicht.
 
 ### StageTimer (Ergänzung)
 `penalty_ticks`, `add_penalty(seconds)` (nur RUNNING), `total_ticks()`, `penalty_seconds()`, Signal `penalty_added(seconds, total_penalty_sec)`. Bestzeit, Delta, `elapsed_seconds()` und `run_finished(time_sec, …)` = Gesamtzeit inkl. Strafen. `auto_reset_on_respawn` standardmäßig aus.
@@ -190,3 +190,6 @@ HUD und Beifahrer-Symbole zeichnen über `scripts/ui/pixel_canvas.gd` im 480x270
 ## Fahrzeugsound (scenes/audio/car_audio.tscn, Gruppe `car_audio`)
 Von main.gd als Kind "CarAudio" instanziert; findet das Auto über `player_car`. Prozedural (AudioStreamGenerator), 2D-Wiedergabe. Exports: `enabled`, `engine_volume_db`, `surface_volume_db`, `impact_volume_db`, `codriver_duck_db` (0 = kein Ducking; Motor/Turbo stehen im Vordergrund). F6 = Motor stumm.
 Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6), SFX (−12) ← Engine (+3), Surface (−3), Impacts (−1); CoDriver (−24, Funk ist nebensächlich, Symbole tragen die Info; Pegel setzt codriver.gd) → Master. Menü-Lautstärkeregler regeln diese Busse.
+
+### Hauptmenü und Pause
+`main.gd`: `open_main_menu()`, `start_stage()`, Export `start_in_menu` (false = Tests starten direkt am Start), `menu_dist`. Im Hauptmenü sind HUD, Beifahrer und Ghost-System aus, das Auto steht als Kulisse. `pause` hält den Baum an. `scripts/ui/main_menu.gd` zeichnet und meldet nur Signale; Bedienung über `ui_*` (X/O werden dort ergänzt) und Maus. `scripts/core/settings.gd` speichert Lautstärken in `user://settings.cfg` (0–10, 7 = Grundmischung). `scripts/ui/flip_board.gd`: gemeinsame Klapptafel-Bausteine.
