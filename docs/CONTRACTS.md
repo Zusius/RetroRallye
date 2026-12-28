@@ -185,3 +185,7 @@ Oben mittig y 0–100 Zeit · y 100–185 Beifahrer · y 182–250 ZIEL/NEUSTART
 
 ### Fahrzeug – Kollision (Exports, Gruppe "Kollision")
 `obstacle_friction` (0,25), `obstacle_max_separation` (0,5), `obstacle_restitution` (0,1), `obstacle_max_separation_cap` (1,5), `obstacle_max_yaw_kick` (0,15, nur Kontaktanteil), `obstacle_max_tilt_kick` (0,5), `obstacle_align_margin_deg` (2): Kontakt mit festen Hindernissen dreht das Auto höchstens bis parallel. Leitplanke: glatte Trimesh-Wand + Pufferboxen, bounce 0, friction 0,3.
+
+## Fahrzeugsound (scenes/audio/car_audio.tscn, Gruppe `car_audio`)
+Von main.gd als Kind "CarAudio" instanziert; findet das Auto über `player_car`. Prozedural (AudioStreamGenerator), 2D-Wiedergabe. Exports: `enabled`, `engine_volume_db`, `surface_volume_db`, `impact_volume_db`, `codriver_duck_db` (Motor/Untergrund −5 dB, solange der Beifahrer spricht). F6 = Motor stumm.
+Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6), SFX (−12) ← Engine, Surface, Impacts (−1); CoDriver (−18, Pegel setzt codriver.gd) → Master. Menü-Lautstärkeregler regeln diese Busse.

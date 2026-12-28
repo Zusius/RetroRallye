@@ -11,6 +11,7 @@ extends Node
 
 const CODRIVER_SCENE := "res://scenes/codriver/codriver.tscn"
 const GHOST_SCENE := "res://scenes/ghost/ghost_system.tscn"
+const CAR_AUDIO_SCENE := "res://scenes/audio/car_audio.tscn"
 
 ## Strafe fuer Zuruecksetzen auf die Strecke (s).
 @export var reset_penalty_sec: float = 5.0
@@ -44,6 +45,7 @@ func _ready() -> void:
 	add_child(haptics)
 	_add_optional_scene(CODRIVER_SCENE, "CoDriver")
 	_add_optional_scene(GHOST_SCENE, "GhostSystem")
+	_add_optional_scene(CAR_AUDIO_SCENE, "CarAudio")
 	restart_stage()
 
 
