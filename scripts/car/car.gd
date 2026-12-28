@@ -1,16 +1,454 @@
 class_name Car
 extends RigidBody3D
-## PLATZHALTER - wird vom Auto-Agent durch das echte Fahrmodell ersetzt.
+## Falke B8 - Sim-Arcade-Fahrmodell (Group-B-Allrad, ~1100 kg).
+##
+## Aufbau: RigidBody3D mit 4 Raycast-Raedern. Pro Rad Feder + Daempfer
+## (Kraft am Federbein), Stabilisator je Achse. Reifenkraefte am Kontaktpunkt:
+## Querkraft aus Schraeglaufwinkel ueber eine Grip-Kurve (Anstieg, Peak, Abfall),
+## Laengskraft aus Antrieb/Bremse, beides ueber einen Reibungskreis begrenzt,
+## Grip skaliert mit Radlast. Gewichtsverlagerung entsteht dadurch von selbst.
 ## Oeffentliche Schnittstelle siehe docs/CONTRACTS.md (nicht umbenennen).
 
+const WHEEL_NAMES: Array[String] = ["FL", "FR", "RL", "RR"]
+const MS_TO_KMH := 3.6
+
+# ---------------------------------------------------------------------------
+# Oeffentliche API (Contract)
+# ---------------------------------------------------------------------------
 ## Aktuelle Geschwindigkeit in km/h (wird vom HUD gelesen).
 var speed_kmh: float = 0.0
-## Untergrund unter dem Auto: "gravel", "mud" oder "snow".
+## Untergrund unter dem Auto: "gravel", "mud" oder "snow" (Mehrheit der Raeder, bei Gleichstand Vorderraeder).
 var current_surface: String = "gravel"
 
+# Ergaenzte oeffentliche Werte (nur lesen)
+## Motordrehzahl (U/min, geglaettet).
+var rpm: float = 1000.0
+## Drehzahl am Begrenzer (U/min) = redline_rpm.
+var max_rpm: float = 7500.0
+## Aktueller Gang: -1 = Rueckwaerts, 1..n = Vorwaerts.
+var gear: int = 1
+## true, wenn das Auto deutlich quer steht (|Schwimmwinkel| > drift_threshold_deg bei Tempo).
+var is_drifting: bool = false
+## Schwimmwinkel der Karosserie in Grad (Fahrtrichtung vs. Nase), + = Auto rutscht nach rechts weg.
+var slip_angle_deg: float = 0.0
+## Mindestens 2 Raeder haben Bodenkontakt.
+var is_grounded: bool = false
+## Anzahl Raeder mit Bodenkontakt (0..4).
+var wheels_on_ground: int = 0
+## Ladedruck 0..1 (fuer Sound/HUD).
+var boost: float = 0.0
 
-func _physics_process(_delta: float) -> void:
-	speed_kmh = linear_velocity.length() * 3.6
+# Eingabe. Bei use_player_input = false koennen KI/Tests die input_*-Werte direkt setzen.
+## Wenn false, werden die Input-Actions nicht gelesen; input_* werden von aussen gesetzt.
+var use_player_input: bool = true
+## Lenkung -1 (links) .. +1 (rechts), nach Glaettung.
+var input_steer: float = 0.0
+## Gas 0..1.
+var input_throttle: float = 0.0
+## Bremse / Rueckwaerts 0..1.
+var input_brake: float = 0.0
+## Handbremse 0..1.
+var input_handbrake: float = 0.0
+
+# ---------------------------------------------------------------------------
+# Tuning
+# ---------------------------------------------------------------------------
+@export_group("Fahrhilfen")
+## Lenkhilfe: daempft Uebersteuern und zieht leicht in Fahrtrichtung (0 = aus, 1 = stark).
+@export_range(0.0, 1.0, 0.05) var steering_assist: float = 0.3
+## Traktionskontrolle: begrenzt Radschlupf beim Beschleunigen (0 = aus, 1 = stark).
+@export_range(0.0, 1.0, 0.05) var traction_control: float = 0.3
+## Gegendrehmoment der Lenkhilfe gegen ueberschiessende Gierrate (N*m pro rad/s bei assist = 1).
+@export var assist_yaw_damping: float = 12000.0
+## Lenkhilfe: Moment, das die Nase ab assist_slip_threshold_deg zur Fahrtrichtung zieht (N*m bei assist = 1).
+@export var assist_align_torque: float = 9000.0
+## Ab diesem Schwimmwinkel greift das Ausrichtmoment (Grad).
+@export var assist_slip_threshold_deg: float = 15.0
+## Automatisches Gegenlenken der Lenkhilfe (Anteil des Schwimmwinkels bei assist = 1).
+@export var assist_countersteer: float = 0.6
+## Ziel-Schlupfgrenze der Traktionskontrolle (Anteil des verfuegbaren Grips).
+@export var tc_grip_target: float = 0.85
+
+@export_group("Fahrwerk")
+## Federweg (m) zwischen Aufnahmepunkt und Radmitte bei voll ausgefedertem Rad.
+@export var suspension_rest_length: float = 0.35
+@export var wheel_radius: float = 0.33
+## Federrate pro Rad (N/m).
+@export var spring_stiffness: float = 32000.0
+## Daempfung beim Einfedern (N*s/m).
+@export var damping_compression: float = 2600.0
+## Daempfung beim Ausfedern (N*s/m).
+@export var damping_rebound: float = 3600.0
+## Stabilisator vorne / hinten (N/m Federwegdifferenz).
+@export var anti_roll_front: float = 14000.0
+@export var anti_roll_rear: float = 9000.0
+## Begrenzung der Radlast fuer den Grip (Vielfaches der statischen Last), z. B. bei harten Landungen.
+@export var max_load_factor: float = 2.5
+## Schwerpunkt relativ zum Ursprung (tief = stabiler).
+@export var center_of_mass_offset: Vector3 = Vector3(0.0, -0.25, 0.05)
+## Traegheitsmoment (Nick, Gier, Roll). Vector3.ZERO = automatisch aus Kollisionsform.
+@export var custom_inertia: Vector3 = Vector3(1400.0, 1800.0, 450.0)
+## Reifenkraefte werden um diesen Wert ueber dem Kontaktpunkt angesetzt (weniger Wanken/Nicken).
+@export var tire_force_height: float = 0.1
+
+@export_group("Reifen")
+## Globaler Grip-Multiplikator auf alle Untergruende.
+@export var tire_grip: float = 1.0
+## Grip-Abfall nach dem Peak: Breite in Vielfachen des Peak-Schraeglaufs.
+@export var tire_falloff_width: float = 3.0
+## Unterhalb dieses Tempos (m/s) wird der Schraeglaufwinkel stabilisiert (kein Zittern im Stand).
+@export var slip_min_speed: float = 3.0
+## Laengsgrip bei durchdrehenden / blockierten Raedern (Gleitreibung).
+@export var sliding_grip_factor: float = 0.9
+## Restquergrip wenn Laengskraft den Reibungskreis voll nutzt.
+@export var min_lateral_share: float = 0.45
+## Quergrip-Faktor bei durchdrehenden Raedern.
+@export var wheelspin_lateral_factor: float = 0.9
+## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.
+@export_range(0.0, 0.5) var load_sensitivity: float = 0.15
+## Untergruende: grip (Reibwert), peak_slip (Grad), tail (Grip nach dem Peak),
+## rolling (Rollwiderstand), drag (geschwindigkeitsabh. Zusatzbremsung, Matsch).
+@export var surfaces: Dictionary = {
+	"gravel": {"grip": 1.05, "peak_slip": 8.0, "tail": 0.78, "rolling": 0.015, "drag": 0.0},
+	"mud": {"grip": 0.72, "peak_slip": 11.0, "tail": 0.85, "rolling": 0.05, "drag": 0.004},
+	"snow": {"grip": 0.5, "peak_slip": 6.0, "tail": 0.72, "rolling": 0.02, "drag": 0.0},
+}
+
+@export_group("Lenkung")
+## Maximaler Radeinschlag bei niedrigem Tempo (Grad).
+@export var max_steer_low_deg: float = 30.0
+## Maximaler Radeinschlag bei hohem Tempo (Grad).
+@export var max_steer_high_deg: float = 8.0
+## Tempo, ab dem max_steer_high gilt (km/h).
+@export var steer_high_speed_kmh: float = 130.0
+## Beim Gegenlenken darf der Einschlag bis Schwimmwinkel + Rand gehen (Grad).
+@export var countersteer_margin_deg: float = 6.0
+## Tastatur: Einlenk-Geschwindigkeit (Eingabe pro Sekunde).
+@export var key_steer_speed: float = 3.0
+## Tastatur: Rueckstell-Geschwindigkeit.
+@export var key_steer_return: float = 5.0
+## Tastatur: Einlenk-Geschwindigkeit bei hohem Tempo (Faktor).
+@export var key_steer_high_speed_factor: float = 0.5
+## Gamepad: Glaettung (1/s, hoeher = direkter).
+@export var pad_steer_smoothing: float = 25.0
+## Gamepad: Kennlinie (1 = linear, >1 = feiner um die Mitte).
+@export var pad_steer_exponent: float = 1.3
+## Tastatur: Pedal-Anlaufgeschwindigkeit (pro Sekunde).
+@export var key_pedal_speed: float = 6.0
+
+@export_group("Motor")
+## Spitzendrehmoment (N*m).
+@export var max_torque: float = 500.0
+@export var idle_rpm: float = 1000.0
+## Drehzahl beim Anfahren (Kupplung schleift).
+@export var launch_rpm: float = 4500.0
+@export var redline_rpm: float = 7500.0
+## Drehmomentkurve: Punkte (U/min, Anteil am Spitzenmoment), linear interpoliert.
+@export var torque_curve: PackedVector2Array = PackedVector2Array([
+	Vector2(1000, 0.5), Vector2(3000, 0.7), Vector2(4500, 0.95),
+	Vector2(5500, 1.0), Vector2(6500, 1.0), Vector2(7500, 0.82)])
+## Anteil des Drehmoments, der vom Turbo kommt.
+@export_range(0.0, 1.0) var turbo_share: float = 0.4
+## Turbo setzt zwischen diesen Drehzahlen ein.
+@export var turbo_start_rpm: float = 2800.0
+@export var turbo_full_rpm: float = 4300.0
+## Turbo-Aufbau/-Abbau pro Sekunde.
+@export var turbo_spool_rate: float = 2.2
+@export var turbo_dump_rate: float = 6.0
+## Motorbremse (N*m bei Nenndrehzahl).
+@export var engine_brake_torque: float = 70.0
+
+@export_group("Antrieb")
+## Gangübersetzungen (1..n).
+@export var gear_ratios: PackedFloat32Array = PackedFloat32Array([3.0, 2.42, 1.96, 1.58, 1.28])
+@export var reverse_ratio: float = 3.2
+## Hoechstgeschwindigkeit rueckwaerts (km/h).
+@export var reverse_max_kmh: float = 30.0
+@export var final_drive: float = 4.0
+@export var drivetrain_efficiency: float = 0.9
+## Anteil der Antriebskraft auf der Vorderachse (0.4 = 40/60).
+@export_range(0.0, 1.0) var front_drive_share: float = 0.4
+@export var shift_up_rpm: float = 7100.0
+@export var shift_down_rpm: float = 3800.0
+## Zugkraftunterbrechung beim Hochschalten (s).
+@export var shift_time: float = 0.15
+
+@export_group("Bremsen")
+## Gesamtbremskraft (N).
+@export var max_brake_force: float = 12500.0
+## Anteil vorne.
+@export_range(0.0, 1.0) var brake_bias_front: float = 0.62
+## Handbremskraft hinten gesamt (N); blockiert die Hinterraeder normalerweise.
+@export var handbrake_force: float = 9000.0
+## Haltekraft im Stand ohne Gas (verhindert Wegrollen/Kriechen), Anteil der Radlast pro m/s.
+@export var standstill_hold: float = 0.6
+## Quergrip hinten bei voll gezogener Handbremse (Faktor).
+@export var handbrake_lateral_factor: float = 0.3
+
+@export_group("Aerodynamik")
+## Luftwiderstand F = c * v^2.
+@export var drag_coefficient: float = 0.5
+## Abtrieb F = c * v^2 (grosser Heckfluegel).
+@export var downforce_coefficient: float = 0.6
+
+@export_group("Diverses")
+## Ab diesem Schwimmwinkel gilt das Auto als driftend (Grad).
+@export var drift_threshold_deg: float = 12.0
+## Mindesttempo fuer is_drifting (km/h).
+@export var drift_min_speed_kmh: float = 20.0
+
+
+class Wheel:
+	var name: String
+	var front: bool
+	var left: bool
+	var mount: Vector3          # lokale Position des Federbein-Aufnahmepunkts
+	var steer_node: Node3D      # bewegt sich in Y (Einfedern), dreht um Y (Lenken)
+	var spin_node: Node3D       # dreht um X (Rollen)
+	var grounded: bool = false
+	var compression: float = 0.0
+	var spring_force: float = 0.0
+	var load: float = 0.0
+	var contact: Vector3 = Vector3.ZERO
+	var normal: Vector3 = Vector3.UP
+	var surface: String = "gravel"
+	var spin_angle: float = 0.0
+	var spinning: bool = false
+	var long_speed: float = 0.0
+
+
+var _wheels: Array[Wheel] = []
+var _static_load: float = 2700.0
+var _wheelbase: float = 2.55
+var _steer_angle: float = 0.0      # Radeinschlag (rad), + = rechts
+var _reversing: bool = false
+var _reverse_timer: float = 0.0
+var _shift_timer: float = 0.0
+var _keyboard_mode: bool = true
+
+
+func _ready() -> void:
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = center_of_mass_offset
+	if custom_inertia != Vector3.ZERO:
+		inertia = custom_inertia
+	can_sleep = false
+	max_rpm = redline_rpm
+	rpm = idle_rpm
+	_static_load = mass * 9.8 / 4.0
+	for n in WHEEL_NAMES:
+		var node := get_node("Wheels/" + n) as Node3D
+		var w := Wheel.new()
+		w.name = n
+		w.front = n.begins_with("F")
+		w.left = n.ends_with("L")
+		w.mount = node.position
+		w.steer_node = node.get_node("Steer") as Node3D
+		w.spin_node = node.get_node("Steer/Spin") as Node3D
+		_wheels.append(w)
+	_wheelbase = absf(_wheels[0].mount.z - _wheels[2].mount.z)
+
+
+func _input(event: InputEvent) -> void:
+	# Eingabegeraet erkennen: Tastatur -> Lenkung mit Rate-Limit, Gamepad -> direkt.
+	if event is InputEventKey:
+		_keyboard_mode = true
+	elif event is InputEventJoypadMotion:
+		if absf((event as InputEventJoypadMotion).axis_value) > 0.25:
+			_keyboard_mode = false
+	elif event is InputEventJoypadButton:
+		_keyboard_mode = false
+
+
+func _physics_process(delta: float) -> void:
+	if use_player_input:
+		_read_player_input(delta)
+	max_rpm = redline_rpm
+
+	var b := global_transform.basis
+	var up := b.y
+	var fwd_body := -b.z
+	var com_global := global_position + b * center_of_mass
+	var vel := linear_velocity
+	var local_v := b.inverse() * vel
+	var fwd_speed := -local_v.z
+	var planar_speed := Vector2(local_v.x, local_v.z).length()
+	speed_kmh = vel.length() * MS_TO_KMH
+
+	# Schwimmwinkel
+	var beta := 0.0
+	if planar_speed > 1.0:
+		beta = atan2(local_v.x, fwd_speed)
+	slip_angle_deg = rad_to_deg(beta)
+	is_drifting = absf(slip_angle_deg) > drift_threshold_deg and speed_kmh > drift_min_speed_kmh \
+			and absf(slip_angle_deg) < 150.0
+
+	# --- Lenkung -----------------------------------------------------------
+	var speed_t := clampf(absf(fwd_speed) * MS_TO_KMH / steer_high_speed_kmh, 0.0, 1.0)
+	var max_angle := lerpf(max_steer_low_deg, max_steer_high_deg, speed_t)
+	var beta_fwd_deg := 0.0
+	if fwd_speed > 2.0:
+		beta_fwd_deg = clampf(slip_angle_deg, -90.0, 90.0)
+		# Gegenlenken (in Richtung des Rutschens) darf ueber das Tempo-Limit hinaus.
+		if input_steer != 0.0 and signf(input_steer) == signf(beta_fwd_deg):
+			max_angle = maxf(max_angle, minf(absf(beta_fwd_deg) + countersteer_margin_deg, max_steer_low_deg))
+	var steer_deg := input_steer * max_angle
+	var driver_steer_rad := deg_to_rad(steer_deg)
+	if fwd_speed > 3.0:
+		steer_deg += steering_assist * (1.0 - input_handbrake) * assist_countersteer * beta_fwd_deg
+	steer_deg = clampf(steer_deg, -max_steer_low_deg, max_steer_low_deg)
+	_steer_angle = deg_to_rad(steer_deg)
+
+	# --- Rueckwaerts-Logik -------------------------------------------------
+	if not _reversing:
+		if fwd_speed < 0.8 and input_brake > 0.2 and input_throttle < 0.1:
+			_reverse_timer += delta
+			if _reverse_timer > 0.3:
+				_reversing = true
+		else:
+			_reverse_timer = 0.0
+	elif input_throttle > 0.1 or fwd_speed > 1.5:
+		_reversing = false
+		_reverse_timer = 0.0
+	var drive_input := input_throttle
+	var brake_input := input_brake
+	if _reversing:
+		drive_input = input_brake
+		brake_input = input_throttle
+
+	# --- Motor + Getriebe --------------------------------------------------
+	var drive_force := _update_drivetrain(delta, fwd_speed, drive_input)
+
+	# --- Raeder: Raycasts --------------------------------------------------
+	var space := get_world_3d().direct_space_state
+	var ray_len := suspension_rest_length + wheel_radius
+	var counts := {}
+	wheels_on_ground = 0
+	for w in _wheels:
+		var from := global_transform * w.mount
+		var q := PhysicsRayQueryParameters3D.create(from, from - up * ray_len, 1, [get_rid()])
+		var hit := space.intersect_ray(q)
+		var prev := w.compression
+		if hit.is_empty():
+			w.grounded = false
+			w.compression = 0.0
+			w.spring_force = 0.0
+			continue
+		w.grounded = true
+		wheels_on_ground += 1
+		w.contact = hit.position
+		w.normal = hit.normal
+		w.compression = clampf(ray_len - from.distance_to(hit.position), 0.0, ray_len)
+		var comp_vel := (w.compression - prev) / delta
+		var damping := damping_compression if comp_vel > 0.0 else damping_rebound
+		w.spring_force = maxf(spring_stiffness * w.compression + damping * comp_vel, 0.0)
+		var col: Object = hit.collider
+		w.surface = str(col.get_meta("surface", "gravel")) if col != null else "gravel"
+		if not surfaces.has(w.surface):
+			w.surface = "gravel"
+		counts[w.surface] = int(counts.get(w.surface, 0)) + 1
+	is_grounded = wheels_on_ground >= 2
+	_update_current_surface(counts)
+
+	# Stabilisatoren -> Radlasten
+	for axle in [[0, 1, anti_roll_front], [2, 3, anti_roll_rear]]:
+		var wl: Wheel = _wheels[axle[0]]
+		var wr: Wheel = _wheels[axle[1]]
+		var arb := (wl.compression - wr.compression) * float(axle[2])
+		if not (wl.grounded and wr.grounded):
+			arb = 0.0
+		wl.load = maxf(wl.spring_force + arb, 0.0) if wl.grounded else 0.0
+		wr.load = maxf(wr.spring_force - arb, 0.0) if wr.grounded else 0.0
+
+	# --- Kraefte pro Rad ---------------------------------------------------
+	var hb := input_handbrake
+	for w in _wheels:
+		if not w.grounded:
+			w.spinning = false
+			continue
+		var from := global_transform * w.mount
+		# Federung am Federbein
+		apply_force(up * w.load, from - global_position)
+
+		var n := w.normal
+		var wheel_fwd := fwd_body
+		if w.front:
+			wheel_fwd = fwd_body.rotated(up, -_steer_angle)
+		wheel_fwd = (wheel_fwd - n * wheel_fwd.dot(n)).normalized()
+		var wheel_side := wheel_fwd.cross(n)
+		var pv := vel + angular_velocity.cross(w.contact - com_global)
+		var vx := pv.dot(wheel_fwd)
+		var vy := pv.dot(wheel_side)
+		w.long_speed = vx
+
+		var surf: Dictionary = surfaces[w.surface]
+		var mu := float(surf.get("grip", 1.0)) * tire_grip
+		var fz := minf(w.load, _static_load * max_load_factor)
+		# Lastempfindlichkeit: Grip waechst etwas weniger als linear mit der Last
+		var load_ratio := fz / _static_load
+		var fmax := maxf(mu * fz * (1.0 - load_sensitivity * (load_ratio - 1.0)), 0.0)
+		var low_speed := clampf(absf(vx) / 0.5, 0.0, 1.0)
+
+		# Laengskraft
+		var axle_share := front_drive_share if w.front else (1.0 - front_drive_share)
+		var drive := drive_force * axle_share * 0.5
+		if not w.front:
+			drive *= (1.0 - hb)
+		if traction_control > 0.0 and absf(drive) > fmax * tc_grip_target:
+			drive = lerpf(drive, signf(drive) * fmax * tc_grip_target, traction_control)
+		var fx := drive
+		var brake := brake_input * max_brake_force * (brake_bias_front if w.front else 1.0 - brake_bias_front) * 0.5
+		if not w.front and hb > 0.0:
+			brake += hb * handbrake_force * 0.5
+		fx -= signf(vx) * brake * low_speed
+		fx -= signf(vx) * fz * float(surf.get("rolling", 0.015)) * clampf(absf(vx) / 0.1, 0.0, 1.0)
+		if drive_input < 0.05 and planar_speed < 1.5:
+			fx -= vx * fz * standstill_hold
+		fx -= vx * float(surf.get("drag", 0.0)) * fz
+
+		# Reibungskreis
+		w.spinning = false
+		if absf(fx) > fmax:
+			fx = signf(fx) * fmax * sliding_grip_factor
+			w.spinning = true
+		var long_use := clampf(absf(fx) / maxf(fmax, 1.0), 0.0, 1.0)
+		var lat_cap := fmax * maxf(sqrt(1.0 - long_use * long_use), min_lateral_share)
+		if w.spinning:
+			lat_cap *= wheelspin_lateral_factor
+		if not w.front and hb > 0.0:
+			lat_cap *= lerpf(1.0, handbrake_lateral_factor, hb)
+
+		# Querkraft aus Schraeglaufwinkel
+		var alpha := rad_to_deg(atan2(absf(vy), maxf(absf(vx), slip_min_speed)))
+		var fy := -signf(vy) * lat_cap * _grip_curve(alpha, float(surf.get("peak_slip", 8.0)), float(surf.get("tail", 0.8)))
+
+		var f := wheel_fwd * fx + wheel_side * fy
+		apply_force(f, w.contact + up * tire_force_height - global_position)
+
+	# --- Aerodynamik -------------------------------------------------------
+	apply_central_force(-vel * vel.length() * drag_coefficient)
+	if wheels_on_ground > 0:
+		apply_central_force(-up * downforce_coefficient * fwd_speed * fwd_speed)
+
+	# --- Lenkhilfe: Uebersteuern daempfen ----------------------------------
+	# Mit gezogener Handbremse will der Fahrer das Heck bewusst rumwerfen -> Hilfe aus.
+	var assist := steering_assist * (1.0 - input_handbrake)
+	if assist > 0.0 and fwd_speed > 3.0 and is_grounded:
+		var yaw_rate := angular_velocity.dot(up)
+		var desired := -fwd_speed * tan(driver_steer_rad) / _wheelbase
+		# Mehr als der Grip hergibt, ist nicht "gewollt": Soll-Gierrate auf mu*g/v begrenzen
+		var mu_now := float((surfaces[current_surface] as Dictionary).get("grip", 1.0)) * tire_grip
+		var yaw_cap := mu_now * 9.8 / maxf(planar_speed, 1.0) * 1.15
+		desired = clampf(desired, -yaw_cap, yaw_cap)
+		var excess := yaw_rate - desired
+		if absf(yaw_rate) > absf(desired) and signf(excess) == signf(yaw_rate):
+			apply_torque(-up * excess * assist_yaw_damping * assist)
+		# Grosse Schwimmwinkel sanft zurueckholen (nicht komplett verhindern)
+		var over := smoothstep(assist_slip_threshold_deg, assist_slip_threshold_deg + 30.0, absf(beta_fwd_deg))
+		if over > 0.0:
+			apply_torque(up * -signf(beta_fwd_deg) * over * assist_align_torque * assist)
+
+	_update_wheel_visuals(delta)
 
 
 ## Setzt das Auto auf die Transform t und nullt alle Geschwindigkeiten.
@@ -22,3 +460,156 @@ func reset_to(t: Transform3D) -> void:
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
 	speed_kmh = 0.0
+	gear = 1
+	rpm = idle_rpm
+	boost = 0.0
+	is_drifting = false
+	slip_angle_deg = 0.0
+	_reversing = false
+	_shift_timer = 0.0
+	for w in _wheels:
+		w.compression = 0.0
+		w.grounded = false
+
+
+# ---------------------------------------------------------------------------
+# Intern
+# ---------------------------------------------------------------------------
+func _read_player_input(delta: float) -> void:
+	var steer_raw := Input.get_axis("steer_left", "steer_right")
+	var thr_raw := Input.get_action_strength("throttle")
+	var brk_raw := Input.get_action_strength("brake")
+	var hb_raw := Input.get_action_strength("handbrake")
+	if _keyboard_mode:
+		var speed_t := clampf(speed_kmh / steer_high_speed_kmh, 0.0, 1.0)
+		var rate := key_steer_speed * lerpf(1.0, key_steer_high_speed_factor, speed_t)
+		if steer_raw == 0.0 or signf(steer_raw) != signf(input_steer):
+			rate = key_steer_return
+		input_steer = move_toward(input_steer, steer_raw, rate * delta)
+		input_throttle = move_toward(input_throttle, thr_raw, key_pedal_speed * delta)
+		input_brake = move_toward(input_brake, brk_raw, key_pedal_speed * delta)
+	else:
+		var shaped := signf(steer_raw) * pow(absf(steer_raw), pad_steer_exponent)
+		input_steer = lerpf(input_steer, shaped, 1.0 - exp(-pad_steer_smoothing * delta))
+		input_throttle = thr_raw
+		input_brake = brk_raw
+	input_handbrake = hb_raw
+
+
+func _update_drivetrain(delta: float, fwd_speed: float, drive_input: float) -> float:
+	var n_gears := gear_ratios.size()
+	if _reversing:
+		gear = -1
+	elif gear < 1:
+		gear = 1
+	var ratio := reverse_ratio if gear == -1 else gear_ratios[gear - 1]
+	var to_rpm := ratio * final_drive * 60.0 / TAU / wheel_radius
+	var wheel_rpm := absf(fwd_speed) * to_rpm
+
+	# Automatik
+	_shift_timer = maxf(_shift_timer - delta, 0.0)
+	if gear > 0 and _shift_timer <= 0.0:
+		if wheel_rpm > shift_up_rpm and gear < n_gears:
+			gear += 1
+			_shift_timer = shift_time
+		elif gear > 1 and wheel_rpm < shift_down_rpm:
+			var lower_rpm := wheel_rpm * gear_ratios[gear - 2] / gear_ratios[gear - 1]
+			if lower_rpm < shift_up_rpm * 0.95:
+				gear -= 1
+				_shift_timer = shift_time * 0.4
+		ratio = gear_ratios[gear - 1]
+		to_rpm = ratio * final_drive * 60.0 / TAU / wheel_radius
+		wheel_rpm = absf(fwd_speed) * to_rpm
+
+	var clutch_rpm := idle_rpm + drive_input * (launch_rpm - idle_rpm)
+	var engine_rpm := maxf(wheel_rpm, clutch_rpm)
+
+	var boost_target := drive_input * smoothstep(turbo_start_rpm, turbo_full_rpm, engine_rpm)
+	var rate := turbo_spool_rate if boost_target > boost else turbo_dump_rate
+	boost = move_toward(boost, boost_target, rate * delta)
+
+	var torque := max_torque * _sample_torque(engine_rpm) * lerpf(1.0 - turbo_share, 1.0, boost) * drive_input
+	# Begrenzer weich
+	torque *= 1.0 - smoothstep(redline_rpm - 200.0, redline_rpm, wheel_rpm)
+	if _shift_timer > 0.0:
+		torque = 0.0
+	if _reversing:
+		torque *= 1.0 - smoothstep(reverse_max_kmh * 0.7, reverse_max_kmh, absf(fwd_speed) * MS_TO_KMH)
+	var force := torque * ratio * final_drive * drivetrain_efficiency / wheel_radius
+	if _reversing:
+		force = -force
+	if drive_input < 0.05 and absf(fwd_speed) > 0.5:
+		force -= signf(fwd_speed) * engine_brake_torque * ratio * final_drive / wheel_radius \
+				* clampf(wheel_rpm / redline_rpm, 0.0, 1.0)
+
+	# Anzeige-Drehzahl: bei durchdrehenden Raedern hochjubeln
+	var spin_flare := 0.0
+	for w in _wheels:
+		if w.spinning:
+			spin_flare += 400.0
+	var target_rpm := minf(engine_rpm + spin_flare * drive_input, redline_rpm)
+	rpm = lerpf(rpm, target_rpm, 1.0 - exp(-12.0 * delta))
+	return force
+
+
+func _sample_torque(engine_rpm: float) -> float:
+	var c := torque_curve
+	if c.is_empty():
+		return 1.0
+	if engine_rpm <= c[0].x:
+		return c[0].y
+	for i in range(1, c.size()):
+		if engine_rpm <= c[i].x:
+			var t := (engine_rpm - c[i - 1].x) / maxf(c[i].x - c[i - 1].x, 1.0)
+			return lerpf(c[i - 1].y, c[i].y, t)
+	return c[c.size() - 1].y
+
+
+## Normierte Seitenkraft (0..1) ueber Schraeglaufwinkel: Anstieg bis Peak, dann sanfter Abfall auf tail.
+func _grip_curve(alpha_deg: float, peak_deg: float, tail: float) -> float:
+	var a := alpha_deg / maxf(peak_deg, 0.1)
+	if a <= 1.0:
+		return sin(a * PI * 0.5)
+	var t := clampf((a - 1.0) / maxf(tire_falloff_width, 0.01), 0.0, 1.0)
+	return lerpf(1.0, tail, smoothstep(0.0, 1.0, t))
+
+
+func _update_current_surface(counts: Dictionary) -> void:
+	if counts.is_empty():
+		return
+	var best := ""
+	var best_n := 0
+	var tie := false
+	for s in counts:
+		var c: int = counts[s]
+		if c > best_n:
+			best = s
+			best_n = c
+			tie = false
+		elif c == best_n:
+			tie = true
+	if tie:
+		# Gleichstand -> Vorderraeder entscheiden
+		for w in _wheels:
+			if w.front and w.grounded:
+				best = w.surface
+				break
+	current_surface = best
+
+
+func _update_wheel_visuals(delta: float) -> void:
+	for w in _wheels:
+		if w.steer_node == null:
+			continue
+		w.steer_node.position.y = -(suspension_rest_length - w.compression)
+		if w.front:
+			w.steer_node.rotation.y = -_steer_angle
+		var omega := w.long_speed / wheel_radius
+		if w.spinning and input_throttle > 0.1:
+			omega += 25.0 * signf(w.long_speed + 0.01) * input_throttle
+		if not w.front and input_handbrake > 0.5:
+			omega = 0.0
+		if not w.grounded:
+			omega *= 0.98
+		w.spin_angle = wrapf(w.spin_angle - omega * delta, -TAU, TAU)
+		w.spin_node.rotation.x = w.spin_angle
