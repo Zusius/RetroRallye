@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 MAX_BODY = 600_000            # gepackt
-MAX_JSON = 5_000_000          # entpackt
+MAX_JSON = 2_500_000          # entpackt, reicht für rund 18 Minuten Fahrt
 MAX_PLAYERS = 5000
 GHOSTS_PER_STAGE = 10
 NAME_RE = re.compile(r"[A-Z0-9ÄÖÜ](?:[A-Z0-9ÄÖÜ \-]{0,9}[A-Z0-9ÄÖÜ\-])")
@@ -295,6 +295,7 @@ class Handler(BaseHTTPRequestHandler):
     store: Store
     limiter: Limiter
     trust_proxy = False
+    heavy = threading.Lock()   # nur ein Lauf wird gleichzeitig entpackt und geprüft, das deckelt den Speicher
 
     def log_message(self, *_):
         pass   # keine IP-Adressen in Protokollen
@@ -305,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or self.client_address[0]
         return self.client_address[0]
 
-    def body(self):
+    def read_raw(self):
         try:
             size = int(self.headers.get("Content-Length", ""))
         except ValueError:
@@ -314,6 +315,10 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(413, "too_big")
         raw = self.rfile.read(size)
         self.unread = False
+        return raw
+
+    def body(self, raw=None):
+        raw = self.read_raw() if raw is None else raw
         try:
             if self.headers.get("Content-Encoding") == "gzip":
                 d = zlib.decompressobj(31)
@@ -362,7 +367,9 @@ class Handler(BaseHTTPRequestHandler):
         if what == ("POST", "/v1/runs"):
             player = self.store.player(self.key())
             self.limiter.check("runs", player, 120, 3600)
-            return self.submit(player, self.body())
+            raw = self.read_raw()   # langsame Leitungen warten hier, nicht in der Sperre
+            with self.heavy:
+                return self.submit(player, self.body(raw))
         raise Refused(404, "not_found")
 
     def submit(self, player, run):

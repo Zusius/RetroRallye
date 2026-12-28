@@ -9,6 +9,7 @@ import socket
 import sys
 import tempfile
 import threading
+import tracemalloc
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -205,6 +206,21 @@ class Case(unittest.TestCase):
         self.assertEqual(self.raw("GET", "/v1/health"), (200, {"ok": True}))
         for s in socks:
             s.close()
+
+    def test_memory_with_many_uploads(self):
+        k = self.join("ANNA")["key"]
+        r = run(1_000_000, stage="passstrasse", ghost=ghost(1_000_000, 20000))   # fast 17 Minuten, sehr großer Lauf
+        body, h = gzip.compress(json.dumps(r).encode()), {"Authorization": "Bearer " + k, "Content-Encoding": "gzip"}
+        out = []
+        ts = [threading.Thread(target=lambda: out.append(self.raw("POST", "/v1/runs", body, h)[0])) for _ in range(6)]
+        tracemalloc.start()
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        self.assertEqual(out, [200] * 6)
+        self.assertLess(peak, 60_000_000)
+        print("Spitze bei 6 großen Uploads: %.0f MB" % (peak / 1e6))
 
     def test_same_name_at_once(self):
         out = []
