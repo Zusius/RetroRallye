@@ -32,7 +32,7 @@ var exhaust_level := 0.72
 var flutter_duck := 0.6
 var turbo_level := 2.6
 var backfire_level := 0.55
-var blowoff_level := 2.8
+var blowoff_level := 1.9
 var whine_level := 1.0
 
 static var _tab_on := PackedFloat32Array()
@@ -69,11 +69,12 @@ var _bo_dec := 0.0
 var _bo_kdec := 0.999
 var _bo_t := 0.0
 var _bo_len := 0.4
-var _bo_hp := 0.0
 # Turbo-Flattern ("sutututu", Verdichterpumpen) statt Abblasventil
 var _fl_ph := 0.0
 var _fl_tph := 0.0
 var _fl_duck := 0.0
+var _lift_bang_hi := 0.0
+var _lift_bang_t := 0.0             # Fehlzündungen erst nach dem Flattern
 
 # --- Steuerung pro Block ---
 var _rng := RandomNumberGenerator.new()
@@ -145,7 +146,7 @@ static func _build_tables() -> void:
 
 
 ## Turbo-Flattern (Gaswegnehmen) / kurzes Flattern beim Hochschalten auslösen.
-func _blowoff(amp: float, tau: float) -> void:
+func _blowoff(amp: float, tau: float, with_s: bool) -> void:
 	if amp * blowoff_level <= _bo_amp * _bo_dec:
 		return
 	_bo_amp = amp * blowoff_level
@@ -154,7 +155,7 @@ func _blowoff(amp: float, tau: float) -> void:
 	_bo_kdec = SynthUtil.decay(tau)
 	_bo_t = 0.0
 	_bo_len = tau * 3.0
-	_fl_ph = 0.0
+	_fl_ph = -0.6 if with_s else 0.0   # negative Phase = einleitendes "s"
 
 
 func _schedule_bang(delay_s: float, amp: float) -> void:
@@ -186,7 +187,7 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 		if st.gear > _last_gear and _last_gear >= 1:
 			_shift_t = 0.12
 			if _boost_peak > 0.4:
-				_blowoff(0.35 * _boost_peak, 0.09)
+				_blowoff(0.35 * _boost_peak, 0.12, false)
 			if st.rpm > 5000.0 and _rng.randf() < 0.45:
 				_schedule_bang(0.03 + _rng.randf() * 0.04, 0.5)
 		elif st.gear < _last_gear and st.gear >= 1:
@@ -204,12 +205,17 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	elif _lift_armed and thr < 0.2 and _thr_peak > 0.6:
 		_lift_armed = false
 		if _boost_peak > 0.3:
-			_blowoff(0.55 + 0.45 * _boost_peak, 0.26 + 0.14 * _boost_peak)
+			_blowoff(0.55 + 0.45 * _boost_peak, 0.3 + 0.15 * _boost_peak, true)
 		if _rpm_peak > 4800.0:
-			var hi := clampf((_rpm_peak - 4800.0) / 2400.0, 0.0, 1.0)
-			var count := 1 + int(_rng.randf() * (1.0 + 3.0 * hi))
-			count = mini(count, 4)
-			var t := 0.06 + _rng.randf() * 0.08
+			_lift_bang_t = 0.75 if _boost_peak > 0.3 else 0.06
+			_lift_bang_hi = clampf((_rpm_peak - 4800.0) / 2400.0, 0.0, 1.0)
+	if _lift_bang_t > 0.0:
+		_lift_bang_t -= dt
+		if thr > 0.3:
+			_lift_bang_t = 0.0   # wieder am Gas: kein Nachknallen
+		elif _lift_bang_t <= 0.0:
+			var count := mini(1 + int(_rng.randf() * (1.0 + 3.0 * _lift_bang_hi)), 4)
+			var t := _rng.randf() * 0.08
 			for k in count:
 				_schedule_bang(t, lerpf(1.0, 0.55, float(k) / 4.0) * (0.7 + 0.3 * _rng.randf()))
 				t += 0.045 + _rng.randf() * 0.12
@@ -228,7 +234,7 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 		p_mis = 0.12 + 0.25 * thr
 	p_mis += 0.04 * clampf(st.engine_damage - 0.3, 0.0, 1.0)
 	var p_crackle := 0.0
-	if thr < 0.1 and st.rpm > 3800.0:
+	if thr < 0.1 and st.rpm > 3800.0 and _bo_amp * _bo_dec < 0.15:
 		p_crackle = 0.035 * clampf((st.rpm - 3800.0) / 3000.0, 0.0, 1.0)
 	var p_cutpop := 0.12 if not st.misfiring else 0.3
 
@@ -261,12 +267,10 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	var wa1 := 0.03 * smoothstep(10.0, 70.0, spd) * (0.35 + 0.65 * load1) * whine_level
 	_wamp = wa1
 
-	# Turbo-Flattern: luftiges Band um ~1,1 kHz, Stoßrate fällt von ~24 auf ~10 Hz
+	# Turbo-Flattern: weiche Luftstöße, Stoßrate fällt von 10,5 auf 6,5 pro Sekunde
 	var bo_prog := clampf(_bo_t / maxf(_bo_len, 0.01), 0.0, 1.0)
-	var bocf := SynthUtil.bp(lerpf(1350.0, 950.0, bo_prog), 2.2)
-	var fl_rate := lerpf(24.0, 10.0, bo_prog)
-	var fl_hiss := _bo_t < 0.035
-	var fl_tf := lerpf(260.0, 190.0, bo_prog)
+	var fl_inc := lerpf(10.5, 6.5, bo_prog) * INV_RATE
+	var fl_top := lerpf(1500.0, 1000.0, bo_prog)
 	_bo_t += dt
 	var bo_katt := SynthUtil.decay(0.004)
 
@@ -278,7 +282,6 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	var c2b := c2.x; var c2a := c2.y; var c2c := c2.z
 	var c3b := c3.x; var c3a := c3.y; var c3c := c3.z
 	var tcb := tcf.x; var tca := tcf.y; var tcc := tcf.z
-	var bob := bocf.x; var boa := bocf.y; var boc := bocf.z
 	var inv_n := 1.0 / n
 	var d_rpm := (rpm1 - rpm0) * inv_n
 	var d_load := (load1 - load0) * inv_n
@@ -320,7 +323,6 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	var bo_att := _bo_att
 	var bo_dec := _bo_dec
 	var bo_kdec := _bo_kdec
-	var bo_hp := _bo_hp
 	var fl_ph := _fl_ph
 	var fl_tph := _fl_tph
 	var fl_duck := _fl_duck
@@ -477,22 +479,26 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 		if bo_amp * bo_dec > 0.0002:
 			bo_att *= bo_katt
 			bo_dec *= bo_kdec
-			var hpw := w - bo_hp
-			bo_hp += (w - bo_hp) * 0.2
-			var yb := bob * hpw + zb1
-			zb1 = zb2 - boa * yb
-			zb2 = -bob * hpw - boc * yb
-			fl_ph += fl_rate * INV_RATE
+			fl_ph += fl_inc
 			if fl_ph >= 1.0:
 				fl_ph -= 1.0
-			fl_tph += fl_tf * INV_RATE
+			var gate := 0.0
+			var fc := 3000.0
+			if fl_ph < 0.0:
+				gate = 0.45 * sin(fl_ph * -PI / 0.6)
+			else:
+				# "tu": weich anschwellen, Tonhöhe fällt, lang ausklingen
+				var q := 1.0 - fl_ph
+				gate = smoothstep(0.0, 0.2, fl_ph) * q * sqrt(q) * 1.5
+				fc = 450.0 + fl_top * q * q
+			# durchstimmbares Bandfilter (SVF) aufs Rauschen
+			zb1 += TAU * INV_RATE * fc * zb2
+			zb2 += TAU * INV_RATE * fc * (w - zb1 - 0.45 * zb2)
+			fl_tph += fc * 0.5 * INV_RATE
 			if fl_tph >= 1.0:
 				fl_tph -= 1.0
-			# "s" am Anfang durchgehend, danach "tu"-Stöße: harter Einsatz, schnelles Abklingen
-			var q := 1.0 - fl_ph
-			var gate := 1.0 if fl_hiss else q * q * q * minf(fl_ph * 60.0, 1.0)
-			var tu := yb * 1.1 + sin(fl_tph * TAU) * 0.35
-			o += tu * gate * bo_amp * (1.0 - bo_att) * bo_dec * 0.95
+			var tu := zb2 * 0.8 + sin(fl_tph * TAU) * 0.12
+			o += tu * gate * bo_amp * (1.0 - bo_att) * bo_dec
 
 		# --- Pegel + weicher Clip (Spitze <= 0.94)
 		o *= lvl
@@ -526,7 +532,6 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 	_th_ph = th_ph
 	_bo_att = bo_att
 	_bo_dec = bo_dec
-	_bo_hp = bo_hp
 	_fl_ph = fl_ph
 	_fl_tph = fl_tph
 	_fl_duck = fl_duck
