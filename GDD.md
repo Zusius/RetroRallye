@@ -159,6 +159,9 @@ Einstellbar in den Optionen:
 | **Schneepass** | Schnee, Eis | Serpentinen, Schneewände, Abgründe | 3 |
 
 - Etappenlänge: **2–4 Minuten**
+- **Forstweg** (gebaut, Matschwald, 3,0 km, gut 2 Minuten): Start im verschneiten Dorf, Kuppe, Abzweig auf den Feldweg, Schotter mit Sprung, Matschkehren mit Haarnadel, Vollgas über Wiesen ins Zieldorf. Die Teststrecke bleibt daneben wählbar
+- **Landschaft bis zum Horizont:** Eine Strecke soll sich wie ein echter Ort anfühlen, nicht wie ein Ausschnitt. Berge in der Ferne, dichter Wald mit hohen Bäumen, Häuser, Weiden und Holzstapel; nirgends ist ein Rand der Welt zu sehen
+- Als Nächstes: „Talrunde“ (Schotter und Matsch); „Passstraße“ ist für den Schneepass vorgemerkt
 - Jede Etappe hat **feste Bedingungen** (Untergrund, Wetter, Tageszeit), damit Zeiten vergleichbar sind
 - Eine Rallye in Version 1 = alle 6 Etappen
 
@@ -219,6 +222,7 @@ Einstellbar in den Optionen:
 
 **Menüs**
 - Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
+- Zeitjagd: Strecke wählen, mit Länge und eigener Bestzeit
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
 - Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
 - Optionen: Lautstärken (gebaut); später Steuerung, Fahrhilfen, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)

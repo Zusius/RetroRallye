@@ -22,7 +22,12 @@ ambient_light_source = 3
 tonemap_mode = 2
 fog_enabled = true
 fog_light_color = Color(0.68, 0.74, 0.8, 1)
-fog_density = 0.006
+fog_mode = 1
+fog_density = 0.62
+fog_sky_affect = 0.0
+fog_depth_curve = 0.75
+fog_depth_begin = 25.0
+fog_depth_end = 2400.0
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")

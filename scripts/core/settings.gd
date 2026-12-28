@@ -14,7 +14,7 @@ const VOLUMES := {
 }
 
 var levels := {}
-var _base_db := {}
+static var _base_db := {}          ## statisch: übersteht den Wechsel der Etappe
 
 
 ## Erst aufrufen, wenn alle Busse mit ihrer Grundlautstaerke stehen.
@@ -26,7 +26,7 @@ func _init() -> void:
 		levels[key] = clampi(int(raw), 0, MAX_LEVEL) if (raw is int or raw is float) else BASE_LEVEL
 		for bus: String in VOLUMES[key]:
 			var i := AudioServer.get_bus_index(bus)
-			if i >= 0:
+			if i >= 0 and not _base_db.has(bus):
 				_base_db[bus] = AudioServer.get_bus_volume_db(i)
 		_apply(key)
 

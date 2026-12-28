@@ -15,11 +15,10 @@ const GHOST_SCENE := "res://scenes/ghost/ghost_system.tscn"
 const CAR_AUDIO_SCENE := "res://scenes/audio/car_audio.tscn"
 const MainMenu := preload("res://scripts/ui/main_menu.gd")
 const Settings := preload("res://scripts/core/settings.gd")
+const Stages := preload("res://scripts/track/stages.gd")
 
 ## false = direkt am Start stehen (Tests).
 @export var start_in_menu: bool = true
-## Hier steht das Auto als Kulisse fuer das Hauptmenue (Streckenmeter).
-@export var menu_dist: float = 700.0
 
 ## Strafe fuer Zuruecksetzen auf die Strecke (s).
 @export var reset_penalty_sec: float = 5.0
@@ -64,7 +63,10 @@ func _ready() -> void:
 	_add_optional_scene(CAR_AUDIO_SCENE, "CarAudio")
 	_setup_menu()
 	restart_stage()
-	if start_in_menu:
+	if Stages.autostart:   # Etappe im Menue gewechselt
+		Stages.autostart = false
+		start_stage()
+	elif start_in_menu:
 		open_main_menu()
 
 
@@ -181,14 +183,15 @@ func open_main_menu() -> void:
 	var t := _track()
 	var car := _car()
 	if t and car:
-		var xf: Transform3D = t.global_transform * t.transform_at(menu_dist)
+		var xf: Transform3D = t.global_transform * t.transform_at(t.def.menu_dist)
 		xf.basis = xf.basis.orthonormalized()
 		xf.origin += xf.basis.y * reset_height
 		car.reset_to(_settled(xf))
 	var ghosts := get_node_or_null("GhostSystem")
 	if ghosts:
-		_menu.entries = ghosts.leaderboard.get_entries(ghosts.stage_id)
-		_menu.stage_name = str(ghosts.stage_id).replace("_", " ").to_upper()
+		for id: String in Stages.ORDER:
+			_menu.boards[id] = ghosts.leaderboard.get_entries(id)
+		_menu.board_stage = Stages.current
 	_menu_t = 0.0
 	_update_menu_camera(0.0)
 	_menu_cam.make_current()
@@ -204,6 +207,19 @@ func start_stage() -> void:
 	_block_reset = true
 
 
+## Andere Etappe: Szene neu laden, vorher ein Bild lang das Ladebild zeigen.
+func _on_stage_chosen(id: String) -> void:
+	if id == Stages.current:
+		start_stage()
+		return
+	_menu.show_loading(Stages.title(id))
+	for i in 3:
+		await get_tree().process_frame
+	Stages.current = id
+	Stages.autostart = true
+	get_tree().reload_current_scene()
+
+
 # --- Menue ------------------------------------------------------------------
 
 func _setup_menu() -> void:
@@ -211,7 +227,7 @@ func _setup_menu() -> void:
 	_menu.name = "MainMenu"
 	_menu.settings = Settings.new()
 	add_child(_menu)
-	_menu.start_requested.connect(start_stage)
+	_menu.start_requested.connect(_on_stage_chosen)
 	_menu.restart_requested.connect(start_stage)
 	_menu.resume_requested.connect(_resume)
 	_menu.menu_requested.connect(open_main_menu)

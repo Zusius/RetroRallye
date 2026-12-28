@@ -192,4 +192,13 @@ Von main.gd als Kind "CarAudio" instanziert; findet das Auto über `player_car`.
 Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6), SFX (−12) ← Engine (+3), Surface (−3), Impacts (−1); CoDriver (−24, Funk ist nebensächlich, Symbole tragen die Info; Pegel setzt codriver.gd) → Master. Menü-Lautstärkeregler regeln diese Busse.
 
 ### Hauptmenü und Pause
-`main.gd`: `open_main_menu()`, `start_stage()`, Export `start_in_menu` (false = Tests starten direkt am Start), `menu_dist`. Im Hauptmenü sind HUD, Beifahrer und Ghost-System aus, das Auto steht als Kulisse. `pause` hält den Baum an. `scripts/ui/main_menu.gd` zeichnet und meldet nur Signale; Bedienung über `ui_*` (X/O werden dort ergänzt) und Maus. `scripts/core/settings.gd` speichert Lautstärken in `user://settings.cfg` (0–10, 7 = Grundmischung). `scripts/ui/flip_board.gd`: gemeinsame Klapptafel-Bausteine.
+`main.gd`: `open_main_menu()`, `start_stage()`, Export `start_in_menu` (false = Tests starten direkt am Start). Im Hauptmenü sind HUD, Beifahrer und Ghost-System aus, das Auto steht als Kulisse. `pause` hält den Baum an. `scripts/ui/main_menu.gd` zeichnet und meldet nur Signale; Bedienung über `ui_*` (X/O werden dort ergänzt) und Maus. `scripts/core/settings.gd` speichert Lautstärken in `user://settings.cfg` (0–10, 7 = Grundmischung). `scripts/ui/flip_board.gd`: gemeinsame Klapptafel-Bausteine.
+
+## Etappen und Landschaft
+
+- `scripts/track/stages.gd`: alle Etappen als Daten (`DATA`, Reihenfolge `ORDER`): Verlauf, Abzweig, Hang, Zuschauer, Häuser, Gipfel, Wiesen, Platz im Hauptmenü (`menu_dist`). `Stages.current` = gebaute Etappe. Neue Etappe = neuer Eintrag.
+- `track_builder.gd` baut in `scenes/track/test_track.tscn` die Etappe `Stages.current` (Szenen- und Knotenname sind historisch). `stage_id` am Track-Knoten bestimmt Bestenliste und Ghosts.
+- Etappenwechsel: `main.gd` setzt `Stages.current` und `Stages.autostart` und lädt die Szene neu; danach startet die Etappe direkt.
+- `landscape.gd`: Gelände in drei Stufen (fein bis 55 m, 10-m-Raster bis 290 m, beide befahrbar; 50-m-Raster mit Bergen nur Kulisse), Wald, Häuser, Streckenrand. Bäume bis 24 m neben der Strecke sind fest.
+- `terrain: "valley"` (Teststrecke): Mittellinie, Geländeform und feste Hindernisse nicht ändern, sonst passen alte Zeiten und Ghosts nicht mehr.
+- Menü: Signal `start_requested(stage_id)`, `boards` = Bestenlisten je Etappe.

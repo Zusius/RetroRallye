@@ -5,5 +5,5 @@
 [node name="ChaseCamera" type="Camera3D"]
 current = true
 fov = 70.0
-far = 1000.0
+far = 4000.0
 script = ExtResource("1_cam")

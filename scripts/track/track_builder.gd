@@ -5,7 +5,7 @@ extends Node3D
 ## im Editor über @tool). Die erzeugten Knoten liegen unter "Generated" und
 ## haben keinen Owner, werden also nicht in die .tscn gespeichert.
 ##
-## Aufbau: Mittellinie aus LAYOUT (Länge, Richtungsänderung, Untergrund, Höhe)
+## Aufbau: Mittellinie aus stages.gd (Länge, Richtungsänderung, Untergrund, Höhe)
 ## -> Fahrbahn-Ribbons je Untergrund-Abschnitt (StaticBody3D mit
 ## metadata/surface) -> Gelände als Höhenfeld (Höhe abhängig vom Abstand zur
 ## Mittellinie) -> Bäume, Felsen, Strohballen, Zuschauer, Banner.
@@ -27,56 +27,9 @@ const SEED := 1986
 const TREE_MIN_EDGE_DIST := SHOULDER + 0.6   ## Mindestabstand Hindernis <-> Fahrbahnrand
 const HANG_SIDE := -1.0           ## Hangseite (links) im Schnee-Abschnitt, dort Leitplanke
 
-## Ein Eintrag = [Länge m, Richtungsänderung Grad (+ = links), Untergrund, Höhe am Ende m]
-## Die Krümmung steigt in jedem Eintrag sinusförmig an und fällt wieder ab.
-const LAYOUT := [
-	# --- Start: verschneite Landstraße mit Wechselkurven und Kuppe ---
-	[80.0, 0.0, "snow", 0.0],
-	[60.0, -35.0, "snow", 1.0],
-	[60.0, 45.0, "snow", 1.5],
-	[60.0, -45.0, "snow", 2.0],
-	[55.0, 40.0, "snow", 2.5],
-	[30.0, 0.0, "snow", 3.0],
-	[40.0, 0.0, "snow", 7.5],       # Kuppe hinauf
-	[35.0, 0.0, "snow", 4.0],       # Kuppe hinab
-	[60.0, -30.0, "snow", 3.5],
-	[50.0, 30.0, "snow", 3.0],
-	[50.0, 0.0, "snow", 3.0],       # Anfahrt Abzweig (eben)
-	# --- Abzweig: enge Linkskurve von der Straße auf den Feldweg ---
-	[35.0, 80.0, "gravel", 3.0],
-	# --- Feldweg Schotter im Wald, mittlere Kurven ---
-	[50.0, 0.0, "gravel", 3.0],
-	[80.0, -40.0, "gravel", 4.5],
-	[50.0, 0.0, "gravel", 5.5],
-	[90.0, 60.0, "gravel", 6.5],
-	[40.0, 0.0, "gravel", 6.5],
-	[35.0, -8.0, "gravel", 6.25],   # Rechts, zieht zu (sanft ...
-	[35.0, -27.0, "gravel", 6.0],   # ... dann enger)
-	[60.0, 45.0, "gravel", 5.5],
-	[40.0, 0.0, "gravel", 5.0],
-	# --- Matsch: Kehren und eine Haarnadel ---
-	[30.0, 0.0, "mud", 4.5],
-	[45.0, 90.0, "mud", 3.0],       # Linkskehre
-	[40.0, 0.0, "mud", 2.0],
-	[45.0, -100.0, "mud", 1.0],     # Rechtskehre
-	[45.0, 0.0, "mud", 0.5],
-	[55.0, 180.0, "mud", 0.0],      # Haarnadel links
-	[60.0, -20.0, "mud", -1.0],     # Ausfahrt leicht öffnend
-	[22.0, -38.0, "mud", -1.3],     # Rechts, öffnet (eng ...
-	[23.0, -17.0, "mud", -1.5],     # ... dann weiter)
-	[40.0, 0.0, "mud", -1.0],
-	[45.0, 60.0, "mud", 0.0],
-	[35.0, 0.0, "mud", 0.5],
-	# --- Ziel im Wald ---
-	[40.0, -20.0, "gravel", 0.5],
-	[90.0, 0.0, "gravel", 0.5],
-]
-const JUNCTION_SEGMENT := 11      ## erste Kurve nach der Straße = Abzweig
-const CREST_SEGMENT := 6          ## Kuppe hinauf
-const HAIRPIN_SEGMENT := 26
-const KEHRE_LEFT_SEGMENT := 22
-const KEHRE_RIGHT_SEGMENT := 24
-const GRAVEL_LEFT_SEGMENT := 15
+const Stages := preload("res://scripts/track/stages.gd")
+const Landscape := preload("res://scripts/track/landscape.gd")
+
 const STUB_LENGTH := 90.0         ## gesperrte Straßenfortsetzung hinter dem Abzweig
 const DIRTY_LENGTH := 30.0        ## vor dem Abzweig: Matsch/Schotter auf die Straße getragen
 
@@ -84,6 +37,8 @@ const SPAWN_DIST := 8.0
 const START_DIST := 20.0
 const FINISH_BEFORE_END := 20.0
 
+## Etappe aus stages.gd; im Spiel gilt Stages.current.
+@export var stage_id: String = "test_track"
 @export var rebuild_now: bool = false:
 	set(value):
 		rebuild_now = false
@@ -111,6 +66,10 @@ var _stub_forward := Vector3.FORWARD
 var _snow_b := 0.0
 var hang_end := 0.0
 var total_length := 0.0
+var def := {}                            ## Etappendaten aus stages.gd
+var layout: Array = []
+var junction_segment := 0
+var _land: Landscape
 var start_dist := START_DIST
 var finish_dist := 0.0
 
@@ -137,6 +96,8 @@ var _timer_node: Node
 
 
 func _ready() -> void:
+	if not Engine.is_editor_hint():
+		stage_id = Stages.current
 	build()
 
 
@@ -204,8 +165,8 @@ func nearest_any(px: float, pz: float) -> Dictionary:
 		"dist": dist,
 		"height": stub_points[0].y,
 		"side": 1.0 if rel.dot(right) >= 0.0 else -1.0,
-		"along": segment_start[JUNCTION_SEGMENT],
-		"index": _index_at(segment_start[JUNCTION_SEGMENT]),
+		"along": segment_start[junction_segment],
+		"index": _index_at(segment_start[junction_segment]),
 		"surface": "snow",
 		"half_width": SNOW_HALF_WIDTH,
 		"stub": true,
@@ -230,14 +191,17 @@ func build() -> void:
 	var t0 := Time.get_ticks_msec()
 	if _gen != null and is_instance_valid(_gen):
 		_gen.free()
+	def = Stages.DATA[stage_id]
+	layout = def.layout
+	junction_segment = def.junction
 	_gen = Node3D.new()
 	_gen.name = "Generated"
 	add_child(_gen)
 
 	_rng = RandomNumberGenerator.new()
-	_rng.seed = SEED
+	_rng.seed = int(def.seed)
 	_noise = FastNoiseLite.new()
-	_noise.seed = SEED
+	_noise.seed = int(def.seed)
 	_noise.frequency = 0.035
 	_noise.fractal_octaves = 3
 	tree_positions.clear()
@@ -252,8 +216,12 @@ func build() -> void:
 	rock_positions.clear()
 	obstacle_positions.clear()
 	_reserved.clear()
+	_spot_hash.clear()
+	_hashed_reserved = 0
+	_hashed_trees = 0
 
 	_compute_centerline()
+	_land = Landscape.new(self)
 	_build_materials()
 	_build_road()
 	_build_terrain()
@@ -265,7 +233,10 @@ func build() -> void:
 	_build_junction()
 	_build_cones()
 	_build_rocks()
-	_build_trees()
+	_land.build_near()
+	if def.terrain == "valley":
+		_build_trees()
+	_land.build_far()
 	_finalize_bendables()
 	if not Engine.is_editor_hint():
 		print("TrackBuilder: Strecke %.0f m in %d ms aufgebaut (%d Bäume)." % [
@@ -289,13 +260,13 @@ func _compute_centerline() -> void:
 	var dl: Array[float] = [0.0]
 	var kd := PackedFloat32Array([0.0])
 	var kh := PackedFloat32Array([0.0])
-	sample_surface.append(LAYOUT[0][2])
+	sample_surface.append(layout[0][2])
 	curvature.append(0.0)
 	var x := 0.0
 	var z := 0.0
 	var a := 0.0
 	var d := 0.0
-	for seg: Array in LAYOUT:
+	for seg: Array in layout:
 		segment_start.append(d)
 		var length: float = seg[0]
 		var turn := deg_to_rad(seg[1])
@@ -365,15 +336,15 @@ func _compute_centerline() -> void:
 			w = 1.0 - smoothstep(snow_b, snow_b + WIDTH_BLEND, di)   # Einmündung breit
 		half_widths.append(lerpf(HALF_WIDTH, SNOW_HALF_WIDTH, w))
 	_snow_b = snow_b
-	hang_start = segment_start[1] + 10.0
-	hang_end = segment_start[4] + 20.0
+	hang_start = segment_start[int(def.hang[0])] + float(def.hang[1])
+	hang_end = segment_start[int(def.hang[2])] + float(def.hang[3])
 
 	# Gesperrte Straßenfortsetzung geradeaus hinter dem Abzweig (ohne Wölbung,
 	# 3 mm unter der Etappenfahrbahn, damit diese im Überlappungsbereich oben liegt)
 	stub_points.clear()
 	_stub_curve = Curve3D.new()
 	_stub_curve.bake_interval = 1.0
-	var j := _index_at(segment_start[JUNCTION_SEGMENT])
+	var j := _index_at(segment_start[junction_segment])
 	var jf := Vector3(forwards[j].x, 0.0, forwards[j].z).normalized()
 	_stub_forward = jf
 	for k in int(STUB_LENGTH) + 1:
@@ -807,7 +778,9 @@ func _add_mesh_and_trimesh(body: StaticBody3D, mesh: ArrayMesh) -> void:
 # ---------------------------------------------------------------------
 
 func _terrain_height(px: float, pz: float, q: Dictionary) -> float:
-	var d: float = q.dist
+	if def.terrain == "open":
+		return _land.open_height(px, pz, q)
+	var d := minf(q.dist, TERRAIN_REACH)
 	# Bis FLAT_BEYOND neben dem Bankett exakt Fahrbahnrandhöhe -> bündig.
 	var base: float = q.height
 	var flat_until: float = float(q.half_width) + SHOULDER + FLAT_BEYOND
@@ -867,9 +840,11 @@ func _build_terrain() -> void:
 	var coarse := 10.0
 	var near := {}
 	var reach_cells := int(ceil(TERRAIN_REACH / coarse)) + 1
-	for i in range(0, points.size(), 4):
-		var cx := floori(points[i].x / coarse)
-		var cz := floori(points[i].z / coarse)
+	var line := points.duplicate()
+	line.append_array(stub_points)
+	for i in range(0, line.size(), 4):
+		var cx := floori(line[i].x / coarse)
+		var cz := floori(line[i].z / coarse)
 		for dz in range(-reach_cells, reach_cells + 1):
 			for dx in range(-reach_cells, reach_cells + 1):
 				near[Vector2i(cx + dx, cz + dz)] = true
@@ -940,14 +915,8 @@ func _build_terrain() -> void:
 	# Auffangboden weit unten (falls jemand über den Geländerand fliegt)
 	var under := _static_body("Underground", "mud")
 	var size := Vector3(maxp.x - minp.x + 200.0, 1.0, maxp.y - minp.y + 200.0)
-	var center := Vector3((minp.x + maxp.x) * 0.5, min_h - 30.0, (minp.y + maxp.y) * 0.5)
+	var center := Vector3((minp.x + maxp.x) * 0.5, min_h - 60.0, (minp.y + maxp.y) * 0.5)
 	under.position = center
-	var bm := BoxMesh.new()
-	bm.size = size
-	bm.material = _mats["under"]
-	var umi := MeshInstance3D.new()
-	umi.mesh = bm
-	under.add_child(umi)
 	var ucs := CollisionShape3D.new()
 	var ub := BoxShape3D.new()
 	ub.size = size
@@ -1120,17 +1089,11 @@ func _spectator_tex(variant: int, arms_up: bool) -> ImageTexture:
 
 
 func _build_spectator_zones() -> void:
-	var hairpin_mid := segment_start[HAIRPIN_SEGMENT] + LAYOUT[HAIRPIN_SEGMENT][0] * 0.5
-	var crest_end := segment_start[CREST_SEGMENT + 1]   # Kuppenscheitel
 	# [Lauflänge Mitte, Länge, Seite (0 = beide)]
-	var zones := [
-		[start_dist + 6.0, 34.0, 0],
-		[segment_start[GRAVEL_LEFT_SEGMENT] + 45.0, 24.0, 1],   # Außenseite Linkskurve Schotter
-		[hairpin_mid, 30.0, 1],                     # Außenseite Haarnadel
-		[crest_end, 26.0, 0],                       # Kuppe
-		[segment_start[2] + 30.0, 20.0, 1],        # Schnee-Wechselkurve außen
-		[finish_dist - 6.0, 34.0, 0],
-	]
+	var zones := [[start_dist + 6.0, 34.0, 0]]
+	for e: Array in def.spectators:
+		zones.append([segment_start[int(e[0])] + float(e[1]), e[2], e[3]])
+	zones.append([finish_dist - 6.0, 34.0, 0])
 	var textures: Array[ImageTexture] = []
 	for v in 12:
 		textures.append(_spectator_tex(v % 6 + (v / 6) * 1, v % 2 == 1))
@@ -1208,12 +1171,9 @@ func _build_spectator_zones() -> void:
 # ---------------------------------------------------------------------
 
 func _build_hay_bales() -> void:
-	var hairpin_mid := segment_start[HAIRPIN_SEGMENT] + LAYOUT[HAIRPIN_SEGMENT][0] * 0.5
-	var spots := [
-		[hairpin_mid, 22.0, 1.0],
-		[segment_start[KEHRE_LEFT_SEGMENT] + 30.0, 14.0, 1.0],    # Matsch-Linkskehre außen
-		[segment_start[KEHRE_RIGHT_SEGMENT] + 28.0, 14.0, -1.0],  # Matsch-Rechtskehre außen
-	]
+	var spots := []
+	for e: Array in def.hay:
+		spots.append([segment_start[int(e[0])] + float(e[1]), e[2], e[3]])
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 0.65
 	mesh.bottom_radius = 0.65
@@ -1391,8 +1351,8 @@ func _build_snow_road_furniture() -> void:
 	pole_mesh.rings = 1
 	pole_mesh.material = _mats["metal"]
 	var sign_tex := {true: _tex_curve_sign(true), false: _tex_curve_sign(false)}
-	for k in LAYOUT.size():
-		var seg: Array = LAYOUT[k]
+	for k in layout.size():
+		var seg: Array = layout[k]
 		if absf(seg[1]) < 30.0:
 			continue
 		var sd := segment_start[k] - 40.0
@@ -1578,7 +1538,9 @@ func _build_junction() -> void:
 	marshal.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	marshal.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	marshal.shaded = false
-	var mp := o + f * 19.0 + right * (outer + 1.2)
+	# Posten auf der Kurvenaußenseite
+	var out_side := 1.0 if float(layout[junction_segment][1]) > 0.0 else -1.0
+	var mp := o + f * 19.0 + right * out_side * (outer + 1.2)
 	mp.y = terrain_height_at(mp.x, mp.z)
 	marshal.position = mp + Vector3.UP * 0.88
 	root.add_child(marshal)
@@ -1749,14 +1711,38 @@ func _free_spot(p: Vector3, min_sep: float) -> bool:
 	var q := nearest_any(p.x, p.z)
 	if float(q.dist) < float(q.half_width) + TREE_MIN_EDGE_DIST:
 		return false
+	return _no_neighbor(p, min_sep)
+
+
+const HASH_CELL := 4.0
+var _spot_hash := {}              ## Rasterzelle -> Punkte aus _reserved und tree_positions
+var _hashed_reserved := 0
+var _hashed_trees := 0
+
+
+func _no_neighbor(p: Vector3, min_sep: float) -> bool:
+	while _hashed_reserved < _reserved.size():
+		_hash_point(_reserved[_hashed_reserved])
+		_hashed_reserved += 1
+	while _hashed_trees < tree_positions.size():
+		_hash_point(tree_positions[_hashed_trees])
+		_hashed_trees += 1
 	var p2 := Vector2(p.x, p.z)
-	for r in _reserved:
-		if p2.distance_to(Vector2(r.x, r.z)) < min_sep:
-			return false
-	for t in tree_positions:
-		if p2.distance_to(Vector2(t.x, t.z)) < min_sep:
-			return false
+	var c := Vector2i((p2 / HASH_CELL).floor())
+	var n := ceili(min_sep / HASH_CELL)
+	for cy in range(c.y - n, c.y + n + 1):
+		for cx in range(c.x - n, c.x + n + 1):
+			for o: Vector2 in _spot_hash.get(Vector2i(cx, cy), []):
+				if p2.distance_to(o) < min_sep:
+					return false
 	return true
+
+
+func _hash_point(p: Vector3) -> void:
+	var c := Vector2i((Vector2(p.x, p.z) / HASH_CELL).floor())
+	if not _spot_hash.has(c):
+		_spot_hash[c] = []
+	_spot_hash[c].append(Vector2(p.x, p.z))
 
 
 func _make_tree_mesh(snowy: bool) -> ArrayMesh:
@@ -1872,8 +1858,8 @@ func _build_cones() -> void:
 			spots.append(stub_points[0] + _stub_forward * 16.0 + right * lat)
 			lat += 1.6
 	# Haarnadel-Einfahrt: Außenseite (rechts)
-	var hd := segment_start[HAIRPIN_SEGMENT] - 26.0
-	while hd <= segment_start[HAIRPIN_SEGMENT] - 2.0:
+	var hd := segment_start[int(def.cones)] - 26.0
+	while hd <= segment_start[int(def.cones)] - 2.0:
 		var i := _index_at(hd)
 		spots.append(_point_at(hd) + _right_at(i) * (half_widths[i] + SHOULDER + 0.75))
 		hd += 4.0
@@ -2003,6 +1989,8 @@ func reset_props() -> void:
 		rb.sleeping = true
 	_knock_cool.clear()
 	for rec in _bendables:
+		if rec.tilt == Vector2.ZERO and not _active_bend.has(rec):
+			continue
 		rec.tilt = Vector2.ZERO
 		rec.wob_amp = 0.0
 		rec.cool = 0.0

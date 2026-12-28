@@ -81,7 +81,7 @@ static func generate(track: Node) -> Array[Dictionary]:
 				merged_any = true
 				break
 
-	var junction_d: float = track.segment_start[track.JUNCTION_SEGMENT]
+	var junction_d: float = track.segment_start[track.junction_segment]
 	for r in regions:
 		var a: int = r.a
 		var e: int = r.e

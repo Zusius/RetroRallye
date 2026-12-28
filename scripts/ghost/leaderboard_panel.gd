@@ -8,6 +8,8 @@ extends Control
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 const FlipBoard := preload("res://scripts/ui/flip_board.gd")
 
+const Stages := preload("res://scripts/track/stages.gd")
+
 const TOP := 5
 const BOARD := Rect2i(120, 104, 240, 140)
 const X_PLACE := 184           ## 2 Kacheln
@@ -39,7 +41,7 @@ func _process(delta: float) -> void:
 ## entries: Eintraege der Bestenliste (sortiert). highlight_id: aktuelle Fahrt.
 ## current_ms >= 0: aktuelle Zeit, wenn sie nicht in die Top 10 kam.
 func show_list(stage_id: String, entries: Array, highlight_id: String, new_best: bool, current_ms: int = -1) -> void:
-	_stage = stage_id.replace("_", " ").to_upper()
+	_stage = Stages.title(stage_id)
 	_new_best = new_best
 	_t = 0.0
 	_rows.clear()

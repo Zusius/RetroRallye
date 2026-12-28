@@ -1,0 +1,781 @@
+extends RefCounted
+## Landschaft um die Strecke: durchgehendes Gelände bis zu den Bergen, Wald in
+## Schichten, Häuser und Streckenrand. Arbeitet auf den Daten des TrackBuilder.
+##
+## Gelände in drei Stufen, alle aus derselben Höhenfunktion:
+##   bis 55 m   feines Raster (track_builder.gd, befahrbar)
+##   bis 290 m  mittleres Raster, 10 m (befahrbar)
+##   bis Rand   grobes Raster, 50 m, mit Bergen (nur Kulisse)
+## Eigener Zufallsgenerator: verändert nichts an der Strecke selbst.
+
+const MID := 10.0
+const MID_REACH := 290.0
+const FAR := 50.0
+const FAR_MARGIN := 2000.0
+const CHUNK := 140.0
+const TREE_LINE := 150.0
+const SOLID_TREES := 24.0         ## Bäume bis zu diesem Abstand sind fest
+
+const C_FOREST := Color(0.27, 0.38, 0.19)
+const C_MEADOW := Color(0.40, 0.48, 0.24)
+const C_SNOW := Color(0.90, 0.92, 0.97)
+const C_ROCK := Color(0.42, 0.42, 0.45)
+
+var tb: TrackBuilder
+var rng := RandomNumberGenerator.new()
+var open := false
+var _hill := FastNoiseLite.new()
+var _relief := FastNoiseLite.new()
+var _ridge := FastNoiseLite.new()
+var _dens := FastNoiseLite.new()
+var _peaks: Array = []            ## [Vector2 Mitte, Höhe, Radius]
+var _buckets := {}                ## Baumart -> Kachel -> [[Transform3D, Color], ...]
+var _meshes := {}
+var _blocked: Array = []          ## [Vector2, Radius] Grundstücke
+var _mid := {}
+var _far := {}
+
+
+func _init(builder: TrackBuilder) -> void:
+	tb = builder
+	open = tb.def.terrain == "open"
+	var sd := int(tb.def.seed)
+	rng.seed = sd + 77
+	for e: Array in [[_hill, 0.0030, 3], [_relief, 0.011, 2], [_ridge, 0.0042, 4], [_dens, 0.014, 2]]:
+		e[0].seed = sd + int(e[1] * 1e4)
+		e[0].frequency = e[1]
+		e[0].fractal_octaves = e[2]
+	_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	_make_peaks()
+
+
+## Bergkranz um die Strecke, dazu die großen Gipfel aus den Etappendaten.
+func _make_peaks() -> void:
+	var box := Rect2(_v2(tb.points[0]), Vector2.ZERO)
+	for p in tb.points:
+		box = box.expand(_v2(p))
+	var c := box.get_center()
+	var rx := box.size * 0.5 + Vector2.ONE * 1050.0
+	for k in 15:
+		var a := TAU * k / 15.0 + rng.randf_range(-0.12, 0.12)
+		_peaks.append([c + Vector2(cos(a), sin(a)) * rx * rng.randf_range(0.95, 1.2),
+			rng.randf_range(170.0, 330.0), rng.randf_range(520.0, 760.0)])
+	for e: Array in tb.def.peaks:
+		var i := tb._index_at(e[0])
+		var f := _v2(tb.forwards[i]).normalized().rotated(deg_to_rad(e[1]))
+		_peaks.append([_v2(tb.points[i]) + f * float(e[2]), e[3], 820.0])
+
+
+static func _v2(p: Vector3) -> Vector2:
+	return Vector2(p.x, p.z)
+
+
+# --- Höhe -------------------------------------------------------------------
+
+func open_height(px: float, pz: float, q: Dictionary) -> float:
+	var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.FLAT_BEYOND
+	var base: float = q.height
+	if x <= 0.0:
+		return base
+	var n := tb._noise.get_noise_2d(px, pz)
+	var fade := clampf(x / 6.0, 0.0, 1.0)
+	var near := minf(x, 40.0)
+	var h: float
+	if q.surface == "snow":
+		h = 0.65 * smoothstep(0.0, 3.0, x) - 0.3 * smoothstep(4.0, 8.0, x) + 0.03 * near + n * 0.8 * fade
+		if float(q.side) == tb.HANG_SIDE:
+			h = lerpf(h, -1.5 * smoothstep(0.0, 5.0, x) - 0.32 * near + n * 0.5 * fade, tb._hang_weight(q.along))
+	else:
+		h = 0.10 * near * smoothstep(0.0, 3.0, x) + n * 1.5 * fade
+	var rel := _relief.get_noise_2d(px, pz)
+	return base + h + (rel * 17.0 + 3.0) * smoothstep(6.0, 80.0, x)
+
+
+## Hügel und Berge, beginnen erst weit neben der Strecke.
+func _distant(p: Vector2, d: float) -> float:
+	var h := (_hill.get_noise_2dv(p) * 0.6 + 0.45) * 75.0 * smoothstep(90.0, 480.0, d)
+	var m := 0.0
+	for pk: Array in _peaks:
+		var t := 1.0 - p.distance_to(pk[0]) / float(pk[2])
+		if t > 0.0:
+			m = maxf(m, float(pk[1]) * pow(t, 1.25))
+	if m > 0.0:
+		m *= 0.72 + 0.34 * _ridge.get_noise_2dv(p)
+	return h + m * smoothstep(220.0, 620.0, d)
+
+
+func _height(px: float, pz: float, q: Dictionary) -> float:
+	return tb._terrain_height(px, pz, q) + _distant(Vector2(px, pz), q.dist)
+
+
+## 0..1: verschneit? Rund um die Schneestraße und oben auf den Bergen.
+func _snowy(p: Vector2, q: Dictionary, h: float) -> float:
+	var n := _dens.get_noise_2dv(p)
+	var s := 0.0
+	if q.surface == "snow" or q.get("stub", false):
+		s = 1.0
+	else:
+		var ahead := float(q.along) - tb._snow_b
+		s = 1.0 - smoothstep(0.0, 120.0, ahead + n * 60.0) if float(q.dist) > 30.0 else 0.0
+	return maxf(s, smoothstep(135.0, 185.0, h + n * 50.0))
+
+
+func _is_meadow(along: float) -> bool:
+	for m: Array in tb.def.meadows:
+		if along >= float(m[0]) and along <= float(m[1]):
+			return true
+	return false
+
+
+# --- Fernes Gelände ----------------------------------------------------------
+
+func build_far() -> void:
+	# Grobe Kurve reicht hier und ist zehnmal schneller
+	var curve := Curve3D.new()
+	curve.bake_interval = 12.0
+	for i in range(0, tb.points.size(), 12):
+		curve.add_point(Vector3(tb.points[i].x, 0, tb.points[i].z))
+	var box := Rect2(_v2(tb.points[0]), Vector2.ZERO)
+	for p in tb.points:
+		box = box.expand(_v2(p))
+	_mid = _grid(box.grow(MID_REACH + MID), MID, 0.0, MID_REACH, curve)
+	_far = _grid(box.grow(FAR_MARGIN), FAR, 0.0, INF, curve)
+	_grid_mesh(_mid, "Hills", 50.0, 0.9, Vector2(55.0, 78.0), true)
+	_grid_mesh(_far, "Mountains", 248.0, 7.0, Vector2(290.0, 380.0), false)
+	_far_forest()
+	_flush()
+
+
+func _query(p: Vector2, curve: Curve3D) -> Dictionary:
+	var off := curve.get_closest_offset(Vector3(p.x, 0, p.y))
+	var along := off / curve.get_baked_length() * tb.total_length
+	var i := tb._index_at(along)
+	var f := tb.forwards[i]
+	var rel := p - _v2(tb.points[i])
+	return {"dist": rel.length(), "height": tb.points[i].y, "along": along, "surface": tb.sample_surface[i],
+		"half_width": tb.half_widths[i], "side": 1.0 if rel.dot(Vector2(-f.z, f.x)) >= 0.0 else -1.0}
+
+
+func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) -> Dictionary:
+	var nx := ceili(box.size.x / step) + 1
+	var nz := ceili(box.size.y / step) + 1
+	var h := PackedFloat32Array()
+	var dist := PackedFloat32Array()
+	var col := PackedColorArray()
+	h.resize(nx * nz)
+	dist.resize(nx * nz)
+	col.resize(nx * nz)
+	for iz in nz:
+		for ix in nx:
+			var p := box.position + Vector2(ix, iz) * step
+			var k := iz * nx + ix
+			var q := _query(p, curve)
+			# Nahe der Strecke genau rechnen (Seitenstraße, Naht zum feinen Raster)
+			if float(q.dist) < 130.0:
+				q = tb.nearest_any(p.x, p.y)
+			dist[k] = q.dist
+			if float(q.dist) > reach + step * 2.0:
+				continue
+			h[k] = _height(p.x, p.y, q)
+			var snow := _snowy(p, q, h[k])
+			var n := _dens.get_noise_2dv(p * 1.7)
+			var c := C_FOREST.lerp(C_MEADOW, clampf(0.35 + n * 1.2, 0.0, 1.0) if not _is_meadow(q.along) or float(q.dist) > 160.0 else 0.85)
+			c = c.lerp(C_ROCK, smoothstep(TREE_LINE - 30.0, TREE_LINE + 40.0, h[k] + n * 60.0))
+			c = c.lerp(C_SNOW, snow)
+			c.a = snow
+			col[k] = c
+	return {"box": box, "step": step, "nx": nx, "nz": nz, "h": h, "dist": dist, "col": col}
+
+
+## Netz aus allen Zellen, die weiter als `from` von der Strecke weg liegen. Am
+## inneren Rand liegt es `sink` m tiefer, damit das feinere Gelände oben bleibt.
+func _grid_mesh(g: Dictionary, n: String, from: float, sink: float, blend: Vector2, solid: bool) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx: int = g.nx
+	var step: float = g.step
+	var dist: PackedFloat32Array = g.dist
+	var h: PackedFloat32Array = g.h
+	var col: PackedColorArray = g.col
+	var limit := MID_REACH if solid else INF
+	for iz in int(g.nz) - 1:
+		for ix in nx - 1:
+			var ids := [iz * nx + ix, iz * nx + ix + 1, (iz + 1) * nx + ix, (iz + 1) * nx + ix + 1]
+			var lo := INF
+			var hi := 0.0
+			for k: int in ids:
+				lo = minf(lo, dist[k])
+				hi = maxf(hi, dist[k])
+			if hi < from or hi > limit:
+				continue
+			var v: Array[Vector3] = []
+			for k: int in ids:
+				var y := h[k] - sink * (1.0 - smoothstep(blend.x, blend.y, dist[k]))
+				v.append(Vector3(g.box.position.x + (k % nx) * step, y, g.box.position.y + (k / nx) * step))
+			for tri: Array in [[0, 1, 2], [1, 3, 2]]:
+				var nrm := (v[tri[2]] - v[tri[0]]).cross(v[tri[1]] - v[tri[0]]).normalized()
+				var c := (col[ids[tri[0]]] + col[ids[tri[1]]] + col[ids[tri[2]]]) / 3.0
+				# Steile Wände zeigen Fels
+				if not solid and nrm.y < 0.80:
+					c = c.lerp(C_ROCK, smoothstep(0.80, 0.66, nrm.y) * 0.8)
+				c.a = 1.0
+				for t: int in tri:
+					st.set_normal(nrm)
+					st.set_color(c)
+					st.set_uv(Vector2(v[t].x, v[t].z) / (12.0 if solid else 60.0))
+					st.add_vertex(v[t])
+	var mesh := st.commit()
+	var m := tb._mat(tb._tex_noise(32, Color(0.90, 0.90, 0.90), 0.08, 41), true)
+	m.vertex_color_is_srgb = true
+	mesh.surface_set_material(0, m)
+	var mi := MeshInstance3D.new()
+	mi.name = n
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if solid:
+		var body := tb._static_body(n + "Body", "mud")
+		body.add_child(mi)
+		var cs := CollisionShape3D.new()
+		cs.shape = mesh.create_trimesh_shape()
+		body.add_child(cs)
+	else:
+		tb._gen.add_child(mi)
+
+
+## [Höhe, Schnee 0..1, Abstand] aus einem Raster
+func _sample(g: Dictionary, p: Vector2) -> Vector3:
+	var u: Vector2 = (p - g.box.position) / float(g.step)
+	var ix := clampi(int(u.x), 0, int(g.nx) - 2)
+	var iz := clampi(int(u.y), 0, int(g.nz) - 2)
+	var fx := u.x - ix
+	var fz := u.y - iz
+	var k: int = iz * int(g.nx) + ix
+	var nx: int = g.nx
+	var h: PackedFloat32Array = g.h
+	return Vector3(lerpf(lerpf(h[k], h[k + 1], fx), lerpf(h[k + nx], h[k + nx + 1], fx), fz), g.col[k].a, g.dist[k])
+
+
+# --- Wald -------------------------------------------------------------------
+
+func _far_forest() -> void:
+	# Zwischen 30 und 280 m: einzelne Bäume
+	var box: Rect2 = _mid.box
+	var step := 10.5
+	var y := box.position.y
+	while y < box.end.y:
+		var x := box.position.x
+		while x < box.end.x:
+			var p := Vector2(x + rng.randf_range(-4.5, 4.5), y + rng.randf_range(-4.5, 4.5))
+			x += step
+			var s := _sample(_mid, p)
+			var lo := 40.0 if open else 52.0
+			if s.z < lo or s.z > MID_REACH - 15.0:
+				continue
+			var dens := _dens.get_noise_2dv(p) + (0.12 if open else 0.25)
+			if s.z < 60.0 or s.z < 170.0 and open:
+				var q := tb.nearest_any(p.x, p.y)
+				if float(q.dist) < lo:
+					continue
+				if q.surface == "snow" and s.z < 100.0 or _is_meadow(q.along) and s.z < 120.0:
+					dens -= 0.42
+				if float(q.dist) < 60.0:
+					s.x = tb._terrain_height(p.x, p.y, q)
+			if dens < 0.0 and rng.randf() > 0.05 or not _spot_ok(p):
+				continue
+			_tree("far", Vector3(p.x, s.x - 0.8, p.y), rng.randf_range(0.75, 1.35), s.y > 0.5)
+		y += step
+	# Dahinter bis zur Baumgrenze: Baumgruppen
+	box = (_far.box as Rect2).grow(-650.0)
+	step = 38.0
+	y = box.position.y
+	while y < box.end.y:
+		var x := box.position.x
+		while x < box.end.x:
+			var p := Vector2(x + rng.randf_range(-17, 17), y + rng.randf_range(-17, 17))
+			x += step
+			var s := _sample(_far, p)
+			if s.z < MID_REACH + 45.0 or s.x > TREE_LINE + rng.randf_range(-35, 25) or _dens.get_noise_2dv(p * 0.45) < -0.10:
+				continue
+			_tree("clump", Vector3(p.x, s.x - 2.5, p.y), rng.randf_range(0.9, 1.5), s.y > 0.5)
+		y += step
+
+
+func _spot_ok(p: Vector2) -> bool:
+	for b: Array in _blocked:
+		if p.distance_to(b[0]) < float(b[1]):
+			return false
+	return true
+
+
+## Vor dem fernen Gelände: Häuser, Streckenrand, naher Wald.
+func build_near() -> void:
+	_make_meshes()
+	for e: Array in tb.def.houses:
+		_house(e)
+	for e: Array in tb.def.props:
+		_prop(e)
+	for e: Array in tb.def.fences:
+		_fence(e)
+	if open:
+		_near_forest()
+	_verge()
+
+
+func _near_forest() -> void:
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.32
+	shape.height = 4.0
+	var body := tb._static_body("Trees", "")
+	body.set_meta("bendable", true)
+	# Reihen nach Abstand zum Fahrbahnrand: [von, bis, Wahrscheinlichkeit]
+	var rows := [[2.4, 5.0, 0.24], [5.5, 9.5, 0.50], [9.5, 15.0, 0.55], [15.0, 23.0, 0.62], [23.0, 32.0, 0.60], [32.0, 41.0, 0.55]]
+	var d := 4.0
+	while d < tb.total_length - 3.0:
+		var i := tb._index_at(d)
+		var k := tb.curvature[i]
+		var snow := tb.sample_surface[i] == "snow"
+		var meadow := _is_meadow(d)
+		for side: float in [-1.0, 1.0]:
+			# Kurvenaußenseite: etwas mehr Luft zum Verzeihen
+			var room := 1.2 if absf(k) > 0.012 and signf(k) == side else 0.0
+			for r: Array in rows:
+				var chance: float = r[2]
+				if snow:
+					chance *= 0.0 if float(r[0]) < 5.0 else (0.12 if float(r[0]) < 20.0 else 0.4)
+				elif meadow:
+					chance *= 0.0 if float(r[0]) < 9.0 else (0.10 if float(r[0]) < 30.0 else 0.3)
+				if rng.randf() > chance:
+					continue
+				var p := tb._point_at(d) + tb._right_at(i) * side * (tb.half_widths[i] + room + rng.randf_range(r[0], r[1])) \
+					+ tb.forwards[i] * rng.randf_range(-2.0, 2.0)
+				var p2 := _v2(p)
+				if _dens.get_noise_2dv(p2 * 1.5) < -0.28 or not _spot_ok(p2):
+					continue
+				var q := tb.nearest_any(p.x, p.z)
+				if float(q.dist) < float(q.half_width) + 2.3 or not tb._no_neighbor(p, 2.7):
+					continue
+				p.y = tb._terrain_height(p.x, p.z, q) - 0.35
+				var kind := "spruce"
+				var roll := rng.randf()
+				if float(r[0]) < 5.0:
+					kind = "small" if roll < 0.45 else ("birch" if roll < 0.7 else "spruce")
+				elif roll < 0.22:
+					kind = "slim"
+				elif roll < 0.36:
+					kind = "birch"
+				elif roll < 0.50:
+					kind = "small"
+				elif roll < 0.53:
+					kind = "snag"
+				var solid := float(q.dist) < SOLID_TREES
+				_tree(kind, p, rng.randf_range(0.8, 1.25), q.surface == "snow", solid)
+				if solid:
+					var cs := CollisionShape3D.new()
+					cs.shape = shape
+					cs.position = p + Vector3.UP * 2.0
+					body.add_child(cs)
+				tb.tree_positions.append(p)
+		d += 3.4
+
+
+func _tree(kind: String, p: Vector3, s: float, snowy: bool, bend := false) -> void:
+	var key := kind + ("_snow" if snowy and _meshes.has(kind + "_snow") else "")
+	var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.88, 1.18), s)), p)
+	var v := rng.randf_range(0.78, 1.12)
+	var idx := _add(key, xf, Color(v * rng.randf_range(0.94, 1.1), v, v * rng.randf_range(0.88, 1.04)))
+	if bend:
+		var col := Color(0.92, 0.95, 1.0) if snowy else Color(0.16, 0.34, 0.2)
+		tb._bendables.append(tb._bend_record(p, [[_chunk_name(key, p), idx, xf]], null, col))
+
+
+func _chunk_name(key: String, p: Vector3) -> String:
+	var size := CHUNK * (6.0 if key.begins_with("clump") else 1.0)
+	return "%s_%d_%d" % [key, floori(p.x / size), floori(p.z / size)]
+
+
+func _add(key: String, xf: Transform3D, c := Color.WHITE) -> int:
+	var n := _chunk_name(key, xf.origin)
+	if not _buckets.has(n):
+		_buckets[n] = [key, []]
+	_buckets[n][1].append([xf, c])
+	return _buckets[n][1].size() - 1
+
+
+## Alles Gesammelte als MultiMeshes anlegen, je Kachel eines (wird einzeln ausgeblendet).
+func _flush() -> void:
+	var root := Node3D.new()
+	root.name = "Landscape"
+	tb._gen.add_child(root)
+	for n: String in _buckets:
+		var key: String = _buckets[n][0]
+		var list: Array = _buckets[n][1]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _meshes[key]
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i][0])
+			mm.set_instance_color(i, list[i][1])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = n
+		mmi.multimesh = mm
+		if key.begins_with("far") or key.begins_with("clump") or key.begins_with("tuft"):
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key.begins_with("tuft"):
+			mmi.visibility_range_end = 130.0 + CHUNK * 0.7
+		root.add_child(mmi)
+		tb._mm_by_name[n] = mm
+	_buckets.clear()
+
+
+# --- Formen -----------------------------------------------------------------
+
+func _make_meshes() -> void:
+	var trunk := tb._mat(tb._tex_noise(16, Color(0.36, 0.25, 0.16), 0.10, 7), true)
+	var bark := tb._mat(_tex_birch(), true)
+	var green := tb._mat(tb._tex_crown(false), true)
+	var white := tb._mat(tb._tex_crown(true), true)
+	var leaf := tb._mat(tb._tex_noise(16, Color(0.52, 0.55, 0.20), 0.09, 43), true)
+	var gold := tb._mat(tb._tex_noise(16, Color(0.74, 0.70, 0.66), 0.10, 44), true)
+	for w: Array in [["", green], ["_snow", white]]:
+		var m: Material = w[1]
+		# [Radius unten, Höhe, Unterkante] je Kegel
+		_meshes["spruce" + w[0]] = _conifer(0.34, 3.4, [[2.9, 4.6, 2.0], [2.4, 4.4, 4.6], [1.8, 4.0, 7.3], [1.15, 3.6, 10.0]], 7, trunk, m)
+		_meshes["slim" + w[0]] = _conifer(0.30, 5.0, [[2.0, 4.6, 3.6], [1.75, 4.6, 6.6], [1.4, 4.4, 9.8], [1.05, 4.2, 12.9], [0.65, 3.6, 15.8]], 6, trunk, m)
+		_meshes["small" + w[0]] = _conifer(0.20, 1.6, [[1.5, 3.2, 0.9], [1.05, 2.8, 2.9]], 6, trunk, m)
+		_meshes["far" + w[0]] = _conifer(0.0, 0.0, [[2.8, 7.5, 0.8], [1.8, 7.5, 6.6]], 5, trunk, m)
+		var cl := SurfaceTool.new()
+		cl.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 7:
+			var a := k * 2.4
+			var r := 4.0 + 4.6 * sqrt(float(k))
+			cl.append_from(_cone(4.6, 14.0 + (k * 5) % 7, 4), 0, Transform3D(Basis(), Vector3(cos(a) * r, 7.0, sin(a) * r)))
+		var cm := cl.commit()
+		cm.surface_set_material(0, m)
+		_meshes["clump" + w[0]] = cm
+	for w: Array in [["", leaf], ["_snow", gold]]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var ball := SphereMesh.new()
+		ball.radius = 1.0
+		ball.height = 2.0
+		ball.radial_segments = 6
+		ball.rings = 3
+		for b: Array in [[0.0, 6.4, 0.0, 2.1, 2.3], [1.0, 5.0, 0.5, 1.5, 1.5], [-0.9, 5.4, -0.6, 1.5, 1.6], [0.1, 8.6, 0.1, 1.35, 1.7]]:
+			st.append_from(ball, 0, Transform3D(Basis().scaled(Vector3(b[3], b[4], b[3])), Vector3(b[0], b[1], b[2])))
+		_meshes["birch" + w[0]] = _with_trunk(st, w[1], 0.17, 6.0, bark)
+	var sn := SurfaceTool.new()
+	sn.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b: Array in [[0.9, 4.2, 0.9], [-0.8, 5.4, -1.0], [0.6, 6.3, 0.8]]:
+		var br := BoxMesh.new()
+		br.size = Vector3(1.6, 0.1, 0.1)
+		sn.append_from(br, 0, Transform3D(Basis(Vector3.BACK, b[2] * 0.5).rotated(Vector3.UP, b[1]), Vector3(b[0] * 0.6, b[1], 0)))
+	_meshes["snag"] = _with_trunk(sn, trunk, 0.26, 8.0, trunk)
+	for t: Array in [["tuft", Color(0.42, 0.50, 0.20), 1.1], ["tuft_fern", Color(0.24, 0.42, 0.17), 1.3], ["tuft_dry", Color(0.66, 0.56, 0.32), 1.0]]:
+		var m := tb._mat(_tex_tuft(t[1], t[0] == "tuft_fern"), true)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for a in [0.3, 0.3 + PI / 2.0]:
+			var x: Vector3 = Vector3(cos(a), 0, sin(a)) * float(t[2]) * 0.5
+			var u := Vector3.UP * float(t[2]) * 0.62
+			for v: Array in [[-x, 0, 1], [x, 1, 1], [x + u, 1, 0], [-x, 0, 1], [x + u, 1, 0], [-x + u, 0, 0]]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(v[1], v[2]))
+				st.add_vertex(v[0])
+		var mesh := st.commit()
+		mesh.surface_set_material(0, m)
+		_meshes[t[0]] = mesh
+
+
+func _cone(r: float, h: float, seg: int) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = 0.0
+	c.bottom_radius = r
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 0
+	c.cap_top = false
+	return c
+
+
+func _conifer(tr: float, th: float, cones: Array, seg: int, trunk: Material, crown: Material) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in cones.size():
+		var c: Array = cones[k]
+		st.append_from(_cone(c[0], c[1], seg), 0, Transform3D(Basis(Vector3.UP, k * 0.5), Vector3(0, float(c[2]) + float(c[1]) * 0.5, 0)))
+	if tr <= 0.0:
+		var m := st.commit()
+		m.surface_set_material(0, crown)
+		return m
+	return _with_trunk(st, crown, tr, th, trunk)
+
+
+func _with_trunk(crown_st: SurfaceTool, crown: Material, r: float, h: float, trunk: Material) -> ArrayMesh:
+	var mesh := crown_st.commit()
+	mesh.surface_set_material(0, crown)
+	var c := CylinderMesh.new()
+	c.top_radius = r * 0.7
+	c.bottom_radius = r
+	c.height = h
+	c.radial_segments = 5
+	c.rings = 0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.append_from(c, 0, Transform3D(Basis(), Vector3(0, h * 0.5, 0)))
+	st.commit(mesh)
+	mesh.surface_set_material(1, trunk)
+	return mesh
+
+
+func _tex_birch() -> ImageTexture:
+	var r := tb._px_rng(47)
+	var img := Image.create(8, 32, false, Image.FORMAT_RGBA8)
+	for y in 32:
+		for x in 8:
+			img.set_pixel(x, y, tb._vary(Color(0.86, 0.85, 0.80) if r.randf() > 0.2 else Color(0.2, 0.19, 0.18), r, 0.04))
+	return tb._img_tex(img)
+
+
+func _tex_tuft(base: Color, fern: bool) -> ImageTexture:
+	var r := tb._px_rng(53 + int(base.r * 100.0))
+	var img := Image.create(16, 10, false, Image.FORMAT_RGBA8)
+	img.fill(Color(base.r, base.g, base.b, 0.0))
+	for b in (9 if fern else 11):
+		var x := r.randf_range(3.0, 13.0)
+		var lean := (x - 8.0) * (0.16 if fern else 0.07) + r.randf_range(-0.1, 0.1)
+		var h := r.randi_range(5, 10)
+		for y in h:
+			var px := clampi(int(x + lean * y), 0, 15)
+			img.set_pixel(px, 9 - y, Color(tb._vary(base * (0.75 + 0.05 * y), r, 0.05), 1.0))
+			if fern and y > 2 and px < 15:
+				img.set_pixel(px + 1, 9 - y, Color(tb._vary(base, r, 0.05), 1.0))
+	return tb._img_tex(img)
+
+
+# --- Streckenrand -------------------------------------------------------------
+
+## Gras, Farn und trockene Halme neben der Fahrbahn (nur Optik).
+func _verge() -> void:
+	var d := 2.0
+	while d < tb.total_length - 2.0:
+		var i := tb._index_at(d)
+		var surf := tb.sample_surface[i]
+		for side: float in [-1.0, 1.0]:
+			for k in (1 if surf == "snow" else 3):
+				if surf == "snow" and rng.randf() > 0.35:
+					continue
+				var lat := tb.half_widths[i] + 1.15 + 9.0 * pow(rng.randf(), 1.8)
+				var p := tb._point_at(d) + tb._right_at(i) * side * lat + tb.forwards[i] * rng.randf_range(-1.0, 1.0)
+				var q := tb.nearest_any(p.x, p.z)
+				if float(q.dist) < float(q.half_width) + 1.05 or not _spot_ok(_v2(p)):
+					continue
+				p.y = tb._terrain_height(p.x, p.z, q) - 0.06
+				var kind := "tuft_dry" if surf == "snow" or rng.randf() < 0.12 else ("tuft_fern" if rng.randf() < 0.35 and not _is_meadow(d) else "tuft")
+				var s := rng.randf_range(0.65, 1.35)
+				var v := rng.randf_range(0.8, 1.1)
+				_add(kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), p), Color(v, v, v))
+		d += 2.0
+
+
+func _site(d: float, side: float, lat: float) -> Transform3D:
+	var i := tb._index_at(d)
+	var p := tb._point_at(d) + tb._right_at(i) * side * lat
+	p.y = tb.terrain_height_at(p.x, p.z)
+	# -Z zeigt zur Straße
+	return Transform3D(Basis.looking_at(-tb._right_at(i) * side, Vector3.UP), p)
+
+
+func _box(root: Node3D, c: Vector3, s: Vector3, m: Material) -> void:
+	var b := BoxMesh.new()
+	b.size = s
+	b.material = m
+	var mi := MeshInstance3D.new()
+	mi.mesh = b
+	mi.position = c
+	root.add_child(mi)
+
+
+func _roof(root: Node3D, y: float, s: Vector3, m: Material) -> void:
+	var b := PrismMesh.new()
+	b.size = s
+	b.material = m
+	var mi := MeshInstance3D.new()
+	mi.mesh = b
+	mi.position = Vector3(0, y + s.y * 0.5, 0)
+	root.add_child(mi)
+
+
+func _solid(xf: Transform3D, c: Vector3, s: Vector3) -> void:
+	var body := tb._static_body("Building", "")
+	var cs := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = s
+	cs.shape = b
+	cs.transform = xf * Transform3D(Basis(), c)
+	body.add_child(cs)
+
+
+func _house(e: Array) -> void:
+	var xf := _site(e[0], e[1], e[2])
+	var kind: String = e[3]
+	var snow := tb.surface_at(e[0]) == "snow"
+	var root := Node3D.new()
+	root.name = "House"
+	root.transform = xf
+	tb._gen.add_child(root)
+	var wood := tb._mat(tb._tex_noise(16, Color(0.36, 0.25, 0.17), 0.05, 61))
+	var plaster := tb._mat(tb._tex_noise(16, [Color(0.88, 0.85, 0.78), Color(0.80, 0.70, 0.52), Color(0.72, 0.78, 0.76)][rng.randi_range(0, 2)], 0.03, 62))
+	var tiles := tb._mat(tb._tex_noise(16, Color(0.88, 0.91, 0.97) if snow else Color(0.52, 0.22, 0.16), 0.05, 63))
+	var glass := tb._mat(tb._tex_noise(4, Color(0.95, 0.80, 0.42) if rng.randf() < 0.6 else Color(0.20, 0.24, 0.32), 0.03, 64))
+	var stone := tb._mat(tb._tex_noise(16, Color(0.48, 0.47, 0.46), 0.08, 65))
+	var w := 9.0
+	var l := 11.0
+	match kind:
+		"house":
+			_box(root, Vector3(0, 1.3, 0), Vector3(w, 5.0, l), plaster)
+			_box(root, Vector3(0, 4.9, 0), Vector3(w + 0.1, 2.2, l + 0.1), wood)
+			_roof(root, 6.0, Vector3(w + 1.6, 3.8, l + 1.6), tiles)
+			_box(root, Vector3(1.8, 8.6, 2.0), Vector3(0.9, 2.6, 0.9), stone)
+			for sz: float in [-1.0, 1.0]:
+				_box(root, Vector3(0, 1.0, sz * (l * 0.5 + 0.03)), Vector3(1.2, 2.2, 0.1), wood)
+				for x in [-2.8, 2.8]:
+					_box(root, Vector3(x, 1.9, sz * (l * 0.5 + 0.03)), Vector3(1.2, 1.2, 0.1), glass)
+					_box(root, Vector3(x * 0.6, 5.0, sz * (l * 0.5 + 0.08)), Vector3(1.0, 1.1, 0.1), glass)
+			for sx: float in [-1.0, 1.0]:
+				for z in [-3.2, 0.0, 3.2]:
+					_box(root, Vector3(sx * (w * 0.5 + 0.03), 1.9, z), Vector3(0.1, 1.2, 1.2), glass)
+			_solid(xf, Vector3(0, 2.5, 0), Vector3(w, 7.0, l))
+		"barn":
+			w = 10.0
+			l = 15.0
+			_box(root, Vector3(0, 0.0, 0), Vector3(w + 0.2, 2.4, l + 0.2), stone)
+			_box(root, Vector3(0, 2.8, 0), Vector3(w, 4.6, l), wood)
+			_roof(root, 5.1, Vector3(w + 1.8, 4.4, l + 1.4), tiles)
+			for sz: float in [-1.0, 1.0]:
+				_box(root, Vector3(0, 1.9, sz * (l * 0.5 + 0.12)), Vector3(3.8, 3.8, 0.1), tb._mat(tb._tex_noise(8, Color(0.24, 0.16, 0.11), 0.03, 66)))
+			_solid(xf, Vector3(0, 2.0, 0), Vector3(w, 6.4, l))
+		"hut":
+			w = 5.0
+			l = 6.0
+			_box(root, Vector3(0, 0.9, 0), Vector3(w, 3.8, l), wood)
+			_roof(root, 2.8, Vector3(w + 1.4, 2.2, l + 1.2), tb._mat(tb._tex_noise(16, Color(0.24, 0.30, 0.18), 0.05, 67)))
+			_box(root, Vector3(0, 1.0, -l * 0.5 - 0.03), Vector3(1.1, 2.0, 0.1), stone)
+			_box(root, Vector3(1.6, 1.4, -l * 0.5 - 0.03), Vector3(0.9, 0.8, 0.1), glass)
+			_solid(xf, Vector3(0, 0.9, 0), Vector3(w, 3.8, l))
+		"church":
+			w = 9.0
+			l = 16.0
+			_box(root, Vector3(0, 2.5, 0), Vector3(w, 9.0, l), plaster)
+			_roof(root, 7.0, Vector3(w + 1.0, 6.0, l + 0.8), tiles)
+			_box(root, Vector3(0, 8.0, -l * 0.5 - 2.2), Vector3(5.0, 20.0, 5.0), plaster)
+			for x in [-2.53, 2.53]:
+				_box(root, Vector3(x, 15.2, -l * 0.5 - 2.2), Vector3(0.1, 2.0, 1.2), wood)
+			_box(root, Vector3(0, 15.2, -l * 0.5 - 4.73), Vector3(1.2, 2.0, 0.1), wood)
+			var spire := MeshInstance3D.new()
+			spire.mesh = _cone(4.1, 12.0, 4)
+			(spire.mesh as CylinderMesh).material = tb._mat(tb._tex_noise(16, Color(0.27, 0.34, 0.36), 0.04, 68))
+			spire.transform = Transform3D(Basis(Vector3.UP, PI / 4.0), Vector3(0, 24.0, -l * 0.5 - 2.2))
+			root.add_child(spire)
+			for z in [-4.5, 0.0, 4.5]:
+				for sx: float in [-1.0, 1.0]:
+					_box(root, Vector3(sx * (w * 0.5 + 0.03), 3.6, z), Vector3(0.1, 3.0, 1.1), glass)
+			_solid(xf, Vector3(0, 4.0, -2.0), Vector3(w, 12.0, l + 4.0))
+	_blocked.append([_v2(xf.origin), maxf(w, l) * 0.5 + 4.5])
+	tb._reserved.append(xf.origin)
+
+
+func _prop(e: Array) -> void:
+	var xf := _site(e[0], e[1], e[2])
+	var root := Node3D.new()
+	root.name = "Prop"
+	root.transform = xf
+	tb._gen.add_child(root)
+	if e[3] == "logs":
+		# Holzpolter, längs zur Strecke
+		var bark := tb._mat(tb._tex_noise(16, Color(0.40, 0.28, 0.18), 0.08, 71))
+		var log_mesh := CylinderMesh.new()
+		log_mesh.top_radius = 0.3
+		log_mesh.bottom_radius = 0.3
+		log_mesh.height = 6.0
+		log_mesh.radial_segments = 7
+		log_mesh.rings = 0
+		log_mesh.material = bark
+		var cut := CylinderMesh.new()
+		cut.top_radius = 0.24
+		cut.bottom_radius = 0.24
+		cut.height = 6.05
+		cut.radial_segments = 7
+		cut.rings = 0
+		cut.material = tb._mat(tb._tex_noise(8, Color(0.80, 0.64, 0.40), 0.05, 72))
+		for row in 3:
+			for k in 5 - row:
+				for m: Mesh in [log_mesh, cut]:
+					var mi := MeshInstance3D.new()
+					mi.mesh = m
+					mi.transform = Transform3D(Basis(Vector3.BACK, PI / 2.0), Vector3(rng.randf_range(-0.25, 0.25) if m == log_mesh else 0.0, 0.3 + row * 0.53, (k - (4 - row) * 0.5) * 0.62))
+					if m == cut:
+						mi.position.x = (root.get_child(root.get_child_count() - 1) as Node3D).position.x
+					root.add_child(mi)
+		_solid(xf, Vector3(0, 0.8, 0), Vector3(6.0, 1.7, 3.0))
+		_blocked.append([_v2(xf.origin), 4.6])
+	else:
+		# Hochsitz
+		var wood := tb._mat(tb._tex_noise(8, Color(0.42, 0.31, 0.20), 0.06, 73))
+		for x in [-0.9, 0.9]:
+			for z in [-0.9, 0.9]:
+				_box(root, Vector3(x, 2.2, z), Vector3(0.16, 5.0, 0.16), wood)
+		_box(root, Vector3(0, 4.7, 0), Vector3(2.2, 0.15, 2.2), wood)
+		_box(root, Vector3(0, 5.2, -1.0), Vector3(2.2, 0.9, 0.1), wood)
+		for x in [-1.05, 1.05]:
+			_box(root, Vector3(x, 5.5, 0), Vector3(0.1, 1.5, 2.1), wood)
+		_box(root, Vector3(0, 6.9, 0), Vector3(2.7, 0.14, 2.7), wood)
+		for y in range(1, 9):
+			_box(root, Vector3(0, y * 0.52, 1.15), Vector3(0.8, 0.08, 0.08), wood)
+		_solid(xf, Vector3(0, 2.2, 0), Vector3(2.0, 5.0, 2.0))
+		_blocked.append([_v2(xf.origin), 3.4])
+	tb._reserved.append(xf.origin)
+
+
+## Weidezaun: Pfosten mit zwei Latten.
+func _fence(e: Array) -> void:
+	var wood := tb._mat(tb._tex_noise(8, Color(0.46, 0.37, 0.26), 0.07, 74))
+	var post := BoxMesh.new()
+	post.size = Vector3(0.16, 1.4, 0.16)
+	post.material = wood
+	var rail := BoxMesh.new()
+	rail.size = Vector3(0.06, 0.14, 1.0)
+	rail.material = wood
+	var posts: Array[Transform3D] = []
+	var rails: Array[Transform3D] = []
+	var body := tb._static_body("Fence", "")
+	var prev := Vector3.INF
+	var d: float = e[0]
+	while d <= float(e[1]):
+		var i := tb._index_at(d)
+		var p := tb._point_at(d) + tb._right_at(i) * float(e[2]) * (tb.half_widths[i] + 6.5)
+		d += 3.5
+		if not _spot_ok(_v2(p)):
+			prev = Vector3.INF
+			continue
+		p.y = tb.terrain_height_at(p.x, p.z)
+		posts.append(Transform3D(Basis(), p + Vector3.UP * 0.5))
+		tb._reserved.append(p)
+		if prev != Vector3.INF:
+			var b := Basis.looking_at(p - prev, Vector3.UP)
+			var len := p.distance_to(prev)
+			for y in [0.55, 1.0]:
+				rails.append(Transform3D(b.scaled_local(Vector3(1, 1, len)), (p + prev) * 0.5 + Vector3.UP * y))
+			var cs := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = Vector3(0.2, 1.4, len)
+			cs.shape = bs
+			cs.transform = Transform3D(b, (p + prev) * 0.5 + Vector3.UP * 0.6)
+			body.add_child(cs)
+		prev = p
+	var n := "%d" % int(e[0])
+	tb._multimesh("FencePosts" + n, post, posts)
+	tb._multimesh("FenceRails" + n, rail, rails)

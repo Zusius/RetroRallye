@@ -1,0 +1,140 @@
+extends RefCounted
+## Alle Etappen als Daten. Gebaut werden sie von track_builder.gd, die Landschaft
+## drumherum von landscape.gd.
+##
+## layout: [Länge m, Richtungsänderung Grad (+ = links), Untergrund, Höhe am Ende m];
+##   die Krümmung steigt in jedem Eintrag sinusförmig an und fällt wieder ab.
+## junction: Index der Abzweig-Kurve (davor muss die Straße eben sein).
+## hang: [Segment, + m, Segment, + m] Bereich mit Hang und Leitplanke links.
+## spectators / hay: [Segment, Versatz m, Länge m, Seite (+1 rechts, -1 links, 0 beide)].
+## cones: Hütchen vor diesem Segment.
+## terrain: "valley" = Teststrecke (Form nicht ändern, sonst passen alte Ghosts nicht),
+##   "open" = offenes, hügeliges Gelände.
+## houses / props: [Lauflänge m, Seite, Abstand zur Mitte m, Art].
+## peaks: große Gipfel [von Lauflänge m aus, Grad zur Fahrtrichtung (+ = rechts), Abstand m, Höhe m].
+## meadows: [von m, bis m] offene Wiesen statt Wald. fences: [von, bis, Seite].
+
+const ORDER := ["forstweg", "test_track"]
+
+static var current := "forstweg"
+static var autostart := false     ## nach dem Szenenwechsel direkt losfahren
+
+
+static func title(id: String) -> String:
+	return DATA[id].title if DATA.has(id) else id.replace("_", " ").to_upper()
+
+
+const DATA := {
+	"forstweg": {
+		"title": "FORSTWEG", "length_km": "3.0", "seed": 2024, "terrain": "open", "menu_dist": 2560.0,
+		"junction": 8, "hang": [1, 10.0, 4, 20.0], "cones": 25,
+		"spectators": [[2, 45.0, 24.0, 1], [6, 0.0, 26.0, 0], [17, 0.0, 24.0, 0], [18, 40.0, 24.0, 1],
+			[25, 27.5, 30.0, 1], [33, 45.0, 22.0, 1]],
+		"hay": [[25, 27.5, 22.0, 1.0], [21, 30.0, 14.0, 1.0], [23, 30.0, 14.0, -1.0], [27, 28.0, 14.0, -1.0]],
+		"houses": [[34.0, 1.0, 21.0, "house"], [62.0, 1.0, 25.0, "barn"], [92.0, 1.0, 20.0, "house"],
+			[48.0, -1.0, 21.0, "house"], [104.0, -1.0, 24.0, "house"], [76.0, -1.0, 44.0, "church"],
+			[1010.0, 1.0, 15.0, "hut"], [1890.0, -1.0, 16.0, "hut"],
+			[2470.0, 1.0, 30.0, "barn"], [2800.0, -1.0, 24.0, "barn"], [2850.0, 1.0, 23.0, "house"],
+			[2905.0, 1.0, 26.0, "house"], [2880.0, -1.0, 27.0, "house"], [2930.0, -1.0, 58.0, "church"]],
+		"props": [[760.0, 1.0, 7.5, "logs"], [905.0, -1.0, 7.5, "logs"], [980.0, 1.0, 8.0, "logs"],
+			[1330.0, 1.0, 12.0, "stand"], [1560.0, 1.0, 7.5, "logs"], [2150.0, -1.0, 8.0, "logs"],
+			[2420.0, -1.0, 13.0, "stand"], [2700.0, 1.0, 14.0, "stand"]],
+		"peaks": [[0.0, 6.0, 1350.0, 560.0], [2560.0, 200.0, 1300.0, 620.0], [2380.0, -12.0, 1450.0, 600.0],
+			[2900.0, 8.0, 1200.0, 560.0]],
+		"meadows": [[2380.0, 2700.0], [2740.0, 3100.0]],
+		"fences": [[2400.0, 2620.0, -1.0], [2500.0, 2680.0, 1.0], [2745.0, 2835.0, 1.0]],
+		"layout": [
+			# --- Dorf, verschneite Straße mit Wechselkurven und Kuppe ---
+			[150.0, 0.0, "snow", 0.0],
+			[90.0, -40.0, "snow", 1.0],
+			[90.0, 45.0, "snow", 2.0],
+			[70.0, 0.0, "snow", 3.0],
+			[80.0, -35.0, "snow", 4.0],
+			[50.0, 0.0, "snow", 8.0],       # Kuppe hinauf
+			[50.0, 0.0, "snow", 4.0],
+			[50.0, 0.0, "snow", 4.0],       # Anfahrt Abzweig (eben)
+			# --- Abzweig rechts auf den Feldweg, Schotter im Wald ---
+			[35.0, -80.0, "gravel", 4.0],
+			[80.0, 0.0, "gravel", 5.0],
+			[90.0, 50.0, "gravel", 6.0],
+			[60.0, 0.0, "gravel", 7.0],
+			[80.0, -60.0, "gravel", 8.0],
+			[120.0, 0.0, "gravel", 10.0],
+			[90.0, -45.0, "gravel", 9.0],
+			[70.0, 40.0, "gravel", 8.0],
+			[50.0, 0.0, "gravel", 11.0],    # Sprung
+			[70.0, 0.0, "gravel", 7.0],
+			[80.0, 60.0, "gravel", 6.0],
+			[60.0, -40.0, "gravel", 5.0],
+			# --- Matschkehren mit Haarnadel ---
+			[50.0, 0.0, "mud", 4.0],
+			[45.0, 100.0, "mud", 3.0],
+			[70.0, 0.0, "mud", 2.0],
+			[50.0, -110.0, "mud", 1.0],
+			[80.0, 0.0, "mud", 0.0],
+			[55.0, 170.0, "mud", -1.0],     # Haarnadel links
+			[90.0, -20.0, "mud", -1.0],
+			[45.0, -90.0, "mud", -1.0],
+			[60.0, 0.0, "mud", 0.0],
+			[50.0, 70.0, "mud", 1.0],
+			[70.0, 0.0, "mud", 1.0],
+			# --- Vollgas über Wiesen ins Zieldorf ---
+			[100.0, -35.0, "gravel", 2.0],
+			[140.0, 0.0, "gravel", 3.0],
+			[90.0, 50.0, "gravel", 3.0],
+			[120.0, 0.0, "gravel", 4.0],
+			[80.0, -60.0, "gravel", 3.0],
+			[60.0, 30.0, "gravel", 2.0],
+			[200.0, 0.0, "gravel", 2.0],
+		],
+	},
+	"test_track": {
+		"title": "TESTSTRECKE", "length_km": "1.7", "seed": 1986, "terrain": "valley", "menu_dist": 700.0,
+		"junction": 11, "hang": [1, 10.0, 4, 20.0], "cones": 26,
+		"spectators": [[15, 45.0, 24.0, 1], [26, 27.5, 30.0, 1], [7, 0.0, 26.0, 0], [2, 30.0, 20.0, 1]],
+		"hay": [[26, 27.5, 22.0, 1.0], [22, 30.0, 14.0, 1.0], [24, 28.0, 14.0, -1.0]],
+		"houses": [], "props": [], "peaks": [[0.0, 0.0, 1350.0, 430.0], [1700.0, 0.0, 1250.0, 480.0]], "meadows": [], "fences": [],
+		"layout": [
+			# --- Start: verschneite Landstraße mit Wechselkurven und Kuppe ---
+			[80.0, 0.0, "snow", 0.0],
+			[60.0, -35.0, "snow", 1.0],
+			[60.0, 45.0, "snow", 1.5],
+			[60.0, -45.0, "snow", 2.0],
+			[55.0, 40.0, "snow", 2.5],
+			[30.0, 0.0, "snow", 3.0],
+			[40.0, 0.0, "snow", 7.5],       # Kuppe hinauf
+			[35.0, 0.0, "snow", 4.0],       # Kuppe hinab
+			[60.0, -30.0, "snow", 3.5],
+			[50.0, 30.0, "snow", 3.0],
+			[50.0, 0.0, "snow", 3.0],       # Anfahrt Abzweig (eben)
+			# --- Abzweig: enge Linkskurve von der Straße auf den Feldweg ---
+			[35.0, 80.0, "gravel", 3.0],
+			# --- Feldweg Schotter im Wald, mittlere Kurven ---
+			[50.0, 0.0, "gravel", 3.0],
+			[80.0, -40.0, "gravel", 4.5],
+			[50.0, 0.0, "gravel", 5.5],
+			[90.0, 60.0, "gravel", 6.5],
+			[40.0, 0.0, "gravel", 6.5],
+			[35.0, -8.0, "gravel", 6.25],   # Rechts, zieht zu (sanft ...
+			[35.0, -27.0, "gravel", 6.0],   # ... dann enger)
+			[60.0, 45.0, "gravel", 5.5],
+			[40.0, 0.0, "gravel", 5.0],
+			# --- Matsch: Kehren und eine Haarnadel ---
+			[30.0, 0.0, "mud", 4.5],
+			[45.0, 90.0, "mud", 3.0],       # Linkskehre
+			[40.0, 0.0, "mud", 2.0],
+			[45.0, -100.0, "mud", 1.0],     # Rechtskehre
+			[45.0, 0.0, "mud", 0.5],
+			[55.0, 180.0, "mud", 0.0],      # Haarnadel links
+			[60.0, -20.0, "mud", -1.0],     # Ausfahrt leicht öffnend
+			[22.0, -38.0, "mud", -1.3],     # Rechts, öffnet (eng ...
+			[23.0, -17.0, "mud", -1.5],     # ... dann weiter)
+			[40.0, 0.0, "mud", -1.0],
+			[45.0, 60.0, "mud", 0.0],
+			[35.0, 0.0, "mud", 0.5],
+			# --- Ziel im Wald ---
+			[40.0, -20.0, "gravel", 0.5],
+			[90.0, 0.0, "gravel", 0.5],
+		],
+	},
+}
