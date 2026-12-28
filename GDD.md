@@ -234,14 +234,18 @@ Einstellbar in den Optionen:
 - Ghost-Daten der Bestzeit werden mitgespeichert
 - **Speicherformat von Anfang an online-tauglich:** Zeiten und Ghost-Daten werden so abgelegt, dass sie später unverändert hochgeladen werden können (z. B. JSON mit Etappen-ID, Spielversion, Eingabe-Replay oder Ghost-Spur)
 
-### 9.2 Später: online
+### 9.2 Online
 
+- **Freiwillig:** Ohne Zutun bleibt alles lokal. Wer mitmacht, schaltet es in den Optionen ein
+- **Name und Code statt Konto:** Der Name gehört dem, der ihn zuerst nimmt. Das Spiel meldet sich danach mit einem geheimen Schlüssel automatisch an. Ein Code zum Aufschreiben holt den Namen auf einen neuen PC. Keine E-Mail, kein Passwort; ohne Code ist ein verlorener Name nicht zu retten. Ein Login über Discord bleibt als spätere Ergänzung möglich
+- **Gespeichert werden** Name, Bestzeit je Strecke (mit Strafen und H) und der Ghost der besten Zeiten. Jeder kann seine Daten im Spiel löschen
+- **Prüfung:** Der Server rechnet nach, ob Zeit, Strafen und Ghost zusammenpassen (Tempo, Sprünge, gefahrene Länge). Das hält einfache Schummelei ab, keine entschlossenen Fälscher
+- Ohne Verbindung wartet die Bestzeit und wird später nachgereicht. Eine Tagesstrecke kann man nur am Tag selbst einreichen (mit etwas Luft für Zeitzonen)
 - **Standort:** der eigene VPS, im als Spielwiese reservierten Bereich
 - **Rahmenbedingung:** Auf dem VPS laufen bereits andere Dienste. Der Bestenlisten-Dienst muss sie unberührt lassen:
-  - eigener Container (z. B. Docker), isoliert vom Rest
+  - eigener Container, isoliert vom Rest
   - harte Grenzen für Arbeitsspeicher, CPU und Speicherplatz
-  - kleiner, schlanker Dienst (einfache HTTP-API plus kleine Datenbank wie SQLite)
-- **Offene Punkte für diese Stufe:** Spielerkennung (Name oder Login), Schutz gegen geschummelte Zeiten (z. B. Prüfen der Replays auf dem Server), Datenschutz
+  - kleiner, schlanker Dienst (HTTP-API plus SQLite, ohne fremde Pakete)
 
 ## 10. Benutzeroberfläche
 
@@ -282,7 +286,7 @@ Einstellbar in den Optionen:
 1. **Prototyp:** ein Auto, eine Teststrecke, Fahrgefühl am Gamepad abstimmen
 2. **Vertical Slice:** eine fertige Etappe im Pixel-Look mit Schaden, Beifahrer und Zeitjagd
 3. **Version 1:** beide Schauplätze, 6 Etappen, Rallye-Modus mit Service, lokale Bestenliste, Eurobeat-Option
-4. **Online:** Bestenliste auf dem VPS
+4. **Online:** Bestenliste auf dem VPS (Server und Spielseite gebaut, VPS noch nicht eingerichtet)
 5. **Daily:** täglich erzeugte Etappe mit zufälligem Zustand (Abschnitt 5.3, lokal gebaut)
 6. **Karriere:** Saison, Freischaltungen, weitere Autos
 7. **Optional:** Adaptive Trigger für den DualSense (Godot-Erweiterung), Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, Wetterwechsel während der Fahrt
@@ -307,6 +311,7 @@ Einstellbar in den Optionen:
 - PC mit Gamepad, Tastatur als Alternative
 - Bestenliste mit gleichen Bedingungen für alle; Karriere und Freischaltungen später
 - Bestenliste zuerst lokal; online später auf dem eigenen VPS
+- Online-Anmeldung mit Name und Code statt Konto mit Passwort
 - Im Ziel nur eine Klapptafel mit persönlicher Bestzeit; die ausführliche Online-Bestenliste kommt ins Hauptmenü
 - Inspiration: Group B, WRC-Spiele; Eurobeat optional beim Fahren
 - Fahrmodell: Sim-Arcade mit echtem Gewicht, vereinfachter Physik und Fahrhilfen-Regler

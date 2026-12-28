@@ -19,6 +19,7 @@ const X_GAP := 293             ## 6 Kacheln
 
 var _stage := ""
 var _new_best := false
+var online_place := 0          ## Platz online, sobald der Server geantwortet hat; 0 = nichts zeigen
 var _t := 0.0
 ## Zeilen: {y, place, time, gap, hi, best}
 var _rows: Array[Dictionary] = []
@@ -43,6 +44,7 @@ func _process(delta: float) -> void:
 func show_list(stage_id: String, entries: Array, highlight_id: String, new_best: bool, current_ms: int = -1) -> void:
 	_stage = Stages.run_title(stage_id)
 	_new_best = new_best
+	online_place = 0
 	_t = 0.0
 	_rows.clear()
 	var best := _ms(entries, 0)
@@ -99,6 +101,9 @@ func _paint(p: PixelCanvas) -> void:
 	p.text("BESTZEIT", 128, 146, 1, p.YELLOW)
 	p.box(128, 157, 225, 1, Color("4a4c55"))
 	p.text("TOP %d" % TOP, 128, 166, 1, p.GREY)
+	if online_place > 0:
+		p.text("ONLINE", 128, 208, 1, p.GREEN)
+		p.text("PLATZ %d" % online_place, 128, 218, 1, p.GREEN)
 	for r in _rows.size():
 		var row := _rows[r]
 		var y: int = row.y

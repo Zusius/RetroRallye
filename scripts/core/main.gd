@@ -18,6 +18,7 @@ const MainMenu := preload("res://scripts/ui/main_menu.gd")
 const Settings := preload("res://scripts/core/settings.gd")
 const Stages := preload("res://scripts/track/stages.gd")
 const Rally := preload("res://scripts/core/rally.gd")
+const Online := preload("res://scripts/save/online.gd")
 const Daily := preload("res://scripts/track/daily.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
@@ -241,6 +242,7 @@ func open_main_menu() -> void:
 		_menu.boards[Rally.RUN] = ghosts.leaderboard.get_entries(Rally.RUN)
 		Rally.best = ghosts.leaderboard.best_entry(Rally.RUN)
 		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition) if Stages.current != "service" else Rally.RUN
+	Online.of(get_tree()).flush()
 	_menu_t = 0.0
 	_update_menu_camera(0.0)
 	_menu_cam.make_current()
@@ -312,7 +314,9 @@ func _on_run_finished() -> void:
 	if Rally.finished():
 		var ghosts := get_node_or_null("GhostSystem")
 		if ghosts:
-			_menu.rally_place = ghosts.leaderboard.add_entry(Rally.RUN, Rally.entry(ghosts.player_name))
+			var entry := Rally.entry(ghosts.player_name)
+			_menu.rally_place = ghosts.leaderboard.add_entry(Rally.RUN, entry)
+			Online.of(get_tree()).submit(Rally.RUN, entry)
 		Rally.active = false
 		DirAccess.remove_absolute(Rally.path)
 	_rally_view = RALLY_FINISH_VIEW
@@ -350,6 +354,7 @@ func _setup_menu() -> void:
 	_menu = MainMenu.new()
 	_menu.name = "MainMenu"
 	_menu.settings = Settings.new()
+	_menu.online = Online.of(get_tree())
 	add_child(_menu)
 	_menu.start_requested.connect(_on_stage_chosen)
 	_menu.rally_leg_requested.connect(_on_rally_leg)

@@ -1,0 +1,20 @@
+# Bewusst eng begrenzt: Auf demselben VPS laufen noch andere Dienste.
+name: groupp-bestenliste
+services:
+  bestenliste:
+    build: .
+    restart: unless-stopped
+    ports: ["127.0.0.1:8787:8787"]   # nur lokal; nach außen über den HTTPS-Proxy
+    environment: { TRUST_PROXY: "1" }
+    volumes: ["daten:/data"]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    memswap_limit: 192m
+    cpus: 0.5
+    pids_limit: 64
+    logging: { driver: json-file, options: { max-size: "1m", max-file: "2" } }
+volumes:
+  daten:

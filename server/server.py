@@ -1,0 +1,443 @@
+"""Online-Bestenliste für Group P. Nur Standardbibliothek, eine SQLite-Datei.
+
+Start:   python server.py            (Umgebung: PORT, HOST, DB, TRUST_PROXY)
+Pflege:  python server.py --delete NAME
+
+Gespeichert werden Name, Zeiten, Ghosts sowie Hashes von Schlüssel und Code.
+IP-Adressen liegen nur kurz im Arbeitsspeicher (Bremse gegen Missbrauch), nie auf der Platte.
+"""
+import datetime as dt
+import gzip
+import hashlib
+import json
+import math
+import os
+import re
+import secrets
+import sqlite3
+import sys
+import threading
+import time
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+MAX_BODY = 600_000            # gepackt
+MAX_JSON = 5_000_000          # entpackt
+MAX_PLAYERS = 5000
+GHOSTS_PER_STAGE = 10
+NAME_RE = re.compile(r"[A-Z0-9ÄÖÜ](?:[A-Z0-9ÄÖÜ \-]{0,9}[A-Z0-9ÄÖÜ\-])")
+KEY_RE = re.compile(r"[A-Za-z0-9_\-]{40,80}")
+CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # ohne O/0 und I/1
+CODE_LEN = 12
+
+# Strecken und ihre Länge in Metern
+STAGES = {"forstweg": 2970, "talrunde": 3165, "moorpfad": 2935, "seestrasse": 3020,
+          "passstrasse": 3305, "talfahrt": 2905, "test_track": 1710}
+CONDITIONS = ("sommer", "regen", "nebel", "sturm")  # Winter hat keinen Zusatz
+RALLY = "rallye_1"
+RALLY_LEGS = ("forstweg", "moorpfad", "seestrasse", "talrunde", "talfahrt", "passstrasse")
+DAILY_RE = re.compile(r"daily1_(\d{4})(\d\d)(\d\d)")
+DAILY_MIN = 2500
+
+TICK_RATE = 120
+SAMPLE_TICKS = 4
+MAX_STEP = 3.0                # m je Ghost-Bild (30 Hz), das sind 324 km/h
+MAX_MEAN_SPEED = 45.0         # m/s im Schnitt
+RESET_PENALTY_MS = 5000
+
+
+class Refused(Exception):
+    def __init__(self, status, error):
+        super().__init__(error)
+        self.status, self.error = status, error
+
+
+def digest(s):
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+def clean_name(v):
+    if not isinstance(v, str) or not NAME_RE.fullmatch(v):
+        raise Refused(400, "bad_name")
+    return v
+
+
+def clean_code(v):
+    if not isinstance(v, str) or len(v) > 40:
+        raise Refused(400, "bad_code")
+    return v.upper().replace("-", "").replace(" ", "")
+
+
+def clean_key(v):
+    if not isinstance(v, str) or not KEY_RE.fullmatch(v):
+        raise Refused(400, "bad_key")
+    return v
+
+
+def whole(v, low, high):
+    """Ganze Zahl; JSON aus Godot schreibt sie manchmal als 5000.0."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v != int(v) or not low <= v <= high:
+        raise Refused(400, "bad_run")
+    return int(v)
+
+
+def stage_length(stage, today=None):
+    """Länge einer bekannten Strecke. today gesetzt = es soll eingereicht werden."""
+    if not isinstance(stage, str) or len(stage) > 40:
+        raise Refused(400, "bad_stage")
+    if stage == RALLY:
+        return sum(STAGES[s] for s in RALLY_LEGS)
+    m = DAILY_RE.fullmatch(stage)
+    if m:
+        try:
+            day = dt.date(*map(int, m.groups()))
+        except ValueError:
+            raise Refused(400, "bad_stage") from None
+        if today and abs((day - today).days) > 1:
+            raise Refused(400, "day_over")
+        return DAILY_MIN
+    base, _, cond = stage.rpartition("_")
+    name = base if cond in CONDITIONS else stage
+    if name not in STAGES:
+        raise Refused(400, "bad_stage")
+    return STAGES[name]
+
+
+def check_ghost(ghost, driven_ms, penalty_ms, length):
+    """Passen Zeit, Strafen und Spur zusammen? Gibt die Spur gepackt zurück."""
+    if not isinstance(ghost, dict) or not isinstance(ghost.get("samples"), list):
+        raise Refused(400, "bad_ghost")
+    ticks = whole(ghost.get("ticks"), 1, TICK_RATE * 3600)
+    samples = ghost["samples"]
+    if abs(ticks * 1000 / TICK_RATE - driven_ms) > 20 or abs(len(samples) - (ticks // SAMPLE_TICKS + 1)) > 2:
+        raise Refused(400, "ghost_mismatch")
+    path, jumps, prev, rows = 0.0, 0, None, []
+    for s in samples:
+        if not isinstance(s, list) or len(s) != 10:
+            raise Refused(400, "bad_ghost")
+        for v in s:
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or abs(v) > 1e6:
+                raise Refused(400, "bad_ghost")
+        if prev is not None:
+            step = math.dist(prev, s[:3])
+            if step > MAX_STEP:
+                jumps += 1
+            else:
+                path += step
+        prev = s[:3]
+        rows.append(s)
+    if jumps * RESET_PENALTY_MS > penalty_ms or path < length * 0.75:
+        raise Refused(400, "ghost_mismatch")
+    return gzip.compress(json.dumps({"ticks": ticks, "sample_ticks": SAMPLE_TICKS, "samples": rows},
+                                    separators=(",", ":")).encode(), 6)
+
+
+def check_rally(run, total_ms):
+    legs, service = run.get("legs"), run.get("service_ms")
+    if not isinstance(legs, list) or len(legs) != len(RALLY_LEGS) or not isinstance(service, list) or len(service) > 2:
+        raise Refused(400, "bad_run")
+    total = sum(whole(s, 0, 3_600_000) for s in service)
+    for leg, stage in zip(legs, RALLY_LEGS):
+        if not isinstance(leg, dict):
+            raise Refused(400, "bad_run")
+        ms = whole(leg.get("ms"), 1, 3_600_000)
+        if ms < STAGES[stage] / MAX_MEAN_SPEED * 1000:
+            raise Refused(400, "too_fast")
+        total += ms
+    if total != total_ms:
+        raise Refused(400, "bad_run")
+
+
+class Limiter:
+    """Höchstens n Treffer je Fenster und Schlüssel, nur im Arbeitsspeicher."""
+
+    def __init__(self):
+        self.hits, self.lock, self.swept = {}, threading.Lock(), 0.0
+
+    def check(self, kind, who, n, window):
+        now = time.monotonic()
+        with self.lock:
+            if now - self.swept > 60:
+                self.hits = {k: v for k, v in self.hits.items() if v[1] > now}
+                self.swept = now
+            count, until = self.hits.get((kind, who), (0, now + window))
+            if until <= now:
+                count, until = 0, now + window
+            self.hits[(kind, who)] = (count + 1, until)
+            if count >= n:
+                raise Refused(429, "slow_down")
+
+
+class Store:
+    def __init__(self, path):
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.executescript("""
+            PRAGMA journal_mode = WAL;
+            PRAGMA foreign_keys = ON;
+            PRAGMA secure_delete = ON;
+            CREATE TABLE IF NOT EXISTS players (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, created TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS keys (
+                hash TEXT PRIMARY KEY, player INTEGER NOT NULL REFERENCES players ON DELETE CASCADE);
+            CREATE TABLE IF NOT EXISTS runs (
+                stage TEXT NOT NULL, player INTEGER NOT NULL REFERENCES players ON DELETE CASCADE,
+                time_ms INTEGER NOT NULL, penalty_ms INTEGER NOT NULL, assisted INTEGER NOT NULL,
+                created TEXT NOT NULL, ghost BLOB, PRIMARY KEY (stage, player));
+            CREATE INDEX IF NOT EXISTS runs_order ON runs (stage, time_ms, created);
+        """)
+
+    def _add_key(self, player, key):
+        self.db.execute("INSERT OR IGNORE INTO keys VALUES (?, ?)", (digest(key), player))
+        # Höchstens fünf PCs je Name, der älteste fliegt raus
+        self.db.execute("DELETE FROM keys WHERE player = ? AND rowid NOT IN "
+                        "(SELECT rowid FROM keys WHERE player = ? ORDER BY rowid DESC LIMIT 5)", (player, player))
+
+    def register(self, name, key):
+        """Den Schlüssel erzeugt das Spiel. Geht die Antwort verloren, meldet es sich mit demselben
+        noch einmal an und bekommt für seinen Namen einen frischen Code statt "vergeben"."""
+        code = "".join(secrets.choice(CODE_CHARS) for _ in range(CODE_LEN))
+        with self.lock, self.db:
+            mine = self.db.execute("SELECT id, name FROM players JOIN keys ON player = id WHERE hash = ?", (digest(key),)).fetchone()
+            if mine:
+                try:
+                    self.db.execute("UPDATE players SET name = ?, code = ? WHERE id = ?", (name, digest(code), mine[0]))
+                except sqlite3.IntegrityError:
+                    raise Refused(409, "name_taken") from None
+                return {"name": name, "code": code}
+            if self.db.execute("SELECT count(*) FROM players").fetchone()[0] >= MAX_PLAYERS:
+                raise Refused(503, "full")
+            try:
+                cur = self.db.execute("INSERT INTO players (name, code, created) VALUES (?, ?, ?)", (name, digest(code), now_iso()))
+            except sqlite3.IntegrityError:
+                raise Refused(409, "name_taken") from None
+            self._add_key(cur.lastrowid, key)
+            return {"name": name, "code": code}
+
+    def recover(self, code, key):
+        with self.lock, self.db:
+            row = self.db.execute("SELECT id, name FROM players WHERE code = ?", (digest(code),)).fetchone()
+            if not row:
+                raise Refused(404, "bad_code")
+            if self.db.execute("SELECT 1 FROM keys WHERE hash = ? AND player <> ?", (digest(key), row[0])).fetchone():
+                raise Refused(400, "bad_key")
+            self._add_key(row[0], key)
+            return {"name": row[1]}
+
+    def player(self, key):
+        with self.lock:
+            row = self.db.execute("SELECT player FROM keys WHERE hash = ?", (digest(key),)).fetchone() if key else None
+        if not row:
+            raise Refused(401, "bad_key")
+        return row[0]
+
+    def rename(self, player, name):
+        with self.lock, self.db:
+            try:
+                self.db.execute("UPDATE players SET name = ? WHERE id = ?", (name, player))
+            except sqlite3.IntegrityError:
+                raise Refused(409, "name_taken") from None
+        return {"name": name}
+
+    def delete(self, player):
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM players WHERE id = ?", (player,))
+        return {"deleted": True}
+
+    def submit(self, player, stage, time_ms, penalty_ms, assisted, ghost):
+        with self.lock, self.db:
+            old = self.db.execute("SELECT time_ms FROM runs WHERE stage = ? AND player = ?", (stage, player)).fetchone()
+            if not old or time_ms < old[0]:
+                self.db.execute("INSERT OR REPLACE INTO runs VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (stage, player, time_ms, penalty_ms, int(assisted), now_iso(), ghost))
+                # Ghosts nur für die Besten, bei Tagesstrecken nur solange sie laufen
+                self.db.execute("UPDATE runs SET ghost = NULL WHERE stage = ? AND ghost IS NOT NULL AND player NOT IN "
+                                "(SELECT player FROM runs WHERE stage = ? ORDER BY time_ms, created LIMIT ?)",
+                                (stage, stage, GHOSTS_PER_STAGE))
+                limit = "daily1_" + (utc_today() - dt.timedelta(days=2)).strftime("%Y%m%d")
+                self.db.execute("UPDATE runs SET ghost = NULL WHERE stage >= 'daily1_' AND stage < ? AND ghost IS NOT NULL", (limit,))
+            return self._standing(player, stage)
+
+    def _standing(self, player, stage):
+        total = self.db.execute("SELECT count(*) FROM runs WHERE stage = ?", (stage,)).fetchone()[0]
+        me = self.db.execute("SELECT time_ms, created FROM runs WHERE stage = ? AND player = ?", (stage, player)).fetchone()
+        place = None
+        if me:
+            place = 1 + self.db.execute("SELECT count(*) FROM runs WHERE stage = ? AND (time_ms < ? OR time_ms = ? AND created < ?)",
+                                        (stage, me[0], me[0], me[1])).fetchone()[0]
+        return {"place": place, "total": total, "time_ms": me[0] if me else None}
+
+    def board(self, stage, player):
+        with self.lock:
+            rows = self.db.execute("SELECT name, time_ms, penalty_ms, assisted, runs.created, player FROM runs "
+                                   "JOIN players ON players.id = player WHERE stage = ? ORDER BY time_ms, runs.created LIMIT 10",
+                                   (stage,)).fetchall()
+            out = {"stage": stage, "entries": [
+                {"name": r[0], "time_ms": r[1], "penalty_ms": r[2], "assisted": bool(r[3]), "date": r[4], "me": r[5] == player}
+                for r in rows]}
+            out.update(self._standing(player, stage))
+        return out
+
+
+def utc_today():
+    return dt.datetime.now(dt.timezone.utc).date()
+
+
+def now_iso():
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version, sys_version = "GroupP", ""
+    protocol_version = "HTTP/1.1"
+    timeout = 15
+    store: Store
+    limiter: Limiter
+    trust_proxy = False
+
+    def log_message(self, *_):
+        pass   # keine IP-Adressen in Protokollen
+
+    def ip(self):
+        if self.trust_proxy:
+            # Den letzten Eintrag hat der eigene Proxy angehängt, alles davor kann erfunden sein
+            return self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or self.client_address[0]
+        return self.client_address[0]
+
+    def body(self):
+        try:
+            size = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            raise Refused(411, "no_length") from None
+        if not 0 <= size <= MAX_BODY:
+            raise Refused(413, "too_big")
+        raw = self.rfile.read(size)
+        self.unread = False
+        try:
+            if self.headers.get("Content-Encoding") == "gzip":
+                d = zlib.decompressobj(31)
+                raw = d.decompress(raw, MAX_JSON)
+                if d.unconsumed_tail or not d.eof:
+                    raise Refused(413, "too_big")
+            data = json.loads(raw)
+        except (ValueError, zlib.error, RecursionError):
+            raise Refused(400, "bad_json") from None
+        if not isinstance(data, dict):
+            raise Refused(400, "bad_json")
+        return data
+
+    def key(self):
+        kind, _, key = self.headers.get("Authorization", "").partition(" ")
+        return key if kind == "Bearer" and len(key) < 100 else ""
+
+    def route(self):
+        url = urlsplit(self.path)
+        what = (self.command, url.path)
+        ip = self.ip()
+        self.limiter.check("all", ip, 240, 60)
+        if what == ("GET", "/v1/health"):
+            return {"ok": True}
+        if what == ("GET", "/v1/board"):
+            stage = parse_qs(url.query).get("stage", [""])[0]
+            stage_length(stage)
+            return self.store.board(stage, self.store.player(self.key()) if self.key() else -1)
+        if what == ("POST", "/v1/register"):
+            data = self.body()
+            name, key = clean_name(data.get("name")), clean_key(data.get("key"))
+            self.limiter.check("register", ip, 20, 3600)
+            return self.store.register(name, key)
+        if what == ("POST", "/v1/recover"):
+            data = self.body()
+            code, key = clean_code(data.get("code")), clean_key(data.get("key"))
+            self.limiter.check("recover", ip, 10, 3600)
+            return self.store.recover(code, key)
+        if what == ("POST", "/v1/name"):
+            player = self.store.player(self.key())
+            self.limiter.check("name", player, 10, 3600)
+            return self.store.rename(player, clean_name(self.body().get("name")))
+        if what == ("POST", "/v1/delete"):
+            self.body()
+            return self.store.delete(self.store.player(self.key()))
+        if what == ("POST", "/v1/runs"):
+            player = self.store.player(self.key())
+            self.limiter.check("runs", player, 120, 3600)
+            return self.submit(player, self.body())
+        raise Refused(404, "not_found")
+
+    def submit(self, player, run):
+        stage = run.get("stage")
+        length = stage_length(stage, utc_today())
+        time_ms = whole(run.get("time_ms"), 1, 6 * 3_600_000)
+        penalty_ms = whole(run.get("penalty_ms"), 0, time_ms - 1)
+        ghost = None
+        if stage == RALLY:
+            check_rally(run, time_ms)
+        else:
+            if time_ms - penalty_ms < length / MAX_MEAN_SPEED * 1000:
+                raise Refused(400, "too_fast")
+            ghost = check_ghost(run.get("ghost"), time_ms - penalty_ms, penalty_ms, length)
+        return self.store.submit(player, stage, time_ms, penalty_ms, run.get("assisted") is not False, ghost)
+
+    def handle_any(self):
+        self.unread = self.command == "POST"
+        try:
+            status, out = 200, self.route()
+        except Refused as e:
+            status, out = e.status, {"error": e.error}
+        except (TimeoutError, ConnectionError):
+            self.close_connection = True
+            return
+        except Exception as e:  # nie Interna nach außen geben
+            print("Fehler:", type(e).__name__, e, file=sys.stderr, flush=True)
+            status, out = 500, {"error": "server"}
+        data = json.dumps(out, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        if self.unread:   # Rest der Anfrage ungelesen: Verbindung nicht weiterverwenden
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = handle_any
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    slots = threading.BoundedSemaphore(32)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(timeout=5):
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def handle_error(self, request, client_address):
+        pass
+
+
+def make_server(host, port, db, trust_proxy=False):
+    handler = type("Bound", (Handler,), {"store": Store(db), "limiter": Limiter(), "trust_proxy": trust_proxy})
+    return Server((host, port), handler)
+
+
+if __name__ == "__main__":
+    db_path = os.environ.get("DB", "bestenliste.db")
+    if sys.argv[1:2] == ["--delete"]:
+        s = Store(db_path)
+        with s.db:
+            print("Gelöscht:", s.db.execute("DELETE FROM players WHERE name = ?", (sys.argv[2].upper(),)).rowcount)
+        sys.exit()
+    srv = make_server(os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8787")), db_path,
+                      os.environ.get("TRUST_PROXY") == "1")
+    print("Bestenliste läuft auf Port", srv.server_address[1], flush=True)
+    srv.serve_forever()

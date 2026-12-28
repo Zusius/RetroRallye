@@ -215,6 +215,13 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `_check()` nennt den Grund, warum ein Verlauf verworfen wird (Abstände der Kehren wie bei Passstraße und Talfahrt).
 - Erster Versuch: `user://daily.json` (Kennung -> ms, -1 = nicht im Ziel), geschrieben von `main.gd` an Start- und Ziellinie. Ghosts vergangener Tage räumt `open_main_menu()` über `Leaderboard.drop_ghosts()` weg.
 
+## Online-Bestenliste
+
+- `scripts/save/online.gd` hängt als Knoten `Online` unter `/root` (`Online.of(tree)`) und übersteht den Szenenwechsel. `SERVER_URL` leer = alles Online ausgeblendet; nicht angemeldet = es wird nichts gesendet.
+- `submit(stage, entry, ghost)` reicht nur Verbesserungen ein, wartende Läufe liegen in `user://online_queue.json`. Meldet `submitted` (Platz auf der Zieltafel) und `board_loaded`.
+- Den Schlüssel erzeugt das Spiel und speichert ihn vor dem Senden (`_prepare_key`), damit eine verlorene Antwort niemanden aus seinem Namen aussperrt.
+- Server, Prüfregeln und Schnittstelle: `server/README.md`. Neue Etappen dort eintragen, sonst lehnt der Server sie ab.
+
 ## Etappen und Landschaft
 
 - `scripts/track/stages.gd`: alle Etappen als Daten (`DATA`, Reihenfolge `ORDER`): Verlauf, Abzweig, Hang, Zuschauer, Häuser, Gipfel, Wiesen, Platz im Hauptmenü (`menu_dist`). `Stages.current` = gebaute Etappe. Neue Etappe = neuer Eintrag.

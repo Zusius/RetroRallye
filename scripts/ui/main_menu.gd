@@ -18,16 +18,16 @@ const FlipBoard := preload("res://scripts/ui/flip_board.gd")
 const Settings := preload("res://scripts/core/settings.gd")
 const Stages := preload("res://scripts/track/stages.gd")
 const Daily := preload("res://scripts/track/daily.gd")
+const Online := preload("res://scripts/save/online.gd")
 const Rally := preload("res://scripts/core/rally.gd")
 const ResultPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
 
-enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME }
+enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME, ONLINE }
 
 const ITEMS := {
 	Page.MAIN: ["ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
 	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "FAHRHILFEN", "NAME", "ZURÜCK"],
 	Page.ASSISTS: ["LENKHILFE", "TRAKTION", "ZURÜCK"],
-	Page.BOARD: ["ZURÜCK"],
 	Page.DAILY: ["FAHREN", "ZURÜCK"],
 }
 const VOLUME_KEYS := ["master", "engine", "world", "codriver"]
@@ -54,12 +54,18 @@ const ASSIST_STEP := 32
 const NAME_COLS := 8           ## Buchstabenfeld, darunter LEER, LÖSCHEN, FERTIG
 
 var settings: Settings
+var online: Online
 ## Bestenlisten je Etappe und Zustand (run_id -> sortierte Eintraege).
 var boards := {}
 var cond: String = Stages.condition         ## auf der Streckenseite gewählter Zustand
 var board_stage: String = Stages.current   ## in der Bestenliste gezeigte Etappe
 var rally_place := -1                      ## Platz der gerade beendeten Rallye, 0 = nicht in der Liste
 var _day := ""                             ## Tagesstrecke auf der Daily-Seite
+var _code_mode := false                    ## Seite NAME nimmt gerade den Code entgegen
+var _busy := false                         ## wartet auf den Server
+var _msg := ""                             ## Meldung auf den Seiten NAME und ONLINE
+var _online_view := false                  ## Bestenliste zeigt den Server statt der eigenen Zeiten
+var _fetch_in := -1.0                      ## Zeit bis zum Abruf, damit Blättern nicht jede Seite lädt
 var _asked_first := false                  ## Frage nach dem Namen beim allerersten Start
 var _name := ""                            ## Name, der gerade eingegeben wird
 var _repairs := {}                         ## im Service angekreuzte Teile
@@ -125,6 +131,15 @@ func _items() -> Array:
 			if not Rally.driving:
 				return ["WEITER", "NEUSTART", "OPTIONEN", "HAUPTMENÜ"]
 			return ["WEITER", "OPTIONEN", "AUFGEBEN" if Rally.on_stage else "HAUPTMENÜ"]
+		Page.OPTIONS:
+			var list: Array = ITEMS[Page.OPTIONS].duplicate()
+			if Online.available():
+				list.insert(list.size() - 1, "ONLINE")
+			return list
+		Page.BOARD:
+			return ["LOKAL" if _online_view else "ONLINE", "ZURÜCK"] if online.joined() else ["ZURÜCK"]
+		Page.ONLINE:
+			return ["ALLES LÖSCHEN", "ZURÜCK"] if online.joined() else ["MITMACHEN", "CODE EINGEBEN", "ZURÜCK"]
 		Page.NAME:
 			return Array(Settings.NAME_CHARS.split("")) + ["LEER", "LÖSCHEN", "FERTIG"]
 		Page.STAGES:
@@ -153,9 +168,16 @@ func _go(p: Page, item := 0) -> void:
 	if p == Page.SERVICE:
 		_repairs = {}
 	elif p == Page.NAME:
-		_name = settings.player
-	elif p == Page.DAILY:
+		_name = "" if _code_mode else settings.player
+	elif p == Page.BOARD:
+		_online_view = _online_view and online.joined()
+		_fetch_in = 0.0
+	if p != Page.ONLINE:
+		_msg = ""
+	if p == Page.DAILY:
 		_day = Daily.today_id()
+	if p == Page.ONLINE and online.joined():
+		sel = 1   # nicht "ALLES LÖSCHEN" vorauswählen
 	_t = 0.0
 	_layout()
 
@@ -165,6 +187,12 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_open_t += delta
+	if _busy:
+		return
+	if page == Page.BOARD and _online_view and _fetch_in >= 0.0:
+		_fetch_in -= delta
+		if _fetch_in < 0.0:
+			online.load_board(board_stage)
 	if page == Page.DAILY and _day != Daily.today_id():
 		_go(Page.DAILY)   # Mitternacht
 	if _wait_release:
@@ -228,6 +256,9 @@ func _name_move() -> void:
 
 
 func _name_input(event: InputEvent) -> void:
+	if _busy:
+		return
+	_msg = ""
 	if event is InputEventKey and event.pressed:
 		if event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 			if not event.echo:
@@ -249,18 +280,49 @@ func _name_input(event: InputEvent) -> void:
 
 
 func _name_add(c: String) -> void:
-	if _name.length() < Settings.NAME_MAX and (c in Settings.NAME_CHARS or c == " " and _name != ""):
+	if _code_mode:
+		if c != "-" and c in Settings.NAME_CHARS and _name.length() < Online.CODE_LENGTH:
+			_name += c
+	elif _name.length() < Settings.NAME_MAX and (c in Settings.NAME_CHARS or c == " " and _name != ""):
 		_name += c
 
 
 func _name_done() -> void:
+	if _code_mode:
+		if _name.length() == Online.CODE_LENGTH:
+			_ask_server(online.recover.bind(_name), func() -> void:
+				_take_name(online.player)
+				_leave_name())
+		return
 	var clean := Settings.clean_name(_name)
 	if clean == "":
 		return
+	if online.joined() and clean != online.player:
+		# Online gehört der Name einem allein: erst fragen, dann übernehmen
+		_ask_server(online.rename.bind(clean), func() -> void:
+			_take_name(online.player)
+			_leave_name())
+		return
+	_take_name(clean)
+	_leave_name()
+
+
+## Server fragen; bei Erfolg weiter mit ok, sonst Meldung anzeigen.
+func _ask_server(what: Callable, ok: Callable) -> void:
+	_busy = true
+	_msg = "MOMENT..."
+	what.call(func(error: String) -> void:
+		_busy = false
+		_wait_release = true
+		_msg = Online.error_text(error) if error != "" else ""
+		if error == "":
+			ok.call())
+
+
+func _take_name(clean: String) -> void:
 	settings.player = clean
 	settings.save()
 	name_changed.emit()
-	_leave_name()
 
 
 func _leave_name() -> void:
@@ -268,6 +330,9 @@ func _leave_name() -> void:
 	if _asked_first:
 		_asked_first = false
 		_go(_home)
+	elif _code_mode:
+		_code_mode = false
+		_go(Page.ONLINE)
 	else:
 		_go(Page.OPTIONS, ITEMS[Page.OPTIONS].find("NAME"))
 
@@ -307,6 +372,7 @@ func _board_step(dir: int, weather := 0) -> void:
 		else:
 			board_stage = Stages.run_id(Stages.ORDER[stage], Stages.CONDITIONS[_board_weather])
 	_t = 0.0
+	_fetch_in = 0.25
 
 
 ## Alle Tage mit Zeiten, der neueste zuerst; heute ist immer dabei.
@@ -336,7 +402,7 @@ func _slide_input(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or _loading != "":
+	if not visible or _loading != "" or _busy:
 		return
 	if page == Page.NAME and not _wait_release and (event is InputEventKey or event is InputEventJoypadButton):
 		_name_input(event)
@@ -389,6 +455,8 @@ func _back() -> void:
 		Page.NAME:
 			if not _asked_first:   # beim ersten Start braucht es einen Namen
 				_leave_name()
+		Page.ONLINE:
+			_go(Page.OPTIONS, _find_option("ONLINE"))
 		Page.ASSISTS:
 			settings.save()
 			_go(Page.OPTIONS, ITEMS[Page.OPTIONS].find("FAHRHILFEN"))
@@ -403,6 +471,11 @@ func _back() -> void:
 			_go(Page.MAIN)
 		Page.PAUSE:
 			resume_requested.emit()
+
+
+func _find_option(item: String) -> int:
+	page = Page.OPTIONS
+	return _items().find(item)
 
 
 func _activate() -> void:
@@ -426,7 +499,7 @@ func _activate() -> void:
 			_: _name_add(item)
 		return
 	# Rallye wegwerfen erst beim zweiten Druck
-	if item in ["AUFGEBEN", "NEUE RALLYE"] and _confirm != item:
+	if item in ["AUFGEBEN", "NEUE RALLYE", "ALLES LÖSCHEN"] and _confirm != item:
 		_confirm = item
 		return
 	if page in [Page.STANDING, Page.SERVICE] and item == _next_label():
@@ -437,6 +510,21 @@ func _activate() -> void:
 			rally_leg_requested.emit()   # steht ein Service an, führt das erst dorthin
 		return
 	match item:
+		"ONLINE", "LOKAL":
+			if page == Page.BOARD:
+				_online_view = not _online_view
+				_fetch_in = 0.0
+				_t = 0.0
+			else:
+				_go(Page.ONLINE)
+		"MITMACHEN":
+			_ask_server(online.join.bind(settings.player), func() -> void: _go(Page.ONLINE))
+		"CODE EINGEBEN":
+			_code_mode = true
+			_go(Page.NAME)
+		"ALLES LÖSCHEN":
+			_confirm = ""
+			_ask_server(online.remove, func() -> void: _go(Page.ONLINE))
 		"RALLYE": _go(Page.RALLY)
 		"DAILY": _go(Page.DAILY)
 		"FAHREN": start_requested.emit(_day, Daily.condition(_day))
@@ -481,7 +569,9 @@ func _layout() -> void:
 	for i in _items().size():
 		match page:
 			Page.OPTIONS:
-				_rects.append(Rect2(0, 58 + i * 29, 150, 28) if i < 4 else Rect2(0, 184 + (i - 4) * 21, 144, 21))
+				_rects.append(Rect2(0, 58 + i * 29, 150, 28) if i < 4 else Rect2(0, _option_y(i) - 4, 144, 21 if _items().size() < 8 else 17))
+			Page.ONLINE:
+				_rects.append(Rect2(0, _rally_y(i) - 4, 170, 20))
 			Page.NAME:
 				var n := Settings.NAME_CHARS.length()
 				if i < n:
@@ -506,7 +596,7 @@ func _layout() -> void:
 			Page.SERVICE:
 				_rects.append(Rect2(0, 44 + i * 32, 206, 30) if i < 4 else Rect2(0, 210 + (i - 4) * 21, 160, 21))
 			Page.BOARD:
-				_rects.append(Rect2(180, 243, 120, 21))
+				_rects.append(Rect2(180, 243, 120, 21) if _items()[i] == "ZURÜCK" else Rect2(54, 243, 120, 21))
 			_:
 				_rects.append(Rect2(0, _home_y(i) - 4, 128, 18 if page == Page.MAIN else 20))
 
@@ -547,6 +637,8 @@ func _paint(p: PixelCanvas) -> void:
 		_paint_assists(p)
 	elif page == Page.NAME:
 		_paint_name(p)
+	elif page == Page.ONLINE:
+		_paint_online(p)
 	else:
 		p.text("GROUP", 16, 16, 6, p.WHITE)
 		p.text("P", 16, 66, 10, p.RED)
@@ -607,13 +699,38 @@ func _paint_options(p: PixelCanvas) -> void:
 			if n < level:
 				c = p.RED if n >= 8 else (p.YELLOW if on else p.WHITE)
 			p.box(SLIDER_X + n * SLIDER_STEP, y + 11, SLIDER_STEP - 2, 12, c)
-	for i in [4, 5, 6]:
-		_item(p, i, 188 + (i - 4) * 21, 144)
+	for i in range(4, _items().size()):
+		_item(p, i, _option_y(i), 144)
+
+
+## Punkte unter den Lautstärken; mit ONLINE sind es vier und rücken enger zusammen
+func _option_y(i: int) -> int:
+	return 188 + (i - 4) * 21 if _items().size() < 8 else 186 + (i - 4) * 17
+
+
+func _paint_online(p: PixelCanvas) -> void:
+	p.text("ONLINE", 16, 16, 3, p.WHITE)
+	var lines := ["VERGLEICH DEINE ZEITEN MIT", "ANDEREN. HOCHGELADEN WERDEN", "DEIN NAME, DEINE BESTZEITEN", "UND DIE GHOSTS DAZU."]
+	if online.joined():
+		p.text(online.player, 16, 48, 2, p.YELLOW)
+		p.text("DEIN CODE", 16, 76, 1, p.GREY)
+		p.text(online.code_text(), 16, 88, 2, p.WHITE)
+		lines = ["SCHREIB IHN AUF! NUR DAMIT", "BEKOMMST DU DEINEN NAMEN AUF", "EINEN NEUEN PC. ZEIG IHN", "NIEMANDEM."]
+		if not online.queue.is_empty():
+			p.text("%d ZEITEN WARTEN AUFS HOCHLADEN" % online.queue.size() if online.queue.size() > 1 else "1 ZEIT WARTET AUFS HOCHLADEN", 16, 172, 1, p.ORANGE)
+	else:
+		p.text("DEIN NAME: " + settings.player, 16, 130, 1, p.YELLOW)
+		p.text("ÄNDERN: OPTIONEN, NAME", 16, 142, 1, p.GREY)
+	for n in lines.size():
+		p.text(lines[n], 16, (112 if online.joined() else 48) + n * 12, 1, p.GREY)
+	p.text(_msg, 16, 160, 1, p.WHITE if _busy else p.RED)
+	for i in _items().size():
+		_item(p, i, _rally_y(i), 170)
 
 
 func _paint_name(p: PixelCanvas) -> void:
-	p.text("DEIN NAME", 16, 16, 3, p.WHITE)
-	for i in Settings.NAME_MAX:
+	p.text("DEIN CODE" if _code_mode else "DEIN NAME", 16, 16, 3, p.WHITE)
+	for i in Online.CODE_LENGTH if _code_mode else Settings.NAME_MAX:
 		var x := 16 + i * 14
 		var here := i == _name.length()
 		p.box(x, 44, 13, 20, COL_OFF)
@@ -629,6 +746,7 @@ func _paint_name(p: PixelCanvas) -> void:
 		var big := 2 if i < n else 1
 		p.text(_items()[i], int(r.get_center().x), int(r.position.y) + (4 if i < n else 5), big, p.INK if i == sel else p.WHITE, false, 1)
 	_item(p, n + 2, 210)
+	p.text(_msg, 16, 234, 1, p.WHITE if _busy else p.RED)
 
 
 func _paint_assists(p: PixelCanvas) -> void:
@@ -805,9 +923,10 @@ func _paint_service(p: PixelCanvas) -> void:
 
 
 func _paint_board(p: PixelCanvas) -> void:
-	var entries: Array = boards.get(board_stage, [])
+	var answer: Dictionary = online.boards.get(board_stage, {}) if _online_view else {}
+	var entries: Array = answer.get("entries", []) if _online_view else boards.get(board_stage, [])
 	FlipBoard.case(p, Rect2i(74, 20, 332, 216))
-	p.text("BESTENLISTE", 84, 28, 2, p.YELLOW)
+	p.text("ONLINE" if _online_view else "BESTENLISTE", 84, 28, 2, p.GREEN if _online_view else p.YELLOW)
 	p.text("< " + ("RALLYE" if board_stage == Rally.RUN else Stages.run_title(board_stage)) + " >", 396, 32, 1, p.GREY, false, 2)
 	p.text("PL", 84, 50, 1, p.GREY)
 	p.text("NAME", 110, 50, 1, p.GREY)
@@ -819,15 +938,24 @@ func _paint_board(p: PixelCanvas) -> void:
 		var has := i < entries.size()
 		var e: Dictionary = entries[i] if has else {}
 		var c := (p.YELLOW if i == 0 else p.WHITE) if has else FlipBoard.COL_EMPTY
+		if e.get("me", false):
+			c = p.GREEN
 		var pen := int(e.get("penalty_ms", 0))
 		FlipBoard.tiles(p, 84, y, "%2d" % (i + 1), c, false, _t, i, 0)
 		FlipBoard.tiles(p, 110, y, str(e.get("name", "")).to_upper().left(11).rpad(11), c, false, _t, i, 2)
 		FlipBoard.tiles(p, 226, y, Leaderboard.format_ms(int(e.get("time_ms", -1))) if has else "        ", c, false, _t, i, 8)
 		FlipBoard.tiles(p, 312, y, ("+%.1f" % (pen / 1000.0) if pen > 0 else "").lpad(6), p.RED, false, _t, i, 14)
 		FlipBoard.tiles(p, 380, y, "H" if e.get("assisted", false) else " ", p.BLUE, false, _t, i, 20)
-	if Daily.is_daily(board_stage):
+	if _online_view:
+		var info := "LADE..."
+		if answer.has("error"):
+			info = Online.error_text(answer.error)
+		elif answer.has("total"):
+			info = "NOCH KEINE ZEIT VON DIR" if answer.place == null else "DU: PLATZ %d VON %d" % [answer.place, answer.total]
+		p.box(306, 243, 160, 21, p.INK)
+		p.text(info, 386, 250, 1, p.WHITE, false, 1)
+	elif Daily.is_daily(board_stage):
 		p.box(306, 243, 160, 21, p.INK)
 		p.text("1. VERSUCH " + Daily.first_text(board_stage), 386, 250, 1, p.WHITE, false, 1)
-	p.box(180, 243, 120, 21, p.INK)
-	p.box(182, 245, 116, 17, p.YELLOW)
-	p.text("ZURÜCK", 240, 247, 2, p.INK, false, 1)
+	for i in _items().size():
+		_button(p, i)

@@ -1,0 +1,218 @@
+"""python server/test_server.py"""
+import datetime as dt
+import gzip
+import http.client
+import json
+import os
+import secrets
+import socket
+import sys
+import tempfile
+import threading
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import server as S  # noqa: E402
+
+
+K = "k" * 43
+
+
+def ghost(ms, length=3000, jumps=0):
+    ticks = round(ms * 120 / 1000)
+    n = ticks // 4 + 1
+    rows, x = [], 0.0
+    for i in range(n):
+        rows.append([x, 0.0, 0.0, 0, 0, 0, 1, 0, 0, 0])
+        x += length / (n - 1)
+        if jumps and i % (n // (jumps + 1)) == 0 and i:
+            x -= 10
+            jumps -= 1
+    return {"ticks": ticks, "samples": rows}
+
+
+def run(ms=140000, pen=0, stage="forstweg", **kw):
+    out = {"stage": stage, "time_ms": ms, "penalty_ms": pen, "assisted": True, "ghost": ghost(ms - pen)}
+    out.update(kw)
+    return out
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.dir.name, "t.db")
+        self.srv = S.make_server("127.0.0.1", 0, self.db)
+        threading.Thread(target=self.srv.serve_forever, args=(0.02,), daemon=True).start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.store.db.close()
+        self.dir.cleanup()
+
+    @property
+    def store(self):
+        return self.srv.RequestHandlerClass.store
+
+    def raw(self, method, path, body=None, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
+        c.request(method, path, body, headers or {})
+        r = c.getresponse()
+        out = r.status, json.loads(r.read())
+        c.close()
+        return out
+
+    def post(self, path, data, key="", packed=True):
+        body = json.dumps(data).encode()
+        h = {"Authorization": "Bearer " + key} if key else {}
+        if packed:
+            body, h["Content-Encoding"] = gzip.compress(body), "gzip"
+        return self.raw("POST", path, body, h)
+
+    def join(self, name):
+        key = secrets.token_urlsafe(32)
+        status, out = self.post("/v1/register", {"name": name, "key": key})
+        self.assertEqual(status, 200, out)
+        return {**out, "key": key}
+
+    def test_lost_answer(self):
+        a = self.join("ANNA")
+        self.join("BEN")
+        status, again = self.post("/v1/register", {"name": "ANNA", "key": a["key"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.post("/v1/recover", {"code": a["code"], "key": K})[0], 404)   # alter Code gilt nicht mehr
+        self.assertEqual(self.post("/v1/recover", {"code": again["code"], "key": K}), (200, {"name": "ANNA"}))
+        self.assertEqual(self.post("/v1/register", {"name": "BEN", "key": a["key"]})[0], 409)
+        self.assertEqual(self.post("/v1/register", {"name": "CARO", "key": "kurz"})[0], 400)
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM players").fetchone()[0], 2)
+
+    def test_name_belongs_to_first(self):
+        a = self.join("JÖRG R")
+        self.assertEqual(len(a["code"]), 12)
+        self.assertEqual(self.post("/v1/register", {"name": "JÖRG R", "key": K}), (409, {"error": "name_taken"}))
+        for bad in ["", " A", "A ", "ab", "A" * 12, "A<B", "X\n", None, 5, "A"]:
+            self.assertEqual(self.post("/v1/register", {"name": bad, "key": K})[1], {"error": "bad_name"}, bad)
+
+    def test_recover_and_rename(self):
+        a, b = self.join("ANNA"), self.join("BEN")
+        code = a["code"].lower()
+        out = self.post("/v1/recover", {"code": code[:4] + "-" + code[4:8] + "-" + code[8:], "key": K})[1]
+        self.assertEqual(out["name"], "ANNA")
+        self.assertEqual(self.post("/v1/recover", {"code": code, "key": b["key"]})[0], 400)
+        out["key"] = K
+        self.assertEqual(self.post("/v1/name", {"name": "BEN"}, out["key"])[0], 409)
+        self.assertEqual(self.post("/v1/name", {"name": "CARO"}, a["key"]), (200, {"name": "CARO"}))
+        self.assertEqual(self.post("/v1/recover", {"code": "AAAABBBBCCCC", "key": K})[0], 404)
+        self.assertEqual(self.post("/v1/name", {"name": "X1"}, "falsch")[0], 401)
+        self.assertTrue(b["key"])
+
+    def test_secrets_not_in_file(self):
+        a = self.join("ANNA")
+        self.store.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        with open(self.db, "rb") as f:
+            data = f.read()
+        self.assertIn(b"ANNA", data)
+        self.assertNotIn(a["key"].encode(), data)
+        self.assertNotIn(a["code"].encode(), data)
+
+    def test_board_keeps_best(self):
+        a, b = self.join("ANNA"), self.join("BEN")
+        self.assertEqual(self.post("/v1/runs", run(150000), a["key"]), (200, {"place": 1, "total": 1, "time_ms": 150000}))
+        self.assertEqual(self.post("/v1/runs", run(145000, 5000, assisted=False), b["key"])[1]["place"], 1)
+        self.assertEqual(self.post("/v1/runs", run(160000), a["key"])[1], {"place": 2, "total": 2, "time_ms": 150000})
+        out = self.raw("GET", "/v1/board?stage=forstweg", headers={"Authorization": "Bearer " + a["key"]})[1]
+        self.assertEqual([(e["name"], e["time_ms"], e["penalty_ms"], e["assisted"], e["me"]) for e in out["entries"]],
+                         [("BEN", 145000, 5000, False, False), ("ANNA", 150000, 0, True, True)])
+        self.assertEqual((out["place"], out["total"]), (2, 2))
+        self.assertIsNone(self.raw("GET", "/v1/board?stage=forstweg")[1]["place"])
+        self.assertEqual(self.raw("GET", "/v1/board?stage=forstweg_regen")[1]["entries"], [])
+
+    def test_cheats(self):
+        k = self.join("ANNA")["key"]
+        g = ghost(140000)
+        nan = json.loads(json.dumps(g))
+        nan["samples"][5][0] = float("nan")
+        cases = {
+            "zu schnell": run(40000), "Zeit passt nicht": run(140000, ghost=ghost(150000)),
+            "ohne Ghost": run(ghost=None), "steht": run(ghost=ghost(140000, 10)),
+            "Sprung ohne Strafe": run(ghost=ghost(140000, 3000, 2)), "NaN": run(ghost=nan),
+            "Strafe negativ": run(pen=0, penalty_ms=-5000), "Strecke": run(stage="mond"), "Text": run(time_ms="5"),
+            "bool": run(time_ms=True), "Winter doppelt": run(stage="forstweg_winter"),
+            "Liste": run(ghost={"ticks": 16800, "samples": [1] * 4201}),
+        }
+        for what, r in cases.items():
+            self.assertEqual(self.post("/v1/runs", r, k)[0], 400, what)
+        self.assertEqual(self.post("/v1/runs", run())[0], 401)
+        self.assertEqual(self.raw("GET", "/v1/board?stage=forstweg")[1]["total"], 0)
+        self.assertEqual(self.post("/v1/runs", run(150000, 10000, ghost=ghost(140000, 3000, 2)), k)[0], 200)
+
+    def test_daily_only_today(self):
+        k = self.join("ANNA")["key"]
+        day = lambda n: "daily1_" + (S.utc_today() + dt.timedelta(days=n)).strftime("%Y%m%d")  # noqa: E731
+        self.assertEqual([self.post("/v1/runs", run(stage=day(n)), k)[0] for n in (-2, -1, 0, 1, 2)], [400, 200, 200, 200, 400])
+        self.assertEqual(self.raw("GET", "/v1/board?stage=" + day(-30))[0], 200)
+        self.assertEqual(self.raw("GET", "/v1/board?stage=daily1_20261399")[0], 400)
+
+    def test_rally(self):
+        k = self.join("ANNA")["key"]
+        legs = [{"ms": 140000, "penalty_ms": 0}] * 6
+        r = {"stage": "rallye_1", "time_ms": 850000, "penalty_ms": 10000, "assisted": False, "legs": legs, "service_ms": [10000, 0]}
+        self.assertEqual(self.post("/v1/runs", r, k)[0], 200)
+        self.assertEqual(self.post("/v1/runs", {**r, "time_ms": 800000}, k)[0], 400)
+        self.assertEqual(self.post("/v1/runs", {**r, "time_ms": 710001, "legs": [{"ms": 1}] + legs[1:]}, k)[0], 400)
+
+    def test_ghosts_limited(self):
+        for i in range(12):
+            k = self.join("P%d" % (10 + i))["key"]
+            self.post("/v1/runs", run(150000 - i * 1000), k)
+        q = "SELECT count(*), min(time_ms), max(time_ms) FROM runs WHERE ghost IS NOT NULL"
+        self.assertEqual(self.store.db.execute(q).fetchone(), (10, 139000, 148000))
+
+    def test_delete(self):
+        a = self.join("ANNA")
+        self.post("/v1/runs", run(), a["key"])
+        self.assertEqual(self.post("/v1/delete", {}, a["key"])[0], 200)
+        self.assertEqual(self.post("/v1/runs", run(), a["key"])[0], 401)
+        self.assertEqual([self.store.db.execute("SELECT count(*) FROM " + t).fetchone()[0] for t in ("players", "keys", "runs")], [0, 0, 0])
+        self.join("ANNA")
+
+    def test_garbage(self):
+        k = self.join("ANNA")["key"]
+        h = {"Authorization": "Bearer " + k}
+        self.assertEqual(self.raw("POST", "/v1/runs", b"{", h)[0], 400)
+        self.assertEqual(self.raw("POST", "/v1/runs", b"[" * 100000, h)[0], 400)
+        self.assertEqual(self.raw("POST", "/v1/runs", b"[]", h)[0], 400)
+        self.assertEqual(self.raw("POST", "/v1/runs", b"xx", {**h, "Content-Encoding": "gzip"})[0], 400)
+        bomb = gzip.compress(b" " * 50_000_000)
+        self.assertEqual(self.raw("POST", "/v1/runs", bomb, {**h, "Content-Encoding": "gzip"})[0], 413)
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
+        c.putrequest("POST", "/v1/runs")
+        c.putheader("Content-Length", "99999999")
+        c.putheader("Authorization", "Bearer " + k)
+        c.endheaders()
+        self.assertEqual(c.getresponse().status, 413)
+        c.close()
+        self.assertEqual(self.raw("GET", "/etc/passwd")[0], 404)
+        self.assertEqual(self.raw("GET", "/v1/board?stage=%27%20OR%201=1")[0], 400)
+
+    def test_limits(self):
+        codes = [self.post("/v1/recover", {"code": "AAAABBBBCCC%d" % (i % 10), "key": K})[0] for i in range(12)]
+        self.assertEqual(codes, [404] * 10 + [429] * 2)
+        self.assertIn(429, [self.raw("GET", "/v1/health")[0] for _ in range(260)])
+
+    def test_stalled_clients_do_not_block(self):
+        socks = [socket.create_connection(("127.0.0.1", self.srv.server_address[1])) for _ in range(20)]
+        self.assertEqual(self.raw("GET", "/v1/health"), (200, {"ok": True}))
+        for s in socks:
+            s.close()
+
+    def test_same_name_at_once(self):
+        out = []
+        ts = [threading.Thread(target=lambda: out.append(self.post("/v1/register", {"name": "ANNA", "key": secrets.token_urlsafe(32)})[0])) for _ in range(10)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(sorted(out), [200] + [409] * 9)
+
+
+if __name__ == "__main__":
+    unittest.main()

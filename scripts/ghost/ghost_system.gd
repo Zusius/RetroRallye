@@ -22,6 +22,7 @@ extends Node
 
 const GhostCar := preload("res://scripts/ghost/ghost_car.gd")
 const LBPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
+const Online := preload("res://scripts/save/online.gd")
 const Rally := preload("res://scripts/core/rally.gd")   # In der Rallye: kein Ghost, kein Eintrag bei der Zeitjagd
 
 const FIELDS := ["px", "py", "pz", "qx", "qy", "qz", "qw", "steer", "spin_f", "spin_r"]
@@ -82,6 +83,9 @@ func _ready() -> void:
 	_panel.name = "LeaderboardPanel"
 	_layer.add_child(_panel)
 	_panel.visible = false
+	Online.of(get_tree()).submitted.connect(func(stage: String, place: int, _total: int) -> void:
+		if stage == stage_id:
+			_panel.online_place = place)
 	_bind()
 
 
@@ -333,6 +337,7 @@ func _on_run_finished(time_sec: float, _best: float, _delta: float, _had_prev: b
 	last_place = leaderboard.add_entry(stage_id, entry, ghost)
 	if last_place == 1:
 		_pending_play = ghost
+	Online.of(get_tree()).submit(stage_id, entry, ghost)
 	show_panel(last_entry_id if last_place > 0 else "", -1 if last_place > 0 else time_ms)
 
 

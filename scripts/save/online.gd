@@ -1,0 +1,242 @@
+extends Node
+## Online-Bestenliste: Anmeldung mit Name und Code, Hochladen, Abrufen. Server: server/server.py.
+##
+## Hängt unter /root und übersteht so den Szenenwechsel (Online.of(tree)). Ohne Adresse in
+## SERVER_URL ist alles Online ausgeblendet; ohne Anmeldung (key leer) wird nichts gesendet.
+## user://online.json: Name, Schlüssel, Code, eingereichte Bestzeiten.
+## user://online_queue.json: Bestzeiten, die noch hochgeladen werden müssen.
+
+signal submitted(stage: String, place: int, total: int)
+signal board_loaded(stage: String)
+
+const SERVER_URL := ""              ## z. B. "https://rallye.example.org", ohne / am Ende
+const NODE_NAME := "Online"
+const CODE_LENGTH := 12
+const RETRY_SEC := 60.0
+const TIMEOUT_SEC := 12.0
+const ERROR_TEXTS := {
+	"offline": "KEINE VERBINDUNG", "name_taken": "NAME IST VERGEBEN", "bad_name": "NAME BRAUCHT 2 ZEICHEN",
+	"bad_code": "CODE STIMMT NICHT", "slow_down": "ZU VIELE VERSUCHE", "bad_key": "ANMELDUNG UNGÜLTIG",
+}
+
+static var url := SERVER_URL
+static var path := "user://online.json"
+static var queue_path := "user://online_queue.json"
+
+var player := ""
+var key := ""
+var code := ""
+var _new_key := ""                 ## schon gespeichert, bevor die Anmeldung rausgeht
+var sent := {}                      ## Kennung -> beste eingereichte Zeit in ms
+var queue := {}                     ## Kennung -> Lauf, der noch hoch muss
+var boards := {}                    ## Kennung -> Antwort des Servers, bei Fehler {"error": ...}
+var _sending := ""
+var _retry := 0.0
+
+
+static func of(tree: SceneTree) -> Node:
+	var n := tree.root.get_node_or_null(NODE_NAME)
+	if n == null and tree.has_meta(NODE_NAME):
+		n = tree.get_meta(NODE_NAME)   # angelegt, aber noch nicht im Baum
+	if n == null:
+		n = (load("res://scripts/save/online.gd") as GDScript).new()
+		n.name = NODE_NAME
+		n.process_mode = Node.PROCESS_MODE_ALWAYS
+		tree.set_meta(NODE_NAME, n)
+		tree.root.add_child.call_deferred(n)
+	return n
+
+
+static func available() -> bool:
+	return url != ""
+
+
+static func error_text(error: String) -> String:
+	return ERROR_TEXTS.get(error, "FEHLER AUF DEM SERVER")
+
+
+func joined() -> bool:
+	return available() and key != ""
+
+
+## "ABCD-EFGH-JKLM"
+func code_text() -> String:
+	return "-".join([code.substr(0, 4), code.substr(4, 4), code.substr(8, 4)])
+
+
+func _init() -> void:
+	var d := _read(path)
+	player = str(d.get("player", ""))
+	key = str(d.get("key", ""))
+	code = str(d.get("code", ""))
+	_new_key = str(d.get("new_key", ""))
+	if typeof(d.get("sent")) == TYPE_DICTIONARY:
+		sent = d.sent
+	queue = _read(queue_path)
+
+
+func _process(delta: float) -> void:
+	if _retry > 0.0:
+		_retry -= delta
+		if _retry <= 0.0:
+			flush()
+
+
+# --- Anmeldung: done(error) mit "" = geklappt ------------------------------------
+
+func join(done: Callable, player_name: String) -> void:
+	_send(HTTPClient.METHOD_POST, "/v1/register", {"name": player_name, "key": _prepare_key()}, func(status: int, d: Dictionary) -> void:
+		if status == 200:
+			_sign_in(d, str(d.code))
+		done.call(_error(status, d)))
+
+
+func recover(done: Callable, typed: String) -> void:
+	_send(HTTPClient.METHOD_POST, "/v1/recover", {"code": typed, "key": _prepare_key()}, func(status: int, d: Dictionary) -> void:
+		if status == 200:
+			_sign_in(d, typed)
+		done.call(_error(status, d)))
+
+
+func rename(done: Callable, player_name: String) -> void:
+	_send(HTTPClient.METHOD_POST, "/v1/name", {"name": player_name}, func(status: int, d: Dictionary) -> void:
+		if status == 200:
+			player = d.name
+			_save()
+		done.call(_error(status, d)))
+
+
+## Löscht Name, Zeiten und Ghosts auf dem Server und die Anmeldung hier.
+func remove(done: Callable) -> void:
+	_send(HTTPClient.METHOD_POST, "/v1/delete", {}, func(status: int, d: Dictionary) -> void:
+		if status in [200, 401]:
+			_new_key = ""
+			_sign_in({"name": ""}, "")
+		done.call("" if status == 401 else _error(status, d)))
+
+
+## Der Schlüssel entsteht hier und wird vor dem Senden gespeichert: Geht die Antwort verloren,
+## gelingt die Anmeldung beim nächsten Versuch mit demselben Schlüssel.
+func _prepare_key() -> String:
+	if _new_key == "":
+		_new_key = Crypto.new().generate_random_bytes(32).hex_encode()
+		_save()
+	return _new_key
+
+
+func _sign_in(d: Dictionary, new_code: String) -> void:
+	player = d.name
+	key = _new_key
+	_new_key = ""
+	code = new_code
+	sent = {}
+	queue = {}
+	boards = {}
+	_save()
+	_save_queue()
+
+
+# --- Zeiten ----------------------------------------------------------------------
+
+## Reicht einen Lauf ein, wenn er besser ist als alles bisher Eingereichte.
+func submit(stage: String, entry: Dictionary, ghost: Dictionary = {}) -> void:
+	if not joined():
+		return
+	var ms := int(entry.time_ms)
+	if sent.has(stage) and int(sent[stage]) <= ms or queue.has(stage) and int(queue[stage].time_ms) <= ms:
+		return
+	var run := {"stage": stage, "time_ms": ms, "penalty_ms": int(entry.penalty_ms), "assisted": entry.assisted}
+	if entry.has("legs"):
+		run["legs"] = entry.legs
+		run["service_ms"] = entry.service_ms
+	else:
+		run["ghost"] = {"ticks": ghost.ticks, "samples": ghost.samples}
+	queue[stage] = run
+	_save_queue()
+	flush()
+
+
+## Schickt den nächsten wartenden Lauf; einer nach dem anderen.
+func flush() -> void:
+	if _sending != "" or queue.is_empty() or not joined():
+		return
+	_retry = 0.0
+	var stage: String = queue.keys()[0]
+	var run: Dictionary = queue[stage]
+	var with_key := key
+	_sending = stage
+	_send(HTTPClient.METHOD_POST, "/v1/runs", run, func(status: int, d: Dictionary) -> void:
+		_sending = ""
+		if with_key != key:
+			return   # inzwischen anders angemeldet
+		if status == 200 or status == 400:
+			# 400: Der Server will diesen Lauf nie (z. B. Tag vorbei), also nicht weiter versuchen
+			if int(queue.get(stage, {}).get("time_ms", -1)) == int(run.time_ms):
+				queue.erase(stage)
+				_save_queue()
+			if status == 200:
+				sent[stage] = int(d.time_ms)
+				boards.erase(stage)
+				_save()
+				submitted.emit(stage, int(d.place), int(d.total))
+			else:
+				push_warning("Online: Lauf auf %s abgelehnt (%s)" % [stage, d.get("error", "")])
+			flush()
+		elif status != 401:
+			_retry = RETRY_SEC)
+
+
+func load_board(stage: String) -> void:
+	if not joined():
+		return
+	_send(HTTPClient.METHOD_GET, "/v1/board?stage=" + stage.uri_encode(), {}, func(status: int, d: Dictionary) -> void:
+		boards[stage] = d if status == 200 else {"error": _error(status, d)}
+		board_loaded.emit(stage))
+
+
+# --- intern ----------------------------------------------------------------------
+
+func _error(status: int, d: Dictionary) -> String:
+	return "" if status == 200 else ("offline" if status == 0 else str(d.get("error", "server")))
+
+
+## done(status, antwort); status 0 = nicht erreicht
+func _send(method: HTTPClient.Method, route: String, data: Dictionary, done: Callable) -> void:
+	if not is_inside_tree():
+		await ready
+	var http := HTTPRequest.new()
+	http.timeout = TIMEOUT_SEC
+	http.use_threads = true
+	http.max_redirects = 0
+	http.body_size_limit = 200000
+	add_child(http)
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	if key != "":
+		headers.append("Authorization: Bearer " + key)
+	var body := PackedByteArray()
+	if method == HTTPClient.METHOD_POST:
+		headers.append("Content-Encoding: gzip")
+		body = JSON.stringify(data).to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
+	http.request_completed.connect(func(result: int, status: int, _h: PackedStringArray, raw: PackedByteArray) -> void:
+		http.queue_free()
+		var parsed: Variant = JSON.parse_string(raw.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and not raw.is_empty() else null
+		if typeof(parsed) == TYPE_DICTIONARY:
+			done.call(status, parsed)
+		else:
+			done.call(0 if status != 401 else 401, {}))
+	if http.request_raw(url + route, headers, method, body) != OK:
+		http.queue_free()
+		done.call(0, {})
+
+
+static func _read(file: String) -> Dictionary:
+	var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(file)) if FileAccess.file_exists(file) else null
+	return v if typeof(v) == TYPE_DICTIONARY else {}
+
+
+func _save() -> void:
+	Leaderboard.write_json_atomic(path, {"player": player, "key": key, "code": code, "sent": sent, "new_key": _new_key}, "\t")
+
+
+func _save_queue() -> void:
+	Leaderboard.write_json_atomic(queue_path, queue)
