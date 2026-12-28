@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ghost/ghost_system.gd" id="1_ghost"]
+
+[node name="GhostSystem" type="Node"]
+script = ExtResource("1_ghost")
+
+[node name="LeaderboardLayer" type="CanvasLayer" parent="."]
+layer = 5
