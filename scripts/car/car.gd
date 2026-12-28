@@ -55,15 +55,15 @@ var input_handbrake: float = 0.0
 # ---------------------------------------------------------------------------
 @export_group("Fahrhilfen")
 ## Lenkhilfe: daempft Uebersteuern und zieht leicht in Fahrtrichtung (0 = aus, 1 = stark).
-@export_range(0.0, 1.0, 0.05) var steering_assist: float = 0.3
+@export_range(0.0, 1.0, 0.05) var steering_assist: float = 0.15
 ## Traktionskontrolle: begrenzt Radschlupf beim Beschleunigen (0 = aus, 1 = stark).
 @export_range(0.0, 1.0, 0.05) var traction_control: float = 0.3
 ## Gegendrehmoment der Lenkhilfe gegen ueberschiessende Gierrate (N*m pro rad/s bei assist = 1).
 @export var assist_yaw_damping: float = 12000.0
 ## Lenkhilfe: Moment, das die Nase ab assist_slip_threshold_deg zur Fahrtrichtung zieht (N*m bei assist = 1).
 @export var assist_align_torque: float = 9000.0
-## Ab diesem Schwimmwinkel greift das Ausrichtmoment (Grad).
-@export var assist_slip_threshold_deg: float = 15.0
+## Ab diesem Schwimmwinkel greift die Lenkhilfe (Grad); darunter darf das Auto frei rotieren.
+@export var assist_slip_threshold_deg: float = 30.0
 ## Automatisches Gegenlenken der Lenkhilfe (Anteil des Schwimmwinkels bei assist = 1).
 @export var assist_countersteer: float = 0.6
 ## Ziel-Schlupfgrenze der Traktionskontrolle (Anteil des verfuegbaren Grips).
@@ -89,11 +89,15 @@ var input_handbrake: float = 0.0
 ## Traegheitsmoment (Nick, Gier, Roll). Vector3.ZERO = automatisch aus Kollisionsform.
 @export var custom_inertia: Vector3 = Vector3(1400.0, 1800.0, 450.0)
 ## Reifenkraefte werden um diesen Wert ueber dem Kontaktpunkt angesetzt (weniger Wanken/Nicken).
-@export var tire_force_height: float = 0.1
+@export var tire_force_height: float = 0.0
 
 @export_group("Reifen")
 ## Globaler Grip-Multiplikator auf alle Untergruende.
 @export var tire_grip: float = 1.0
+## Grip-Faktor Vorderachse (hoeher = mehr Biss beim Einlenken).
+@export var front_grip_factor: float = 1.0
+## Grip-Faktor Hinterachse (niedriger = Heck kommt eher).
+@export var rear_grip_factor: float = 1.0
 ## Grip-Abfall nach dem Peak: Breite in Vielfachen des Peak-Schraeglaufs.
 @export var tire_falloff_width: float = 3.0
 ## Unterhalb dieses Tempos (m/s) wird der Schraeglaufwinkel stabilisiert (kein Zittern im Stand).
@@ -105,13 +109,14 @@ var input_handbrake: float = 0.0
 ## Quergrip-Faktor bei durchdrehenden Raedern.
 @export var wheelspin_lateral_factor: float = 0.9
 ## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.
-@export_range(0.0, 0.5) var load_sensitivity: float = 0.15
-## Untergruende: grip (Reibwert), peak_slip (Grad), tail (Grip nach dem Peak),
+@export_range(0.0, 0.5) var load_sensitivity: float = 0.08
+## Untergruende: grip (Reibwert), peak_slip (Grad, vorne), peak_slip_rear (Grad, hinten;
+## kleiner = Heck kommt frueher), tail (Grip weit nach dem Peak, hoeher = Drift haltbarer),
 ## rolling (Rollwiderstand), drag (geschwindigkeitsabh. Zusatzbremsung, Matsch).
 @export var surfaces: Dictionary = {
-	"gravel": {"grip": 1.05, "peak_slip": 8.0, "tail": 0.78, "rolling": 0.015, "drag": 0.0},
-	"mud": {"grip": 0.72, "peak_slip": 11.0, "tail": 0.85, "rolling": 0.05, "drag": 0.004},
-	"snow": {"grip": 0.5, "peak_slip": 6.0, "tail": 0.72, "rolling": 0.02, "drag": 0.0},
+	"gravel": {"grip": 1.2, "peak_slip": 8.0, "peak_slip_rear": 7.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0},
+	"mud": {"grip": 0.92, "peak_slip": 10.0, "peak_slip_rear": 8.5, "tail": 0.9, "rolling": 0.04, "drag": 0.003},
+	"snow": {"grip": 0.72, "peak_slip": 7.0, "peak_slip_rear": 5.0, "tail": 0.88, "rolling": 0.02, "drag": 0.0},
 }
 
 @export_group("Lenkung")
@@ -166,8 +171,8 @@ var input_handbrake: float = 0.0
 @export var reverse_max_kmh: float = 30.0
 @export var final_drive: float = 4.0
 @export var drivetrain_efficiency: float = 0.9
-## Anteil der Antriebskraft auf der Vorderachse (0.4 = 40/60).
-@export_range(0.0, 1.0) var front_drive_share: float = 0.4
+## Anteil der Antriebskraft auf der Vorderachse (0.35 = 35/65, leicht hecklastig).
+@export_range(0.0, 1.0) var front_drive_share: float = 0.35
 @export var shift_up_rpm: float = 7100.0
 @export var shift_down_rpm: float = 3800.0
 ## Zugkraftunterbrechung beim Hochschalten (s).
@@ -175,15 +180,19 @@ var input_handbrake: float = 0.0
 
 @export_group("Bremsen")
 ## Gesamtbremskraft (N).
-@export var max_brake_force: float = 12500.0
+@export var max_brake_force: float = 10500.0
 ## Anteil vorne.
-@export_range(0.0, 1.0) var brake_bias_front: float = 0.62
+@export_range(0.0, 1.0) var brake_bias_front: float = 0.6
+## Pedalkennlinie: Bremswirkung = Eingabe^Exponent (feiner dosierbar am Trigger).
+@export var brake_pedal_exponent: float = 1.7
+## ABS-artige Begrenzung der Fussbremse auf diesen Anteil des Laengsgrips pro Rad (1 = aus).
+@export_range(0.5, 1.0) var brake_grip_limit: float = 0.82
 ## Handbremskraft hinten gesamt (N); blockiert die Hinterraeder normalerweise.
-@export var handbrake_force: float = 9000.0
+@export var handbrake_force: float = 6500.0
 ## Haltekraft im Stand ohne Gas (verhindert Wegrollen/Kriechen), Anteil der Radlast pro m/s.
 @export var standstill_hold: float = 0.6
 ## Quergrip hinten bei voll gezogener Handbremse (Faktor).
-@export var handbrake_lateral_factor: float = 0.3
+@export var handbrake_lateral_factor: float = 0.85
 
 @export_group("Aerodynamik")
 ## Luftwiderstand F = c * v^2.
@@ -295,7 +304,8 @@ func _physics_process(delta: float) -> void:
 	var steer_deg := input_steer * max_angle
 	var driver_steer_rad := deg_to_rad(steer_deg)
 	if fwd_speed > 3.0:
-		steer_deg += steering_assist * (1.0 - input_handbrake) * assist_countersteer * beta_fwd_deg
+		var cs_weight := smoothstep(assist_slip_threshold_deg * 0.5, assist_slip_threshold_deg, absf(beta_fwd_deg))
+		steer_deg += steering_assist * (1.0 - input_handbrake) * assist_countersteer * cs_weight * beta_fwd_deg
 	steer_deg = clampf(steer_deg, -max_steer_low_deg, max_steer_low_deg)
 	_steer_angle = deg_to_rad(steer_deg)
 
@@ -311,10 +321,10 @@ func _physics_process(delta: float) -> void:
 		_reversing = false
 		_reverse_timer = 0.0
 	var drive_input := input_throttle
-	var brake_input := input_brake
+	var brake_input := pow(clampf(input_brake, 0.0, 1.0), brake_pedal_exponent)
 	if _reversing:
 		drive_input = input_brake
-		brake_input = input_throttle
+		brake_input = pow(clampf(input_throttle, 0.0, 1.0), brake_pedal_exponent)
 
 	# --- Motor + Getriebe --------------------------------------------------
 	var drive_force := _update_drivetrain(delta, fwd_speed, drive_input)
@@ -382,7 +392,7 @@ func _physics_process(delta: float) -> void:
 		w.long_speed = vx
 
 		var surf: Dictionary = surfaces[w.surface]
-		var mu := float(surf.get("grip", 1.0)) * tire_grip
+		var mu := float(surf.get("grip", 1.0)) * tire_grip * (front_grip_factor if w.front else rear_grip_factor)
 		var fz := minf(w.load, _static_load * max_load_factor)
 		# Lastempfindlichkeit: Grip waechst etwas weniger als linear mit der Last
 		var load_ratio := fz / _static_load
@@ -398,6 +408,8 @@ func _physics_process(delta: float) -> void:
 			drive = lerpf(drive, signf(drive) * fmax * tc_grip_target, traction_control)
 		var fx := drive
 		var brake := brake_input * max_brake_force * (brake_bias_front if w.front else 1.0 - brake_bias_front) * 0.5
+		# Fussbremse blockiert nicht: auf einen Teil des Laengsgrips begrenzt (Handbremse ausgenommen)
+		brake = minf(brake, fmax * brake_grip_limit)
 		if not w.front and hb > 0.0:
 			brake += hb * handbrake_force * 0.5
 		fx -= signf(vx) * brake * low_speed
@@ -420,7 +432,10 @@ func _physics_process(delta: float) -> void:
 
 		# Querkraft aus Schraeglaufwinkel
 		var alpha := rad_to_deg(atan2(absf(vy), maxf(absf(vx), slip_min_speed)))
-		var fy := -signf(vy) * lat_cap * _grip_curve(alpha, float(surf.get("peak_slip", 8.0)), float(surf.get("tail", 0.8)))
+		var peak := float(surf.get("peak_slip", 8.0))
+		if not w.front:
+			peak = float(surf.get("peak_slip_rear", peak))
+		var fy := -signf(vy) * lat_cap * _grip_curve(alpha, peak, float(surf.get("tail", 0.8)))
 
 		var f := wheel_fwd * fx + wheel_side * fy
 		apply_force(f, w.contact + up * tire_force_height - global_position)
@@ -441,8 +456,9 @@ func _physics_process(delta: float) -> void:
 		var yaw_cap := mu_now * 9.8 / maxf(planar_speed, 1.0) * 1.15
 		desired = clampf(desired, -yaw_cap, yaw_cap)
 		var excess := yaw_rate - desired
-		if absf(yaw_rate) > absf(desired) and signf(excess) == signf(yaw_rate):
-			apply_torque(-up * excess * assist_yaw_damping * assist)
+		var slip_weight := smoothstep(assist_slip_threshold_deg - 10.0, assist_slip_threshold_deg + 10.0, absf(beta_fwd_deg))
+		if slip_weight > 0.0 and absf(yaw_rate) > absf(desired) and signf(excess) == signf(yaw_rate):
+			apply_torque(-up * excess * assist_yaw_damping * assist * slip_weight)
 		# Grosse Schwimmwinkel sanft zurueckholen (nicht komplett verhindern)
 		var over := smoothstep(assist_slip_threshold_deg, assist_slip_threshold_deg + 30.0, absf(beta_fwd_deg))
 		if over > 0.0:
