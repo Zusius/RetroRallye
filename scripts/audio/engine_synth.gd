@@ -220,6 +220,9 @@ func render(st: CarAudioState, dt: float, n: int) -> PackedVector2Array:
 				_schedule_bang(t, lerpf(1.0, 0.55, float(k) / 4.0) * (0.7 + 0.3 * _rng.randf()))
 				t += 0.045 + _rng.randf() * 0.12
 
+	# Wieder am Gas (Schaltpause zählt nicht): Flattern sofort weich abbrechen
+	if thr > 0.25 and _shift_t <= 0.0:
+		_bo_kdec = minf(_bo_kdec, SynthUtil.decay(0.012))
 	var load_t := thr
 	if _shift_t > 0.0:
 		load_t *= 0.08
