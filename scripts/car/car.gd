@@ -87,14 +87,14 @@ var input_handbrake: float = 0.0
 @export var suspension_rest_length: float = 0.35
 @export var wheel_radius: float = 0.33
 ## Federrate pro Rad (N/m).
-@export var spring_stiffness: float = 32000.0
+@export var spring_stiffness: float = 50000.0
 ## Daempfung beim Einfedern (N*s/m).
-@export var damping_compression: float = 2600.0
+@export var damping_compression: float = 3800.0
 ## Daempfung beim Ausfedern (N*s/m).
-@export var damping_rebound: float = 3600.0
+@export var damping_rebound: float = 5200.0
 ## Stabilisator vorne / hinten (N/m Federwegdifferenz).
-@export var anti_roll_front: float = 14000.0
-@export var anti_roll_rear: float = 9000.0
+@export var anti_roll_front: float = 24000.0
+@export var anti_roll_rear: float = 19000.0
 ## Ab dieser Einfederung (m) setzt der progressive Endanschlag ein.
 @export var bump_stop_start: float = 0.22
 ## Endanschlag: Kraft = k * (Einfederung - Start)^2 (N/m^2).
@@ -110,7 +110,7 @@ var input_handbrake: float = 0.0
 ## Schwerpunkt relativ zum Ursprung (tief = stabiler).
 @export var center_of_mass_offset: Vector3 = Vector3(0.0, -0.25, 0.05)
 ## Traegheitsmoment (Nick, Gier, Roll). Vector3.ZERO = automatisch aus Kollisionsform.
-@export var custom_inertia: Vector3 = Vector3(1400.0, 1800.0, 450.0)
+@export var custom_inertia: Vector3 = Vector3(1400.0, 1650.0, 450.0)
 ## Reifenkraefte werden um diesen Wert ueber dem Kontaktpunkt angesetzt (weniger Wanken/Nicken).
 @export var tire_force_height: float = 0.0
 
@@ -137,18 +137,18 @@ var input_handbrake: float = 0.0
 ## kleiner = Heck kommt frueher), tail (Grip weit nach dem Peak, hoeher = Drift haltbarer),
 ## rolling (Rollwiderstand), drag (geschwindigkeitsabh. Zusatzbremsung, Matsch).
 @export var surfaces: Dictionary = {
-	"gravel": {"grip": 1.2, "peak_slip": 8.0, "peak_slip_rear": 8.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0},
-	"mud": {"grip": 0.92, "peak_slip": 10.0, "peak_slip_rear": 9.5, "tail": 0.9, "rolling": 0.04, "drag": 0.003},
-	"snow": {"grip": 0.72, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.88, "rolling": 0.02, "drag": 0.0},
+	"gravel": {"grip": 1.33, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0},
+	"mud": {"grip": 1.02, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.04, "drag": 0.003},
+	"snow": {"grip": 0.8, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.02, "drag": 0.0},
 }
 
 @export_group("Lenkung")
 ## Maximaler Radeinschlag bei niedrigem Tempo (Grad).
-@export var max_steer_low_deg: float = 30.0
+@export var max_steer_low_deg: float = 34.0
 ## Maximaler Radeinschlag bei hohem Tempo (Grad).
-@export var max_steer_high_deg: float = 8.0
+@export var max_steer_high_deg: float = 7.5
 ## Tempo, ab dem max_steer_high gilt (km/h).
-@export var steer_high_speed_kmh: float = 130.0
+@export var steer_high_speed_kmh: float = 135.0
 ## Beim Gegenlenken darf der Einschlag bis Schwimmwinkel + Rand gehen (Grad).
 @export var countersteer_margin_deg: float = 6.0
 ## Tastatur: Einlenk-Geschwindigkeit (Eingabe pro Sekunde).
@@ -158,9 +158,9 @@ var input_handbrake: float = 0.0
 ## Tastatur: Einlenk-Geschwindigkeit bei hohem Tempo (Faktor).
 @export var key_steer_high_speed_factor: float = 0.5
 ## Gamepad: Glaettung (1/s, hoeher = direkter).
-@export var pad_steer_smoothing: float = 25.0
+@export var pad_steer_smoothing: float = 60.0
 ## Gamepad: Kennlinie (1 = linear, >1 = feiner um die Mitte).
-@export var pad_steer_exponent: float = 1.3
+@export var pad_steer_exponent: float = 1.15
 ## Tastatur: Pedal-Anlaufgeschwindigkeit (pro Sekunde).
 @export var key_pedal_speed: float = 6.0
 
@@ -221,7 +221,18 @@ var input_handbrake: float = 0.0
 ## Luftwiderstand F = c * v^2.
 @export var drag_coefficient: float = 0.5
 ## Abtrieb F = c * v^2 (grosser Heckfluegel).
-@export var downforce_coefficient: float = 0.6
+@export var downforce_coefficient: float = 1.0
+
+@export_group("Stabilitaet bei Tempo")
+## Ab diesem Tempo (km/h) beginnt die Hochgeschwindigkeits-Stabilisierung ...
+@export var hs_stability_start_kmh: float = 90.0
+## ... und wirkt ab hier voll (km/h).
+@export var hs_stability_full_kmh: float = 150.0
+## Gierdaempfung gegen ueberschiessende Gierrate bei Tempo (N*m pro rad/s); unabhaengig von der Lenkhilfe.
+@export var hs_yaw_damping: float = 9000.0
+## Zusaetzlicher Hinterachs-Grip bei Tempo (Anteil, ab hs_rear_grip_start_kmh bis +50 km/h eingeblendet).
+@export var hs_rear_grip_bonus: float = 0.06
+@export var hs_rear_grip_start_kmh: float = 110.0
 
 @export_group("Schaden")
 ## Schadensmodell an/aus.
@@ -525,6 +536,8 @@ func _physics_process(delta: float) -> void:
 		var surf: Dictionary = surfaces[w.surface]
 		var mu := float(surf.get("grip", 1.0)) * tire_grip * (front_grip_factor if w.front else rear_grip_factor) \
 				* (1.0 - suspension_grip_loss * float(damage["suspension"]))
+		if not w.front:
+			mu *= 1.0 + hs_rear_grip_bonus * smoothstep(hs_rear_grip_start_kmh, hs_rear_grip_start_kmh + 50.0, speed_kmh)
 		var fz := minf(w.load, _static_load * max_load_factor)
 		# Lastempfindlichkeit: Grip waechst etwas weniger als linear mit der Last
 		var load_ratio := fz / _static_load
@@ -569,7 +582,10 @@ func _physics_process(delta: float) -> void:
 		var peak := float(surf.get("peak_slip", 8.0))
 		if not w.front:
 			peak = float(surf.get("peak_slip_rear", peak))
-		var fy := -signf(vy) * lat_cap * _grip_curve(alpha, peak, float(surf.get("tail", 0.8)))
+		var tail := float(surf.get("tail", 0.8))
+		if not w.front:
+			tail = float(surf.get("tail_rear", tail))
+		var fy := -signf(vy) * lat_cap * _grip_curve(alpha, peak, tail)
 
 		var f := wheel_fwd * fx + wheel_side * fy
 		apply_force(f, w.contact + up * tire_force_height - global_position)
@@ -584,6 +600,19 @@ func _physics_process(delta: float) -> void:
 		var lw := b.inverse() * angular_velocity
 		var inert := custom_inertia if custom_inertia != Vector3.ZERO else Vector3(1400.0, 1800.0, 450.0)
 		apply_torque(b * Vector3(-lw.x * inert.x, 0.0, -lw.z * inert.z) * air_stabilization)
+
+	# --- Stabilitaet bei Tempo: ueberschiessende Gierrate daempfen ---------
+	# Physikalisch gedacht als Heckfluegel/Aero-Stabilitaet, wirkt daher auch ohne Lenkhilfe.
+	var hs := smoothstep(hs_stability_start_kmh, hs_stability_full_kmh, speed_kmh) * (1.0 - input_handbrake)
+	if hs > 0.0 and hs_yaw_damping > 0.0 and fwd_speed > 3.0 and is_grounded:
+		var yr := angular_velocity.dot(up)
+		var want := -fwd_speed * tan(driver_steer_rad) / _wheelbase
+		var mu_hs := float((surfaces[current_surface] as Dictionary).get("grip", 1.0)) * tire_grip
+		var cap := mu_hs * 9.8 / maxf(planar_speed, 1.0)
+		want = clampf(want, -cap, cap)
+		var over_yaw := yr - want
+		if absf(yr) > absf(want) and signf(over_yaw) == signf(yr):
+			apply_torque(-up * over_yaw * hs_yaw_damping * hs)
 
 	# --- Lenkhilfe: Uebersteuern daempfen ----------------------------------
 	# Mit gezogener Handbremse will der Fahrer das Heck bewusst rumwerfen -> Hilfe aus.
