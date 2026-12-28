@@ -1,0 +1,268 @@
+# Group P – Game Design Document
+
+> **Spieltitel:** Group P
+> **Stand:** 28.12.2026 · Version 0.2
+> **Genre:** Rallye-Rennspiel gegen die Zeit (Sim-Arcade)
+> **Plattform:** PC · **Steuerung:** Gamepad (primär), Tastatur (alternativ)
+> **Engine:** Godot 4 (Vorschlag)
+
+---
+
+## 1. Pitch
+
+Ein pixeliges 3D-Rallyespiel im Geist der wilden Group-B-Ära. Man fährt allein gegen die Uhr über enge Wald- und Bergstrecken aus Matsch und Schnee, mit einem Auto, das eigentlich zu stark ist. Jede Kurve kann im Baum enden. Am Ende jubelt man, weil man es *gerade so* auf der Strecke gehalten hat.
+
+## 2. Kerngefühl und Design-Säulen
+
+| Säule | Bedeutung |
+|---|---|
+| **Am Limit** | Der Spieler ist immer ein bisschen zu schnell. Adrenalin entsteht aus dem ständigen Risiko, abzufliegen. |
+| **Flow und Präzision** | Die größte Belohnung ist eine Kette perfekt getroffener Kurven. Das Spiel belohnt saubere Linien und kontrollierte Drifts. |
+| **Gerade so geschafft** | Fehler beenden die Fahrt nicht, aber man spürt sie. Mit verbeultem Auto ins Ziel zu humpeln ist ein eigener Triumph. |
+| **Pixel-Charme** | 3D-Welt mit grobem Pixel-Look, Retro-Atmosphäre der 80er. |
+
+**Inspiration:** Group-B-Rallyevideos (80er), WRC-Spiele (Fahrgefühl, Sim-Anspruch). Eurobeat als optionaler Soundtrack.
+
+## 3. Ziele, Nicht-Ziele, Anti-Ziele
+
+**Ziele (Version 1)**
+- Ein Fahrgefühl, das sich am Gamepad präzise und gewichtig anfühlt
+- Zwei Spielmodi: Zeitjagd und Rallye
+- Fahrzeugschaden, der das Fahrverhalten spürbar verändert
+- Lokale Bestenliste unter gleichen Bedingungen für alle
+
+**Nicht-Ziele (Version 1)**
+- Karrieremodus, Freischaltungen, mehrere Autos (später, siehe Roadmap)
+- Online-Bestenliste (später, siehe Abschnitt 9)
+- Mehrspieler auf der Strecke, Gegner-KI
+- Fahrzeug-Setup oder Tuning
+- Echte Autos, Marken oder Lizenzmusik
+
+**Anti-Ziele (Vorschlag des Designers)**: Das Spiel ist gescheitert, wenn…
+- …sich die Steuerung schwammig oder zufällig anfühlt. Fehler müssen immer nachvollziehbar sein.
+- …Driften entweder von selbst passiert (zu arcadig) oder ohne Simulationserfahrung unmöglich ist (zu simulationslastig).
+- …ein einzelner Fehler die ganze Rallye ruiniert und das Weiterfahren sinnlos wird.
+- …man mehr Zeit in Menüs verbringt als auf der Strecke.
+
+## 4. Gameplay
+
+### 4.1 Core Loop
+
+```
+Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
+     ↑                                         ↓
+ Neuer Versuch / nächste Etappe  ←  Ziel: Zeit, Schaden, Bestenliste
+```
+
+### 4.2 Fahrmodell: Sim-Arcade
+
+- **Echtes Gewicht:** Das Auto hat spürbare Masse, Schwung und Gewichtsverlagerung beim Bremsen, Beschleunigen und Einlenken.
+- **Vereinfachte Physik:** Reifen und Fahrwerk sind nicht vollständig simuliert. Kleine Fehler werden verziehen, große nicht.
+- **Drift muss gehalten werden:** Ein Drift entsteht durch Einlenken, Gewichtsverlagerung oder Handbremse und wird mit Gas und Gegenlenken kontrolliert.
+- **Untergründe fühlen sich unterschiedlich an:**
+  - *Matsch:* träge, rutscht weit, das Auto „schwimmt“
+  - *Schnee:* wenig Grip, präzise Gasdosierung nötig
+  - *Schotter/Asphalt-Abschnitte* (optional): mehr Grip als Kontrast
+- **Fahrhilfen-Regler:** Lenkhilfe und Traktionskontrolle, jeweils stufenlos oder in Stufen (aus / leicht / stark). Zeiten mit Fahrhilfen zählen gleich, werden aber in der Bestenliste mit einem Symbol markiert.
+
+### 4.3 Steuerung
+
+| Aktion | Gamepad | Tastatur |
+|---|---|---|
+| Lenken | Linker Stick (analog) | A / D oder Pfeiltasten |
+| Gas | Rechter Trigger (analog) | W / ↑ |
+| Bremse / Rückwärts | Linker Trigger (analog) | S / ↓ |
+| Handbremse | Schultertaste (RB/R1) | Leertaste |
+| Kamera wechseln | Y / Dreieck | C |
+| Zurücksetzen auf Strecke | Select / Back | R |
+| Pause | Start | Esc |
+
+- **Gamepad zuerst:** Das Fahrgefühl wird auf analoges Lenken und Gas abgestimmt.
+- **Vibration:** Untergrund, Treffer, Schaden, Motor am Drehzahllimit.
+- **Tastatur:** Lenkeingaben laufen weich an und aus, damit kontrolliertes Driften möglich bleibt.
+- Tastenbelegung frei änderbar.
+
+### 4.4 Fahrzeugschaden
+
+Treffer (Bäume, Felsen, Zäune, Überschläge) beschädigen das Auto. Der Schaden **bleibt für den Rest der Etappe** und im Rallye-Modus auch darüber hinaus (siehe 5.2).
+
+| Bereich | Auswirkung beim Fahren | Sichtbar |
+|---|---|---|
+| Lenkung | Auto zieht zu einer Seite | schiefes Rad |
+| Motor | weniger Leistung, Aussetzer | Qualm aus der Motorhaube |
+| Federung | schwammig, unruhig über Bodenwellen | tiefergelegte, schiefe Karosserie |
+| Getriebe (optional) | langsamere Schaltvorgänge | – |
+| Karosserie | rein optisch | Pixel-Dellen, gesprungene Scheibe, fehlender Scheinwerfer |
+
+- **Kein Totalschaden** im Standardspiel: Man kann immer ins Ziel humpeln.
+- **Optional später:** Hardcore-Modus mit Totalschaden und Ausfall.
+- **Zurücksetzen:** Wer feststeckt, wird auf die Strecke gesetzt und bekommt eine Zeitstrafe (Vorschlag: 5 s).
+
+### 4.5 Beifahrer (Pacenotes)
+
+Der Beifahrer sagt kommende Kurven an, zum Beispiel „Links 3, eng, über Kuppe!“. Kurvenstärke von 1 (sehr eng) bis 6 (fast gerade), dazu Zusätze wie *eng*, *öffnet*, *Kuppe*, *nicht schneiden*.
+
+Einstellbar in den Optionen:
+- **Stimme:** kurz und knackig, leicht verrauscht im Funk-Stil
+- **Symbole:** Pixel-Pfeile mit Kurvenstärke oben am Bildschirm
+- **Beides** (Standard)
+- **Aus:** für Spieler, die Strecken auswendig lernen wollen
+
+### 4.6 Kamera
+
+- **Verfolgerkamera** hinter dem Auto (Standard)
+- **Motorhaube**
+- **Cockpit**
+
+## 5. Spielmodi
+
+### 5.1 Zeitjagd (Einzeletappe)
+
+- Eine Etappe, frisches Auto, beliebig viele Versuche
+- Sofortiger Neustart per Tastendruck
+- **Ghost-Auto** der eigenen Bestzeit
+- Schaden zählt nur für den aktuellen Lauf
+- Ergebnis: Etappen-Bestzeit für die Bestenliste
+
+### 5.2 Rallye
+
+- Eine Rallye besteht aus mehreren Etappen hintereinander (Version 1: 6 Etappen)
+- Die Zeiten werden addiert
+- **Schaden wird mitgenommen**
+- **Service-Halt** zwischen den Etappen (Vorschlag: nach jeder zweiten Etappe):
+  - Begrenztes Zeitbudget, z. B. 30 Spielminuten
+  - Jede Reparatur kostet Minuten (z. B. Lenkung 10 min, Motor 15 min, Federung 10 min, Karosserie 5 min)
+  - Wer das Zeitbudget überzieht, bekommt Strafsekunden auf die Gesamtzeit
+  - Kern-Entscheidung: *Was repariere ich, und womit fahre ich weiter?*
+- Ergebnis: Gesamtzeit für die Rallye-Bestenliste
+
+## 6. Inhalte (Version 1)
+
+### 6.1 Auto
+
+- **Falke B8**: ein fiktives Auto im Stil der Group-B-Monster der 80er: kantige Karosserie, riesiger Heckflügel, Turbo-Zischen, Fehlzündungen, Flammen aus dem Auspuff
+- Keine echten Modelle oder Marken
+- Alle Spieler fahren dasselbe Auto, damit die Bedingungen gleich sind
+
+### 6.2 Schauplätze und Etappen
+
+| Schauplatz | Untergrund | Charakter | Etappen |
+|---|---|---|---|
+| **Matschwald** | Matsch, nasser Schotter | enge Waldwege, Bäume dicht an der Strecke, Pfützen | 3 |
+| **Schneepass** | Schnee, Eis | Serpentinen, Schneewände, Abgründe | 3 |
+
+- Etappenlänge: **2–4 Minuten**
+- Jede Etappe hat **feste Bedingungen** (Untergrund, Wetter, Tageszeit), damit Zeiten vergleichbar sind
+- Eine Rallye in Version 1 = alle 6 Etappen
+
+### 6.3 Atmosphäre
+
+- Pixel-Zuschauer am Streckenrand, die im letzten Moment zur Seite springen (reine Kulisse, nicht treffbar)
+- Absperrbänder, Strohballen, Streckenposten
+
+## 7. Grafik
+
+- **3D in niedriger Auflösung:** Die Welt wird intern in niedriger Auflösung gerendert und scharfkantig (Nearest-Neighbor) auf die Bildschirmauflösung hochskaliert
+- Wenige Polygone, grobe Texturen ohne Filterung
+- Optional: begrenzte Farbpalette, leichtes Dithering, Wackeln der Vertices im Stil früher 3D-Konsolen
+- Partikel als Pixel: Matsch- und Schneefontänen, Funken, Abgasflammen
+- Schaden ist am Auto sichtbar (siehe 4.4)
+
+## 8. Audio
+
+- **Motor:** kräftig, leicht übersteuert, Turbo-Pfeifen, Fehlzündungen beim Gaswegnehmen
+- **Untergrund:** Matsch, Schnee und Schotter klar unterscheidbar
+- **Treffer:** dumpf und spürbar, Schadensgeräusche (klapperndes Blech, stotternder Motor)
+- **Beifahrer:** Stimme im Funk-Stil (siehe 4.5)
+- **Musik:**
+  - Menü: Chiptune oder Synthwave
+  - Beim Fahren, einstellbar: **aus** (Standard, nur Motor und Beifahrer) oder **Eurobeat**
+  - Nur eigene oder lizenzfreie Stücke
+
+## 9. Bestenliste
+
+### 9.1 Version 1: lokal
+
+- Gespeichert auf dem eigenen PC
+- Pro Etappe (Zeitjagd) und pro Rallye (Gesamtzeit)
+- Eintrag: Spielername, Zeit, Datum, Symbol für Fahrhilfen
+- Ghost-Daten der Bestzeit werden mitgespeichert
+- **Speicherformat von Anfang an online-tauglich:** Zeiten und Ghost-Daten werden so abgelegt, dass sie später unverändert hochgeladen werden können (z. B. JSON mit Etappen-ID, Spielversion, Eingabe-Replay oder Ghost-Spur)
+
+### 9.2 Später: online
+
+- **Standort:** der eigene VPS, im als Spielwiese reservierten Bereich
+- **Rahmenbedingung:** Auf dem VPS laufen bereits andere Dienste. Der Bestenlisten-Dienst muss sie unberührt lassen:
+  - eigener Container (z. B. Docker), isoliert vom Rest
+  - harte Grenzen für Arbeitsspeicher, CPU und Speicherplatz
+  - kleiner, schlanker Dienst (einfache HTTP-API plus kleine Datenbank wie SQLite)
+- **Offene Punkte für diese Stufe:** Spielerkennung (Name oder Login), Schutz gegen geschummelte Zeiten (z. B. Prüfen der Replays auf dem Server), Datenschutz
+
+## 10. Benutzeroberfläche
+
+**HUD beim Fahren (minimal)**
+- Etappenzeit und Abstand zur Bestzeit oder zum Ghost
+- Tacho und Drehzahl (Pixel-Anzeige)
+- Pacenote-Symbole (wenn aktiviert)
+- Kleine Schadensanzeige (Auto-Silhouette mit farbigen Bereichen)
+
+**Menüs**
+- Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen
+- Optionen: Steuerung, Fahrhilfen, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
+- Wenig Klicks bis zur Strecke
+
+## 11. Technik
+
+| Thema | Entscheidung |
+|---|---|
+| Engine | Godot 4 (Vorschlag: kostenlos, gut für kleine 3D-Spiele, Pixel-Look leicht umsetzbar) |
+| Plattform | PC (Windows zuerst) |
+| Eingabe | Gamepad (XInput/SDL), Tastatur |
+| Rendering | Niedrige interne Auflösung, Nearest-Neighbor-Skalierung |
+| Physik | Eigenes, vereinfachtes Fahrzeugmodell auf Basis von Godot-Physik |
+| Speicherung | Lokale JSON-Dateien (Bestzeiten, Ghosts, Einstellungen) |
+
+## 12. Roadmap
+
+1. **Prototyp:** ein Auto, eine Teststrecke, Fahrgefühl am Gamepad abstimmen
+2. **Vertical Slice:** eine fertige Etappe im Pixel-Look mit Schaden, Beifahrer und Zeitjagd
+3. **Version 1:** beide Schauplätze, 6 Etappen, Rallye-Modus mit Service, lokale Bestenliste, Eurobeat-Option
+4. **Online:** Bestenliste auf dem VPS
+5. **Karriere:** Saison, Freischaltungen, weitere Autos
+6. **Optional:** Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, wechselndes Wetter
+
+## 13. Offene Fragen
+
+- Aussehen und Farbgebung des Falke B8
+- Prüfen, ob die Namen „Group P“ und „Falke B8“ schon vergeben sind (z. B. Steam-Suche)
+- Genaue Reparaturkosten und Zeitbudget im Service (durch Playtests festlegen)
+- Höhe der Zeitstrafe beim Zurücksetzen
+- Woher die Eurobeat-Stücke kommen (selbst produzieren, beauftragen, lizenzfrei)
+- Beifahrer-Stimme: selbst eingesprochen oder beauftragt?
+
+## 14. Entscheidungsprotokoll
+
+**Vom Auftraggeber entschieden**
+- Retro-Rallye in 3D gegen die Zeit, pixeliger Look
+- Gefühl: aufregend, am Limit, Freude, auf der Strecke geblieben zu sein; Flow und Präzision
+- Untergründe: Matsch und Schnee, enge Kurven, Driften
+- Fehler führen zu Fahrzeugschaden, der für den Rest der Etappe wirkt
+- Zwei Modi: Zeitjagd (Einzeletappe) und Rallye (Schaden über mehrere Etappen)
+- Beifahrer als Option: Stimme, Symbole oder beides
+- PC mit Gamepad, Tastatur als Alternative
+- Bestenliste mit gleichen Bedingungen für alle; Karriere und Freischaltungen später
+- Bestenliste zuerst lokal; online später auf dem eigenen VPS
+- Inspiration: Group B, WRC-Spiele; Eurobeat optional beim Fahren
+- Fahrmodell: Sim-Arcade mit echtem Gewicht, vereinfachter Physik und Fahrhilfen-Regler
+- Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
+
+**Vorschläge des Designers (änderbar)**
+- Godot 4 als Engine
+- Ein fiktives Group-B-artiges Auto statt echter Modelle
+- Umfang V1: 2 Schauplätze × 3 Etappen, Etappenlänge 2–4 Minuten
+- Service-Halt mit Zeitbudget und Strafsekunden
+- Kein Totalschaden im Standardspiel; Zeitstrafe beim Zurücksetzen
+- Ghost-Auto in der Zeitjagd
+- Kameraperspektiven, Sound- und HUD-Gestaltung
+- Online-taugliches Speicherformat von Anfang an
+- Anti-Ziele (Abschnitt 3)
