@@ -26,9 +26,9 @@ const INV_RS := 1.0 / 2147483647.0
 
 ## Gesamtpegel (linear) vor dem Soft-Clip.
 var level := 0.62
-var turbo_level := 1.0
+var turbo_level := 1.4
 var backfire_level := 1.0
-var blowoff_level := 1.0
+var blowoff_level := 1.25
 var whine_level := 1.0
 
 static var _tab_on := PackedFloat32Array()

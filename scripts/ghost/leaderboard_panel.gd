@@ -1,5 +1,5 @@
 extends Control
-## Bestenlisten-Panel (960x540-Canvas, Bereich Mitte y 250..520).
+## Bestenlisten-Panel (960x540-Canvas, Bereich Mitte y 266..520).
 ## Per Code gebaut, Pixel-Stil wie das HUD (SystemFont fett, ohne Antialiasing,
 ## Outline, harte Schatten). Aktuelle Fahrt blinkt, "NEUE BESTZEIT!" bei Platz 1.
 
@@ -16,7 +16,7 @@ const COL_HILITE := Color(1.0, 0.82, 0.0, 0.28)
 const ROWS := 10
 const X0 := 272.0
 const X1 := 688.0
-const Y0 := 250.0
+const Y0 := 266.0
 const Y1 := 520.0
 const ROW_H := 18.0
 

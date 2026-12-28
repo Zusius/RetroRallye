@@ -4,7 +4,7 @@ extends Control
 ## Bildschirmaufteilung (960x540):
 ##   oben mittig  y   0-100  Zeit, Bestzeit/Delta, Strafe          (HUD)
 ##   oben mittig  y 100-185  Beifahrer-Symbole                     (frei lassen)
-##   y 182-250               "ZIEL!" bzw. "NEUSTART..."-Balken      (HUD)
+##   y 202-266               "ZIEL!" bzw. "NEUSTART..."-Balken      (HUD)
 ##   Mitte        y 250-520  Bestenlisten-Panel                    (frei lassen)
 ##   oben links Debug (F3) · unten rechts Tacho · unten links Schaden (HUD)
 ## Alle Elemente werden per Code gebaut (keine externen Assets).
@@ -279,8 +279,8 @@ func _build_finish() -> void:
 	box.anchor_right = 0.5
 	box.offset_left = -320
 	box.offset_right = 320
-	box.offset_top = 182
-	box.offset_bottom = 250
+	box.offset_top = 202
+	box.offset_bottom = 266
 	box.add_theme_constant_override("separation", -6)
 	add_child(box)
 	_finish_label = _label("ZIEL!", _settings(46, COL_YELLOW, 7, 5), HORIZONTAL_ALIGNMENT_CENTER)

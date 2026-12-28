@@ -172,20 +172,20 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 `penalty_ticks`, `add_penalty(seconds)` (nur RUNNING), `total_ticks()`, `penalty_seconds()`, Signal `penalty_added(seconds, total_penalty_sec)`. Bestzeit, Delta, `elapsed_seconds()` und `run_finished(time_sec, …)` = Gesamtzeit inkl. Strafen. `auto_reset_on_respawn` standardmäßig aus.
 
 ### Beifahrer (`Codriver`, Gruppe `codriver`)
-`notes`, `call_log`, `upcoming(n)`, `car_distance()`, `set_mode()`, `cycle_mode()` (F4), `has_voice()`, `voice_name()`, `babble_for(index)` (−1 = Ziel), Signale `note_called(index, text, dist_to_entry, speed_ms)`, `babble_started(index, text)`, `mode_changed`. Modi `both` (Standard) / `symbols` / `babble` / `off`. Ton: prozedurales Funk-Brabbeln (`scripts/codriver/babble.gd`, `RadioBabble`), keine Sprachausgabe; eigener Audio-Bus `CoDriver` (zur Laufzeit angelegt), `@export babble_volume_db` (−18). Symbole im Band y 100–185 des 960x540-Canvas.
+`notes`, `call_log`, `upcoming(n)`, `car_distance()`, `set_mode()`, `cycle_mode()` (F4), `has_voice()`, `voice_name()`, `babble_for(index)` (−1 = Ziel), Signale `note_called(index, text, dist_to_entry, speed_ms)`, `babble_started(index, text)`, `mode_changed`. Modi `both` (Standard) / `symbols` / `babble` / `off`. Ton: prozedurales Funk-Brabbeln (`scripts/codriver/babble.gd`, `RadioBabble`), keine Sprachausgabe; eigener Audio-Bus `CoDriver` (zur Laufzeit angelegt), `@export babble_volume_db` (−24). Symbole im Band y 100–200 des 960x540-Canvas.
 
 ### Fahrzeug – Stabilität bei Tempo
 `@export hs_stability_start_kmh` (90), `hs_stability_full_kmh` (150), `hs_yaw_damping` (9000), `hs_rear_grip_bonus` (0,06), `hs_rear_grip_start_kmh` (110); optionaler Schlüssel `tail_rear` in `surfaces`.
 
 ### Ghost und Bestenliste (Gruppe `ghost_system`)
-`show_panel()`, `toggle_panel()` (Tab), `set_ghost_enabled()` (G), `last_place`. Dateien `user://leaderboard.json` (format 1, Top 10 je Etappe, time_ms inkl. Strafe) und `user://ghosts/<stage>_<id>.json` (30 Hz, nur Top 3). Panel im Bereich y 250–520.
+`show_panel()`, `toggle_panel()` (Tab), `set_ghost_enabled()` (G), `last_place`. Dateien `user://leaderboard.json` (format 1, Top 10 je Etappe, time_ms inkl. Strafe) und `user://ghosts/<stage>_<id>.json` (30 Hz, nur Top 3). Panel im Bereich y 266–520.
 
 ### Bildschirmaufteilung (960x540)
-Oben mittig y 0–100 Zeit · y 100–185 Beifahrer · y 182–250 ZIEL/NEUSTART · Mitte y 250–520 Bestenliste · oben links Debug · unten links Schaden · unten rechts Tacho.
+Oben mittig y 0–100 Zeit · y 100–200 Beifahrer · y 202–266 ZIEL/NEUSTART · Mitte y 266–520 Bestenliste · oben links Debug · unten links Schaden · unten rechts Tacho.
 
 ### Fahrzeug – Kollision (Exports, Gruppe "Kollision")
 `obstacle_friction` (0,25), `obstacle_max_separation` (0,5), `obstacle_restitution` (0,1), `obstacle_max_separation_cap` (1,5), `obstacle_max_yaw_kick` (0,15, nur Kontaktanteil), `obstacle_max_tilt_kick` (0,5), `obstacle_align_margin_deg` (2): Kontakt mit festen Hindernissen dreht das Auto höchstens bis parallel. Leitplanke: glatte Trimesh-Wand + Pufferboxen, bounce 0, friction 0,3.
 
 ## Fahrzeugsound (scenes/audio/car_audio.tscn, Gruppe `car_audio`)
-Von main.gd als Kind "CarAudio" instanziert; findet das Auto über `player_car`. Prozedural (AudioStreamGenerator), 2D-Wiedergabe. Exports: `enabled`, `engine_volume_db`, `surface_volume_db`, `impact_volume_db`, `codriver_duck_db` (Motor/Untergrund −5 dB, solange der Beifahrer spricht). F6 = Motor stumm.
-Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6), SFX (−12) ← Engine, Surface, Impacts (−1); CoDriver (−18, Pegel setzt codriver.gd) → Master. Menü-Lautstärkeregler regeln diese Busse.
+Von main.gd als Kind "CarAudio" instanziert; findet das Auto über `player_car`. Prozedural (AudioStreamGenerator), 2D-Wiedergabe. Exports: `enabled`, `engine_volume_db`, `surface_volume_db`, `impact_volume_db`, `codriver_duck_db` (0 = kein Ducking; Motor/Turbo stehen im Vordergrund). F6 = Motor stumm.
+Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6), SFX (−12) ← Engine (+3), Surface (−3), Impacts (−1); CoDriver (−24, Funk ist nebensächlich, Symbole tragen die Info; Pegel setzt codriver.gd) → Master. Menü-Lautstärkeregler regeln diese Busse.

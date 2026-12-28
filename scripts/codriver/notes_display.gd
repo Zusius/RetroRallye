@@ -17,7 +17,7 @@ const COL_INK := Color("05060c")
 const COL_PANEL := Color(0.035, 0.04, 0.085, 0.93)
 
 const BAND_TOP := 100.0
-const BAND_H := 85.0
+const BAND_H := 100.0
 const FLASH_TIME := 0.35
 
 ## Abbiegewinkel und Radius (in Zellen) der Pfeilform je Stärke (Index 0 = Haarnadel).
@@ -83,9 +83,9 @@ func _draw() -> void:
 	if _codriver.call("symbols_on"):
 		var up: Array = _codriver.call("upcoming", 2)
 		if up.size() > 0:
-			_draw_note(up[0], Rect2(270.0, BAND_TOP, 290.0, BAND_H), 4.5, 1.0, 66, true)
+			_draw_note(up[0], Rect2(240.0, BAND_TOP, 340.0, BAND_H), 5.4, 1.0, 80, true)
 		if up.size() > 1:
-			_draw_note(up[1], Rect2(570.0, BAND_TOP + 12.0, 126.0, BAND_H - 24.0), 2.6, 0.7, 34, false)
+			_draw_note(up[1], Rect2(592.0, BAND_TOP + 12.0, 150.0, BAND_H - 24.0), 3.2, 0.8, 42, false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _mode_time > 0.0:
 		var a := clampf(_mode_time / 0.4, 0.0, 1.0)

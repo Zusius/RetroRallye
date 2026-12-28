@@ -45,7 +45,7 @@ const BUS_IMPACTS := "Impacts"
 ## impact_speed, ab dem der Crash voll laut ist (m/s).
 @export var crash_full_impact := 16.0
 ## Motor und Untergrund so weit absenken, solange der Beifahrer funkt (dB, 0 = aus).
-@export_range(-24.0, 0.0, 0.5) var codriver_duck_db := -5.0
+@export_range(-24.0, 0.0, 0.5) var codriver_duck_db := 0.0
 ## Ab diesem Spitzenpegel auf dem Bus "CoDriver" gilt der Beifahrer als sprechend (dBFS).
 @export var codriver_duck_threshold_db := -50.0
 ## Zweiter Treffer am selben Körper innerhalb dieser Zeit = Schrammen (s).
