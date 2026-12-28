@@ -1,0 +1,180 @@
+class_name StageTimer
+extends Node
+## Etappen-Zeitmessung: Bereit -> laeuft (Auto betritt start_line) -> Ziel (finish_line).
+##
+## Zeit wird in Physik-Ticks gezaehlt (eigener Zaehler in _physics_process, also
+## pausierbar) und in Sekunden umgerechnet: Genauigkeit 1 Tick (1/120 s).
+## Start-/Ziel-Area3D werden ueber die Gruppen gefunden und laufend nachverbunden,
+## falls die Strecke spaeter geladen oder ersetzt wird.
+##
+## Zuruecksetzen auf "Bereit":
+##  - reset_run() direkt aufrufen, z. B. aus main.gd:
+##        get_tree().call_group("stage_timer", "reset_run")
+##  - automatisch, wenn das Auto in einem Tick weit springt und danach nahe am
+##    spawn_point steht (Respawn erkannt)
+##  - automatisch beim Druck auf die Action "reset_car" (abschaltbar)
+
+signal state_changed(new_state: int)
+signal run_started
+## time/best in Sekunden; delta = time - vorherige Bestzeit (nur gueltig, wenn had_previous_best).
+signal run_finished(time_sec: float, best_sec: float, delta_sec: float, had_previous_best: bool)
+signal run_reset
+
+enum State { READY, RUNNING, FINISHED }
+
+const STATE_NAMES := ["Bereit", "Laeuft", "Ziel"]
+
+## Respawn automatisch erkennen (Sprung + Naehe zum spawn_point).
+@export var auto_reset_on_respawn: bool = true
+## Sprung pro Tick (m), ab dem ein Teleport angenommen wird.
+@export var respawn_jump_distance: float = 8.0
+## So nah (m) muss das Auto nach dem Sprung am spawn_point sein.
+@export var respawn_radius: float = 6.0
+## Action "reset_car" ebenfalls als Neustart der Zeitmessung werten.
+@export var reset_on_reset_action: bool = true
+
+var state: State = State.READY
+## Ticks des laufenden bzw. letzten Laufs.
+var ticks: int = 0
+## Bestzeit der Sitzung in Ticks, -1 = noch keine.
+var best_ticks: int = -1
+## Delta des letzten Ziellaufs zur damals gueltigen Bestzeit (Ticks).
+var last_delta_ticks: int = 0
+var last_had_previous_best: bool = false
+var last_was_new_best: bool = false
+
+var _start_area: Area3D
+var _finish_area: Area3D
+var _car: Node3D
+var _last_car_pos := Vector3.ZERO
+var _has_last_pos := false
+
+
+func _ready() -> void:
+	add_to_group("stage_timer")
+	_connect_areas()
+
+
+func _physics_process(_delta: float) -> void:
+	_connect_areas()
+
+	if state == State.RUNNING:
+		ticks += 1
+
+	if reset_on_reset_action and Input.is_action_just_pressed("reset_car"):
+		reset_run()
+
+	_check_respawn()
+
+
+# --- oeffentliche API -------------------------------------------------------
+
+func reset_run() -> void:
+	ticks = 0
+	_set_state(State.READY)
+	run_reset.emit()
+
+
+func get_state_name() -> String:
+	return STATE_NAMES[state]
+
+
+func elapsed_seconds() -> float:
+	return ticks_to_seconds(ticks)
+
+
+func best_seconds() -> float:
+	return -1.0 if best_ticks < 0 else ticks_to_seconds(best_ticks)
+
+
+func has_best() -> bool:
+	return best_ticks >= 0
+
+
+static func ticks_to_seconds(t: int) -> float:
+	return float(t) / float(Engine.physics_ticks_per_second)
+
+
+## mm:ss.cc (Hundertstel abgerundet).
+static func format_ticks(t: int) -> String:
+	if t < 0:
+		return "--:--.--"
+	var cs: int = (t * 100) / Engine.physics_ticks_per_second
+	return "%02d:%02d.%02d" % [cs / 6000, (cs / 100) % 60, cs % 100]
+
+
+## Vorzeichenbehaftetes Delta, z. B. "+01.23" oder "-00.40" (ab einer Minute mit m:).
+static func format_delta_ticks(t: int) -> String:
+	var sign_str := "-" if t < 0 else "+"
+	var cs: int = (absi(t) * 100) / Engine.physics_ticks_per_second
+	if cs >= 6000:
+		return "%s%d:%02d.%02d" % [sign_str, cs / 6000, (cs / 100) % 60, cs % 100]
+	return "%s%02d.%02d" % [sign_str, cs / 100, cs % 100]
+
+
+# --- intern -----------------------------------------------------------------
+
+func _set_state(s: State) -> void:
+	if s == state:
+		return
+	state = s
+	state_changed.emit(state)
+
+
+func _connect_areas() -> void:
+	if not is_instance_valid(_start_area):
+		_start_area = _find_area("start_line")
+		if _start_area and not _start_area.body_entered.is_connected(_on_start_entered):
+			_start_area.body_entered.connect(_on_start_entered)
+	if not is_instance_valid(_finish_area):
+		_finish_area = _find_area("finish_line")
+		if _finish_area and not _finish_area.body_entered.is_connected(_on_finish_entered):
+			_finish_area.body_entered.connect(_on_finish_entered)
+
+
+func _find_area(group: String) -> Area3D:
+	if not is_inside_tree():
+		return null
+	for n in get_tree().get_nodes_in_group(group):
+		if n is Area3D:
+			return n
+	return null
+
+
+func _on_start_entered(body: Node) -> void:
+	if not body.is_in_group("player_car"):
+		return
+	if state == State.READY:
+		ticks = 0
+		_set_state(State.RUNNING)
+		run_started.emit()
+
+
+func _on_finish_entered(body: Node) -> void:
+	if not body.is_in_group("player_car"):
+		return
+	if state != State.RUNNING:
+		return
+	last_had_previous_best = best_ticks >= 0
+	last_delta_ticks = ticks - best_ticks if last_had_previous_best else 0
+	last_was_new_best = not last_had_previous_best or ticks < best_ticks
+	if last_was_new_best:
+		best_ticks = ticks
+	_set_state(State.FINISHED)
+	run_finished.emit(elapsed_seconds(), best_seconds(),
+			ticks_to_seconds(last_delta_ticks), last_had_previous_best)
+
+
+func _check_respawn() -> void:
+	if not is_instance_valid(_car):
+		_car = get_tree().get_first_node_in_group("player_car") as Node3D
+		_has_last_pos = false
+		if _car == null:
+			return
+	var pos := _car.global_position
+	if auto_reset_on_respawn and _has_last_pos and pos.distance_to(_last_car_pos) > respawn_jump_distance:
+		var spawn := get_tree().get_first_node_in_group("spawn_point") as Node3D
+		if spawn and pos.distance_to(spawn.global_position) < respawn_radius:
+			reset_run()
+	_last_car_pos = pos
+	_has_last_pos = true
