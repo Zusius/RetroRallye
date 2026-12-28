@@ -7,36 +7,40 @@ extends Node
 ## Start-/Ziel-Area3D werden ueber die Gruppen gefunden und laufend nachverbunden,
 ## falls die Strecke spaeter geladen oder ersetzt wird.
 ##
-## Zuruecksetzen auf "Bereit":
-##  - reset_run() direkt aufrufen, z. B. aus main.gd:
+## Zuruecksetzen auf "Bereit" nur ueber reset_run() (main.gd beim Neustart):
 ##        get_tree().call_group("stage_timer", "reset_run")
-##  - automatisch, wenn das Auto in einem Tick weit springt und danach nahe am
-##    spawn_point steht (Respawn erkannt)
-##  - automatisch beim Druck auf die Action "reset_car" (abschaltbar)
+## Der Timer wertet reset_car/restart_stage NICHT selbst aus (Contract).
+## Optional (Standard aus): Respawn-Erkennung per Sprung nahe dem spawn_point.
+##
+## Strafen: add_penalty(s) waehrend des Laufs. ticks = reine Fahrzeit,
+## total_ticks() = Fahrzeit + Strafen. Bestzeit, Delta und run_finished
+## beziehen sich auf die Gesamtzeit.
 
 signal state_changed(new_state: int)
 signal run_started
 ## time/best in Sekunden; delta = time - vorherige Bestzeit (nur gueltig, wenn had_previous_best).
 signal run_finished(time_sec: float, best_sec: float, delta_sec: float, had_previous_best: bool)
 signal run_reset
+signal penalty_added(seconds: float, total_penalty_sec: float)
 
 enum State { READY, RUNNING, FINISHED }
 
 const STATE_NAMES := ["Bereit", "Laeuft", "Ziel"]
 
-## Respawn automatisch erkennen (Sprung + Naehe zum spawn_point).
-@export var auto_reset_on_respawn: bool = true
+## Respawn automatisch erkennen (Sprung + Naehe zum spawn_point). Standard aus:
+## ein Zuruecksetzen auf die Strecke nahe dem Start wuerde sonst faelschlich resetten.
+@export var auto_reset_on_respawn: bool = false
 ## Sprung pro Tick (m), ab dem ein Teleport angenommen wird.
 @export var respawn_jump_distance: float = 8.0
 ## So nah (m) muss das Auto nach dem Sprung am spawn_point sein.
 @export var respawn_radius: float = 6.0
-## Action "reset_car" ebenfalls als Neustart der Zeitmessung werten.
-@export var reset_on_reset_action: bool = true
 
 var state: State = State.READY
-## Ticks des laufenden bzw. letzten Laufs.
+## Reine Fahrzeit des laufenden bzw. letzten Laufs (Ticks).
 var ticks: int = 0
-## Bestzeit der Sitzung in Ticks, -1 = noch keine.
+## Strafzeit des laufenden bzw. letzten Laufs (Ticks).
+var penalty_ticks: int = 0
+## Beste GESAMTZEIT (inkl. Strafen) der Sitzung in Ticks, -1 = noch keine.
 var best_ticks: int = -1
 ## Delta des letzten Ziellaufs zur damals gueltigen Bestzeit (Ticks).
 var last_delta_ticks: int = 0
@@ -61,9 +65,6 @@ func _physics_process(_delta: float) -> void:
 	if state == State.RUNNING:
 		ticks += 1
 
-	if reset_on_reset_action and Input.is_action_just_pressed("reset_car"):
-		reset_run()
-
 	_check_respawn()
 
 
@@ -71,16 +72,35 @@ func _physics_process(_delta: float) -> void:
 
 func reset_run() -> void:
 	ticks = 0
+	penalty_ticks = 0
 	_set_state(State.READY)
 	run_reset.emit()
+
+
+## Fahrzeit + Strafen.
+func total_ticks() -> int:
+	return ticks + penalty_ticks
+
+
+## Strafe aufschlagen; wirkt nur, waehrend der Lauf laeuft.
+func add_penalty(seconds: float) -> void:
+	if state != State.RUNNING or seconds <= 0.0:
+		return
+	penalty_ticks += roundi(seconds * Engine.physics_ticks_per_second)
+	penalty_added.emit(seconds, ticks_to_seconds(penalty_ticks))
+
+
+func penalty_seconds() -> float:
+	return ticks_to_seconds(penalty_ticks)
 
 
 func get_state_name() -> String:
 	return STATE_NAMES[state]
 
 
+## Gesamtzeit inkl. Strafen in Sekunden.
 func elapsed_seconds() -> float:
-	return ticks_to_seconds(ticks)
+	return ticks_to_seconds(total_ticks())
 
 
 func best_seconds() -> float:
@@ -146,6 +166,7 @@ func _on_start_entered(body: Node) -> void:
 		return
 	if state == State.READY:
 		ticks = 0
+		penalty_ticks = 0
 		_set_state(State.RUNNING)
 		run_started.emit()
 
@@ -155,24 +176,27 @@ func _on_finish_entered(body: Node) -> void:
 		return
 	if state != State.RUNNING:
 		return
+	var total := total_ticks()
 	last_had_previous_best = best_ticks >= 0
-	last_delta_ticks = ticks - best_ticks if last_had_previous_best else 0
-	last_was_new_best = not last_had_previous_best or ticks < best_ticks
+	last_delta_ticks = total - best_ticks if last_had_previous_best else 0
+	last_was_new_best = not last_had_previous_best or total < best_ticks
 	if last_was_new_best:
-		best_ticks = ticks
+		best_ticks = total
 	_set_state(State.FINISHED)
 	run_finished.emit(elapsed_seconds(), best_seconds(),
 			ticks_to_seconds(last_delta_ticks), last_had_previous_best)
 
 
 func _check_respawn() -> void:
+	if not auto_reset_on_respawn:
+		return
 	if not is_instance_valid(_car):
 		_car = get_tree().get_first_node_in_group("player_car") as Node3D
 		_has_last_pos = false
 		if _car == null:
 			return
 	var pos := _car.global_position
-	if auto_reset_on_respawn and _has_last_pos and pos.distance_to(_last_car_pos) > respawn_jump_distance:
+	if _has_last_pos and pos.distance_to(_last_car_pos) > respawn_jump_distance:
 		var spawn := get_tree().get_first_node_in_group("spawn_point") as Node3D
 		if spawn and pos.distance_to(spawn.global_position) < respawn_radius:
 			reset_run()
