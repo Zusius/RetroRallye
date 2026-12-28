@@ -111,3 +111,40 @@ Tastatur nutzt physische Tasten (`physical_keycode`), funktioniert also auf QWER
 scenes/{car,track,camera,ui}   scripts/{car,track,camera,ui,core}
 assets/{textures,fonts,audio}  docs/
 ```
+
+## Ergänzungen nach Integration (Prototyp v0.1)
+
+### `Car` – zusätzliche öffentliche Felder
+
+| Feld | Bedeutung |
+|---|---|
+| `rpm: float`, `max_rpm: float` | Motordrehzahl, Begrenzer (= `redline_rpm`, 7500) |
+| `gear: int` | -1 = rückwärts, 1–5 |
+| `is_drifting: bool` | \|Schwimmwinkel\| > 12° bei > 20 km/h |
+| `slip_angle_deg: float` | vorzeichenbehaftet, + = rutscht nach rechts |
+| `is_grounded: bool`, `wheels_on_ground: int` | Bodenkontakt (≥ 2 Räder) |
+| `boost: float` | Ladedruck 0..1 (Sound/HUD) |
+| `use_player_input: bool` + `input_steer/throttle/brake/handbrake` | `false` → KI, Tests, Replays setzen die Eingaben direkt |
+| `@export steering_assist`, `@export traction_control` | Fahrhilfen 0..1 (Standard 0.3) |
+
+`reset_to()` ruft zusätzlich `reset_physics_interpolation()` auf (Physik-Interpolation ist im Projekt an).
+
+### Strecke (`TrackBuilder`, Gruppe `track`)
+
+`get_length()`, `project_distance(world_pos) -> float`, `transform_at(d) -> Transform3D` (lokal), `surface_at(d)`, `nearest(x, z) -> Dictionary`, `terrain_height_at(x, z)`, Felder `start_dist`, `finish_dist`. Mittellinie als Path3D unter `Generated/Centerline`.
+
+### Kamera (`ChaseCamera`, Gruppe `chase_camera`)
+
+`cycle_mode()`, `set_mode()`, `get_mode_name()`, `snap()`, Signal `mode_changed`.
+
+### Zeitmessung (`StageTimer`, Gruppe `stage_timer`)
+
+`reset_run()`, `state` (READY/RUNNING/FINISHED), `ticks`, `best_ticks`, Signale `run_started`, `run_finished`, `run_reset`, `state_changed`.
+
+### Controller-Rückmeldung (`scripts/core/haptics.gd`)
+
+Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, `current_surface`, `rpm`, `max_rpm`, `is_drifting`, `is_grounded`.
+
+### Main
+
+`_reset_car_to_spawn()` ruft nach `car.reset_to()` `call_group("stage_timer", "reset_run")` und `call_group("chase_camera", "snap")`.

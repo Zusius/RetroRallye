@@ -23,3 +23,5 @@ func _reset_car_to_spawn() -> void:
 		push_warning("Main: Auto oder SpawnPoint nicht gefunden.")
 		return
 	car.reset_to(spawn.global_transform)
+	get_tree().call_group("stage_timer", "reset_run")
+	get_tree().call_group("chase_camera", "snap")
