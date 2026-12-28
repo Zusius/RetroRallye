@@ -29,8 +29,11 @@ const Settings := preload("res://scripts/core/settings.gd")
 @export var sample_interval: float = 0.25
 ## Mindesttempo entlang der Strecke fuer eine gueltige Probe (m/s).
 @export var min_forward_speed: float = 1.0
-## Hoehe ueber der Fahrbahnmitte beim Zuruecksetzen (m).
-@export var reset_height: float = 0.5
+## Hoehe ueber der Fahrbahnmitte beim Absetzen (m) = Ruhelage auf den Federn.
+## Zu niedrig: Das Auto springt hoch; zu hoch: Es faellt herunter.
+@export var reset_height: float = 0.79
+## Neigung in Ruhelage (Grad, Nase hoch).
+@export var rest_pitch_deg: float = 1.3
 ## So viele Meter vor der letzten gueltigen Stelle wird zurueckgesetzt,
 ## damit man nicht direkt wieder am Abflugpunkt steht.
 @export var reset_back_distance: float = 8.0
@@ -134,7 +137,7 @@ func restart_stage() -> void:
 	if car == null or spawn == null:
 		push_warning("Main: Auto oder SpawnPoint nicht gefunden.")
 		return
-	car.reset_to(spawn.global_transform)
+	car.reset_to(_settled(spawn.global_transform))
 	if car.has_method("repair_all"):
 		car.repair_all()
 	get_tree().call_group("stage_timer", "reset_run")
@@ -154,7 +157,7 @@ func reset_to_track() -> void:
 	if timer_state == StageTimer.State.READY:
 		var spawn := get_tree().get_first_node_in_group("spawn_point") as Node3D
 		if spawn:
-			car.reset_to(spawn.global_transform)
+			car.reset_to(_settled(spawn.global_transform))
 			get_tree().call_group("chase_camera", "snap")
 		return
 	var xf: Variant = _track_reset_transform()
@@ -162,7 +165,7 @@ func reset_to_track() -> void:
 		var spawn := get_tree().get_first_node_in_group("spawn_point") as Node3D
 		if spawn == null:
 			return
-		xf = spawn.global_transform
+		xf = _settled(spawn.global_transform)
 	car.reset_to(xf)
 	get_tree().call_group("chase_camera", "snap")
 	if timer_state == StageTimer.State.RUNNING and timer.has_method("add_penalty"):
@@ -180,8 +183,8 @@ func open_main_menu() -> void:
 	if t and car:
 		var xf: Transform3D = t.global_transform * t.transform_at(menu_dist)
 		xf.basis = xf.basis.orthonormalized()
-		xf.origin += Vector3.UP * reset_height
-		car.reset_to(xf)
+		xf.origin += xf.basis.y * reset_height
+		car.reset_to(_settled(xf))
 	var ghosts := get_node_or_null("GhostSystem")
 	if ghosts:
 		_menu.entries = ghosts.leaderboard.get_entries(ghosts.stage_id)
@@ -304,6 +307,11 @@ func _dist_of(world_pos: Vector3) -> float:
 	return float(t.project_distance(world_pos)) if t else -1.0
 
 
+## Auf ebener Strecke steht das Auto mit leicht angehobener Nase; so abgesetzt nickt es nicht.
+func _settled(xf: Transform3D) -> Transform3D:
+	return Transform3D(xf.basis * Basis(Vector3.RIGHT, deg_to_rad(rest_pitch_deg)), xf.origin)
+
+
 func _track_reset_transform() -> Variant:
 	var t := _track()
 	if t == null or last_valid_dist < 0.0:
@@ -311,8 +319,8 @@ func _track_reset_transform() -> Variant:
 	var d := maxf(last_valid_dist - reset_back_distance, 0.0)
 	var xf: Transform3D = t.global_transform * t.transform_at(d)
 	xf.basis = xf.basis.orthonormalized()
-	xf.origin += Vector3.UP * reset_height
-	return xf
+	xf.origin += xf.basis.y * reset_height
+	return _settled(xf)
 
 
 ## Merkt sich die Lauflaenge, wenn das Auto auf der Fahrbahn ist, Bodenkontakt

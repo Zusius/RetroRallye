@@ -963,7 +963,7 @@ func _place_markers() -> void:
 	var spawn := get_node_or_null("SpawnPoint") as Node3D
 	if spawn:
 		var t := transform_at(SPAWN_DIST)
-		t.origin += Vector3.UP * 0.6
+		t.origin += Vector3.UP * 0.79
 		spawn.transform = t
 	var area_size := Vector3(2.0 * (HALF_WIDTH + SHOULDER) + 3.0, 5.0, 2.0)
 	for pair in [["StartLine", start_dist], ["FinishLine", finish_dist]]:
