@@ -10,26 +10,26 @@ extends Node
 @export_group("Allgemein")
 @export var enabled := true
 ## Gesamtstärke 0..1 (später als Option im Menü).
-@export_range(0.0, 1.0) var intensity := 1.0
+@export_range(0.0, 1.0) var intensity := 0.5
 @export var lightbar_enabled := true
 
 @export_group("Untergrund (schwacher Motor)")
 ## Grundrauschen pro Untergrund bei Referenztempo.
-@export var surface_rumble := {"gravel": 0.22, "mud": 0.12, "snow": 0.06}
+@export var surface_rumble := {"gravel": 0.10, "mud": 0.06, "snow": 0.03}
 ## Tempo, bei dem das Untergrundrauschen voll ist.
 @export var surface_full_speed_kmh := 120.0
 
 @export_group("Drift und Motor")
-@export_range(0.0, 1.0) var drift_rumble := 0.18
+@export_range(0.0, 1.0) var drift_rumble := 0.06
 @export var rpm_limiter_start := 0.93  ## Anteil von max_rpm
-@export_range(0.0, 1.0) var limiter_rumble := 0.25
+@export_range(0.0, 1.0) var limiter_rumble := 0.10
 
 @export_group("Treffer (starker Motor)")
 ## Geschwindigkeitsänderung pro Physik-Tick (m/s), ab der ein Treffer zählt.
-@export var impact_threshold := 1.2
+@export var impact_threshold := 3.0
 ## Geschwindigkeitsänderung, die volle Stärke ergibt.
-@export var impact_full := 9.0
-@export var impact_duration := 0.25
+@export var impact_full := 15.0
+@export var impact_duration := 0.18
 
 @export_group("Lightbar")
 @export var light_idle := Color(1.0, 0.45, 0.0)   ## Group-P-Orange
@@ -105,7 +105,7 @@ func _physics_process(delta: float) -> void:
 	if _impact_time_left > 0.0:
 		strong = _impact_strength * (_impact_time_left / impact_duration)
 	if on_ground and surface == "mud":
-		strong += 0.06 * clampf(speed_kmh / surface_full_speed_kmh, 0.0, 1.0)
+		strong += 0.02 * clampf(speed_kmh / surface_full_speed_kmh, 0.0, 1.0)
 
 	weak = clampf(weak * intensity, 0.0, 1.0)
 	strong = clampf(strong * intensity, 0.0, 1.0)
@@ -127,7 +127,7 @@ func _detect_impact(car: RigidBody3D) -> void:
 		else:
 			var dv := (v - _last_velocity).length()
 			if dv > impact_threshold:
-				var s := clampf((dv - impact_threshold) / (impact_full - impact_threshold), 0.15, 1.0)
+				var s := clampf((dv - impact_threshold) / (impact_full - impact_threshold), 0.1, 1.0)
 				if s >= _impact_strength * (_impact_time_left / impact_duration):
 					_impact_strength = s
 					_impact_time_left = impact_duration
