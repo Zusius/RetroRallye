@@ -1003,86 +1003,142 @@ func _place_markers() -> void:
 				(cs.shape as BoxShape3D).size = area_size
 
 
-const FONT := {
-	"S": [" ####", "#    ", "#    ", " ### ", "    #", "    #", "#### "],
-	"T": ["#####", "  #  ", "  #  ", "  #  ", "  #  ", "  #  ", "  #  "],
-	"A": [" ### ", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"],
-	"R": ["#### ", "#   #", "#   #", "#### ", "# #  ", "#  # ", "#   #"],
-	"Z": ["#####", "    #", "   # ", "  #  ", " #   ", "#    ", "#####"],
-	"I": [" ### ", "  #  ", "  #  ", "  #  ", "  #  ", "  #  ", " ### "],
-	"E": ["#####", "#    ", "#    ", "#### ", "#    ", "#    ", "#####"],
-	"L": ["#    ", "#    ", "#    ", "#    ", "#    ", "#    ", "#####"],
-}
-
-
-func _tex_banner(text: String, bg: Color, checker: bool) -> ImageTexture:
-	var w := text.length() * 6 + 3
-	var h := 13
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(bg)
-	if checker:
-		for x in w:
-			for y in [0, 1, h - 2, h - 1]:
-				var black: bool = ((x / 2) + (y / 2)) % 2 == 0
-				img.set_pixel(x, y, Color(0.08, 0.08, 0.08) if black else Color(0.95, 0.95, 0.95))
-	for ci in text.length():
-		var glyph: Array = FONT.get(text[ci], [])
-		for gy in glyph.size():
-			var row: String = glyph[gy]
-			for gx in row.length():
-				if row[gx] == "#":
-					img.set_pixel(2 + ci * 6 + gx, 3 + gy, Color(0.98, 0.96, 0.88))
-	return _img_tex(img)
+const PixelFont := preload("res://scripts/ui/pixel_canvas.gd")
+const GATE_RED := Color(0.80, 0.13, 0.11)
+const GATE_YELLOW := Color(1.0, 0.78, 0.10)
+const GATE_WHITE := Color(0.96, 0.96, 0.94)
+const GATE_INK := Color(0.05, 0.05, 0.07)
 
 
 func _build_banners() -> void:
-	_banner(start_dist, "START", Color(0.15, 0.45, 0.22), false)
-	_banner(finish_dist, "ZIEL", Color(0.70, 0.12, 0.10), true)
+	_gate(start_dist, "START", false)
+	_gate(finish_dist, "ZIEL", true)
 	_road_stripe(start_dist, false)
 	_road_stripe(finish_dist, true)
 
 
-func _banner(d: float, text: String, bg: Color, checker: bool) -> void:
+## Gittertor mit schwarzem Banner und Rallye-Streifen, am Ziel mit Karokante.
+func _gate(d: float, text: String, checker: bool) -> void:
 	var t := transform_at(d)
 	var root := Node3D.new()
 	root.name = "Banner_" + text
 	root.transform = t
 	_gen.add_child(root)
-	var span := HALF_WIDTH + SHOULDER + 1.4
-	var post_mesh := BoxMesh.new()
-	post_mesh.size = Vector3(0.3, 5.6, 0.3)
-	post_mesh.material = _mats["post"]
-	var post_shape := BoxShape3D.new()
-	post_shape.size = post_mesh.size
-	for side in [-1.0, 1.0]:
-		var local := Vector3(side * span, 0.0, 0.0)
-		var world := t * local
-		var ground := terrain_height_at(world.x, world.z)
+	var edge := HALF_WIDTH + SHOULDER
+	var span := edge + 1.6
+	var frame := SurfaceTool.new()
+	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.7, 7.2, 0.6)
+	var board := _tex_gate_board(checker)
+	for side: float in [-1.0, 1.0]:
+		var world := t * Vector3(side * (edge + 1.4), 0.0, 0.0)
+		obstacle_positions.append(world)
+		_reserved.append(world)
+		var foot := t * Vector3(side * span, 0.0, 0.0)
+		var ground := terrain_height_at(foot.x, foot.z) - t.origin.y
+		_gate_tower(frame, Vector3(side * span, ground, 0.0), 6.4)
+		_gate_panel(root, board, 0.7, Vector3(side * span, ground + 1.7, 0.0), 0.3)
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
 		body.collision_mask = 0
-		body.position = Vector3(local.x, ground - t.origin.y + 2.6, 0.0)
-		var mi := MeshInstance3D.new()
-		mi.mesh = post_mesh
-		body.add_child(mi)
+		body.position = Vector3(side * span, ground + 3.0, 0.0)
 		var cs := CollisionShape3D.new()
-		cs.shape = post_shape
+		cs.shape = shape
 		body.add_child(cs)
 		root.add_child(body)
-		obstacle_positions.append(world)
-		_reserved.append(world)
-	var tex := _tex_banner(text, bg, checker)
+	for y in [4.6, 6.3]:
+		for z in [-0.25, 0.25]:
+			_gate_bar(frame, Vector3(-span, y, z), Vector3(span, y, z), 0.08)
+	frame.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = frame.commit()
+	mi.mesh.surface_set_material(0, _mats["metal"])
+	root.add_child(mi)
+	_gate_panel(root, _tex_gate_banner(text), span * 2.0 - 0.5, Vector3(0.0, 5.45, 0.0), 0.31)
+	if checker:
+		var strip := Image.create(150, 6, false, Image.FORMAT_RGBA8)
+		_paint_checker(strip, 3)
+		_gate_panel(root, strip, span * 2.0 - 0.5, Vector3(0.0, 4.37, 0.0), 0.31)
+
+
+func _gate_bar(st: SurfaceTool, a: Vector3, b: Vector3, w: float) -> void:
+	var box := BoxMesh.new()
+	box.size = Vector3(w, w, a.distance_to(b))
+	var up := Vector3.UP if absf((b - a).normalized().y) < 0.95 else Vector3.RIGHT
+	st.append_from(box, 0, Transform3D(Basis.looking_at(b - a, up), (a + b) * 0.5))
+
+
+func _gate_tower(st: SurfaceTool, foot: Vector3, top: float) -> void:
+	for x in [-0.25, 0.25]:
+		for z in [-0.25, 0.25]:
+			_gate_bar(st, Vector3(foot.x + x, foot.y - 0.5, z), Vector3(foot.x + x, top, z), 0.08)
+	var y := foot.y
+	var dir := 1.0
+	while y < top - 0.5:
+		for z in [-0.25, 0.25]:
+			_gate_bar(st, Vector3(foot.x - 0.25 * dir, y, z), Vector3(foot.x + 0.25 * dir, y + 0.5, z), 0.05)
+		y += 0.5
+		dir = -dir
+
+
+## Tafel mit Vorder- und Rückseite, damit die Schrift von beiden Seiten stimmt.
+func _gate_panel(root: Node3D, img: Image, width: float, pos: Vector3, depth: float) -> void:
 	var quad := QuadMesh.new()
-	var bw := span * 2.0 - 0.3
-	quad.size = Vector2(bw, bw * tex.get_height() / tex.get_width())
-	var m := _mat(tex)
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	quad.material = m
-	var qi := MeshInstance3D.new()
-	qi.mesh = quad
-	qi.position = Vector3(0.0, 4.6, 0.0)
-	root.add_child(qi)
+	quad.size = Vector2(width, width * img.get_height() / img.get_width())
+	quad.material = _mat(_img_tex(img))
+	for side: float in [1.0, -1.0]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = quad
+		mi.position = pos + Vector3(0.0, 0.0, depth * side)
+		mi.rotation.y = 0.0 if side > 0.0 else PI
+		root.add_child(mi)
+
+
+func _tex_gate_banner(text: String) -> Image:
+	var img := Image.create(150, 24, false, Image.FORMAT_RGBA8)
+	img.fill(GATE_INK)
+	for y in 24:
+		var o := (23 - y) / 2 - 6
+		for s: Array in [[0, 14, GATE_RED], [14, 6, GATE_YELLOW], [20, 3, GATE_WHITE]]:
+			img.fill_rect(Rect2i(o + s[0], y, s[1], 1), s[2])
+			img.fill_rect(Rect2i(150 - o - s[0] - s[1], y, s[1], 1), s[2])
+	_paint_text(img, text, 2, 3, GATE_WHITE)
+	return img
+
+
+func _tex_gate_board(checker: bool) -> Image:
+	var img := Image.create(16, 40, false, Image.FORMAT_RGBA8)
+	if checker:
+		_paint_checker(img, 4)
+		return img
+	img.fill(GATE_INK)
+	img.fill_rect(Rect2i(0, 0, 16, 12), GATE_RED)
+	img.fill_rect(Rect2i(0, 12, 16, 5), GATE_YELLOW)
+	img.fill_rect(Rect2i(0, 17, 16, 2), GATE_WHITE)
+	_paint_text(img, "P", 22, 2, GATE_WHITE)
+	return img
+
+
+func _paint_checker(img: Image, cell: int) -> void:
+	for y in img.get_height():
+		for x in img.get_width():
+			img.set_pixel(x, y, GATE_INK if (x / cell + y / cell) % 2 == 0 else GATE_WHITE)
+
+
+## Text mittig in der Pixelschrift des Spiels.
+func _paint_text(img: Image, text: String, top: int, size: int, c: Color) -> void:
+	var width := -size
+	for ch in text:
+		width += ((PixelFont.FONT[ch] as String).split(" ")[0].length() + 1) * size
+	var x := (img.get_width() - width) / 2
+	for ch in text:
+		var rows := (PixelFont.FONT[ch] as String).split(" ")
+		for ry in rows.size():
+			for rx in rows[ry].length():
+				if rows[ry][rx] == "1":
+					img.fill_rect(Rect2i(x + rx * size, top + ry * size, size, size), c)
+		x += (rows[0].length() + 1) * size
 
 
 func _road_stripe(d: float, checker: bool) -> void:

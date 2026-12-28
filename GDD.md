@@ -169,6 +169,7 @@ Einstellbar in den Optionen:
 
 - Pixel-Zuschauer am Streckenrand, die im letzten Moment zur Seite springen (reine Kulisse, nicht treffbar)
 - Absperrbänder, Strohballen, Streckenposten
+- Start und Ziel: Gittertor mit schwarzem Banner und Rallye-Streifen wie im Hauptmenü, am Ziel mit Karokante
 
 ## 7. Grafik
 
