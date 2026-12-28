@@ -316,7 +316,7 @@ func _compute_centerline() -> void:
 	var flat: Array[Vector2] = [Vector2.ZERO]
 	var dl: Array[float] = [0.0]
 	var kd := PackedFloat32Array([0.0])
-	var kh := PackedFloat32Array([0.0])
+	var kh := PackedFloat32Array([float(def.get("start_height", 0.0))])
 	sample_surface.append(layout[0][2])
 	curvature.append(0.0)
 	var x := 0.0

@@ -199,6 +199,14 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 ### Hauptmenü und Pause
 `main.gd`: `open_main_menu()`, `start_stage()`, Export `start_in_menu` (false = Tests starten direkt am Start). Im Hauptmenü sind HUD, Beifahrer und Ghost-System aus, das Auto steht als Kulisse. `pause` hält den Baum an. `scripts/ui/main_menu.gd` zeichnet und meldet nur Signale; Bedienung über `ui_*` (X/O werden dort ergänzt) und Maus. `scripts/core/settings.gd` speichert Lautstärken in `user://settings.cfg` (0–10, 7 = Grundmischung). `scripts/ui/flip_board.gd`: gemeinsame Klapptafel-Bausteine.
 
+## Rallye
+
+- `scripts/core/rally.gd` hält den Stand statisch (übersteht den Szenenwechsel) und speichert ihn in `user://rally.json`: `LEGS` (Etappe, Zustand), `SERVICE_AFTER`, `BUDGET`, `FULL_MINUTES`. Ändern sich Etappen oder Regeln, `RUN` hochzählen, sonst vergleicht die Bestenliste Ungleiches.
+- `Rally.driving` = diese Fahrt gehört zur Rallye. Dann: kein Neustart, kein Ghost, kein Eintrag bei der Zeitjagd, `best_ticks()` liefert die Etappenzeit der besten Rallye.
+- `Rally.on_stage` steht ab der Startlinie in der Datei; wird sie so geladen, ist die Rallye verworfen.
+- Schaden: `Car.get_damage_state()` / `set_damage_state()` (JSON-tauglich, samt Dellen).
+- Ablauf in `main.gd` (`_on_rally_leg`, `_on_run_finished`, `_show_standing`), Seiten `RALLY`, `STANDING`, `SERVICE` in `main_menu.gd`. Eintrag in der Bestenliste mit `legs` und `service_ms`.
+
 ## Etappen und Landschaft
 
 - `scripts/track/stages.gd`: alle Etappen als Daten (`DATA`, Reihenfolge `ORDER`): Verlauf, Abzweig, Hang, Zuschauer, Häuser, Gipfel, Wiesen, Platz im Hauptmenü (`menu_dist`). `Stages.current` = gebaute Etappe. Neue Etappe = neuer Eintrag.
@@ -215,4 +223,5 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - Bergstrecke (`slope: true`, Passstraße): `landscape.gd` mittelt die Grundhöhe aus allen Straßenteilen im Umkreis von 110 m (`_slope_base`), dazu `rails`, `walls`, `tilt`, `valleys`, `bare`, `tree_line`, `masts_to` (siehe Kopf von `stages.gd`). `hang` entfällt dort. Leitplanken baut `_build_rail(von, bis, Seite, Name)`. Leitpfosten und Hütchen sind eingefroren, bis das Auto sie trifft.
 - `terrain: "valley"` (Teststrecke): Mittellinie, Geländeform und feste Hindernisse nicht ändern, sonst passen alte Zeiten und Ghosts nicht mehr.
 - `surface.gdshader`: Untergründe laufen auf Fahrbahn und Boden pixelweise ineinander aus (`SURFACE_BLEND` m vor und hinter dem Wechsel). Reine Optik; `current_surface` und Geräusche wechseln am Körper (`metadata/surface`). Der Grip jedes Rads gleicht sich über `surface_blend_length` (12 m, `car.gd`) an, aber nur beim Wechsel zwischen Fahrbahnkörpern (`metadata/road`); neben der Strecke gilt er sofort.
+- Bergab-Etappen: `start_height` = Höhe am Start (sonst 0).
 - Menü: Signal `start_requested(stage_id, condition)`, `boards` = Bestenlisten je `run_id`.

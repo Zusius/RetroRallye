@@ -881,6 +881,46 @@ func repair_all() -> void:
 	damage_changed.emit(damage)
 
 
+## Kompletter Schaden samt Dellen als JSON-taugliche Werte (Rallye: Uebernahme in die naechste Etappe).
+func get_damage_state() -> Dictionary:
+	var dents := {}
+	for n: String in _dents:
+		var o: Vector3 = _dents[n]["off"]
+		var r: Vector3 = _dents[n]["rot"]
+		dents[n] = [o.x, o.y, o.z, r.x, r.y, r.z]
+	return {"damage": damage.duplicate(), "corners": Array(_corner_damage), "pull": _steer_pull_dir,
+		"dents": dents, "lamps": Array(_lamps_out)}
+
+
+## Gegenstueck zu get_damage_state(); {} = heiles Auto.
+func set_damage_state(s: Dictionary) -> void:
+	repair_all()
+	if s.is_empty():
+		return
+	for k in damage:
+		damage[k] = clampf(float(s.get("damage", {}).get(k, 0.0)), 0.0, 1.0)
+	var corners: Array = s.get("corners", [])
+	for i in mini(4, corners.size()):
+		_corner_damage[i] = clampf(float(corners[i]), 0.0, 1.0)
+	_steer_pull_dir = clampf(float(s.get("pull", 0.0)), -1.0, 1.0)
+	var dents: Dictionary = s.get("dents", {})
+	for n: String in dents:
+		var v: Array = dents[n]
+		if not _body_parts.has(n) or v.size() != 6:
+			continue
+		var off := Vector3(v[0], v[1], v[2])
+		var rot := Vector3(v[3], v[4], v[5])
+		_dents[n] = {"off": off, "rot": rot}
+		var base: Transform3D = _body_parts[n]["xform"]
+		(_body_parts[n]["node"] as Node3D).transform = Transform3D(base.basis * Basis.from_euler(rot), base.origin + off)
+	for l: String in s.get("lamps", []):
+		if _body_parts.has(l):
+			_lamps_out.append(l)
+			(_body_parts[l]["node"] as MeshInstance3D).material_override = _lamp_off_mat
+	_update_damage_visuals()
+	damage_changed.emit(damage)
+
+
 ## Repariert einen Bereich: "steering", "engine", "suspension" oder "body" (Service-Halt).
 func repair(part: String) -> void:
 	if not damage.has(part):

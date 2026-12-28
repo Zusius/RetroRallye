@@ -129,17 +129,27 @@ Einstellbar in den Optionen:
 - Schaden zählt nur für den aktuellen Lauf
 - Ergebnis: Etappen-Bestzeit für die Bestenliste
 
-### 5.2 Rallye
+### 5.2 Rallye (gebaut)
 
-- Eine Rallye besteht aus mehreren Etappen hintereinander (Version 1: 6 Etappen)
-- Die Zeiten werden addiert
-- **Schaden wird mitgenommen**
-- **Service-Halt** zwischen den Etappen (Vorschlag: nach jeder zweiten Etappe):
-  - Begrenztes Zeitbudget, z. B. 30 Spielminuten
-  - Jede Reparatur kostet Minuten (z. B. Lenkung 10 min, Motor 15 min, Federung 10 min, Karosserie 5 min)
-  - Wer das Zeitbudget überzieht, bekommt Strafsekunden auf die Gesamtzeit
-  - Kern-Entscheidung: *Was repariere ich, und womit fahre ich weiter?*
-- Ergebnis: Gesamtzeit für die Rallye-Bestenliste
+- Sechs Etappen am Stück, die Zeiten werden addiert, **der Schaden wird mitgenommen**. Feste Reihenfolge, damit Gesamtzeiten vergleichbar sind:
+
+| Nr. | Etappe | Zustand |
+|---|---|---|
+| 1 | Forstweg | Sommer |
+| 2 | Moorpfad | Regen |
+| | **Service** | |
+| 3 | Seestraße | Winter |
+| 4 | Talrunde | Nebel (schwer) |
+| | **Service** | |
+| 5 | Talfahrt | Winter |
+| 6 | Passstraße | Sturm (schwer) |
+
+- **Service-Halt:** 20 Minuten Zeit. Ein ganz kaputtes Teil kostet: Motor 15, Lenkung 10, Federung 10, Karosserie 5 Minuten; weniger Schaden kostet anteilig weniger. Jede Minute über dem Budget kostet 10 Strafsekunden. Kern-Entscheidung: *Was repariere ich, und womit fahre ich weiter?*
+- **Jede Etappe zählt beim ersten Versuch:** kein Neustart. Zurücksetzen auf die Strecke geht und kostet Strafzeit
+- **Zwischenstand** nach jeder Etappe: Etappenzeiten, Gesamtzeit, Abstand zur eigenen besten Rallye
+- **Speichern:** Zwischen den Etappen kann man aufhören und später weiterfahren. Wer mitten in einer Etappe abbricht, hat aufgegeben
+- Eigene Bestenliste mit der Gesamtzeit; Zeitjagd-Zeiten und Ghosts bleiben unberührt, in der Rallye fährt kein Ghost mit
+- Idee für später: zufällig gemischte Rallye, passt zum Daily
 
 ### 5.3 Daily (Idee für später)
 
@@ -171,6 +181,9 @@ Einstellbar in den Optionen:
 - **Landschaft bis zum Horizont:** Eine Strecke soll sich wie ein echter Ort anfühlen, nicht wie ein Ausschnitt. Berge in der Ferne, dichter Wald mit hohen Bäumen, Häuser, Weiden und Holzstapel; nirgends ist ein Rand der Welt zu sehen
 - **Talrunde** (gebaut, Matschwald, 3,2 km, gut 2 Minuten): schnelle lange Bögen auf der verschneiten Straße, Kuppe, Abzweig ins Tal, Waldslalom, Matsch mit Bachfurt, Sprung mit Blick auf den See, zurück auf die Straße ins Dorf
 - **Passstraße** (gebaut, Schneepass, 3,3 km, rund 2:30 Minuten): Bergdorf, fünf Rampen mit vier Kehren den Hang hinauf, Sprung auf der Passhöhe (89 m über dem Start), am Abgrund entlang bergab, Abzweig in den Bergwald, enge Matschkehren, Almwiesen ins Ziel. Leitplanken immer auf der Talseite
+- **Moorpfad** (gebaut, Matschwald, 2,9 km, knapp 2:30 Minuten): früher Abzweig, Birkenwald mit Sprung, viel tiefer Matsch mit Bachfurt, am Moorsee entlang in die Haarnadel, trockener Rücken mit zweitem Sprung
+- **Seestraße** (gebaut, 3,0 km, gut 2 Minuten): die schnelle Strecke. Lange Bögen am See entlang, Abkürzung auf Schotter über einen Hügel, zurück auf die Landstraße und Vollgas ins Dorf
+- **Talfahrt** (gebaut, Schneepass, 2,9 km, gut 2 Minuten): Start im Bergdorf auf 96 m, lange schnelle Rampen und drei Kehren hinunter, Bergwald mit Sprung, Matschkehren am Hangfuß
 - **Zustände** (gebaut): Jede Etappe gibt es im Winter (Schnee auf der Landstraße), im Sommer (trockener Asphalt, mehr Grip) und im Regen (nasser Asphalt, alles rutschiger, trüber Himmel). Der Verlauf bleibt gleich. Weitere Zustände (z. B. Nacht, Herbst) sind möglich
 - **Schwere Verhältnisse** (im Menü rot als „schwer“ gekennzeichnet):
   - **Nebel** (gebaut): nach knapp 60 m ist alles weg, Straße feucht wie im Regen. Der Beifahrer zeigt die Kurven früher an
@@ -241,6 +254,7 @@ Einstellbar in den Optionen:
 **Menüs**
 - Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
 - Zeitjagd: Strecke wählen, mit Länge und eigener Bestzeit
+- Rallye: Übersicht der sechs Etappen, Starten oder Weiterfahren; danach Zwischenstand und Service als Tafeln
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
 - Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
 - Optionen: Lautstärken (gebaut); später Steuerung, Fahrhilfen, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
@@ -270,7 +284,7 @@ Einstellbar in den Optionen:
 ## 13. Offene Fragen
 
 - Prüfen, ob die Namen „Group P“ und „Falke B8“ schon vergeben sind (z. B. Steam-Suche)
-- Genaue Reparaturkosten und Zeitbudget im Service (durch Playtests festlegen)
+- Reparaturkosten und Zeitbudget im Service nach Playtests nachstellen
 - Höhe der Zeitstrafe beim Zurücksetzen
 - Woher die Eurobeat-Stücke kommen (selbst produzieren, beauftragen, lizenzfrei)
 - Beifahrer-Stimme: selbst eingesprochen oder beauftragt?

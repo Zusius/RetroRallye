@@ -22,6 +22,7 @@ extends Node
 
 const GhostCar := preload("res://scripts/ghost/ghost_car.gd")
 const LBPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
+const Rally := preload("res://scripts/core/rally.gd")   # In der Rallye: kein Ghost, kein Eintrag bei der Zeitjagd
 
 const FIELDS := ["px", "py", "pz", "qx", "qy", "qz", "qw", "steer", "spin_f", "spin_r"]
 const STRIDE := 10
@@ -122,6 +123,8 @@ func set_ghost_enabled(on: bool) -> void:
 
 
 func toggle_panel() -> void:
+	if Rally.driving:
+		return
 	if _panel.visible:
 		_panel.visible = false
 	else:
@@ -138,7 +141,7 @@ func get_ghost_node() -> Node3D:
 
 
 func has_ghost() -> bool:
-	return _play.size() >= STRIDE
+	return not Rally.driving and _play.size() >= STRIDE
 
 
 ## Ghost-Weltposition einer Lauf-Zeit (Ticks) - fuer Tests/HUD.
@@ -148,6 +151,9 @@ func ghost_transform_at(tick: float) -> Transform3D:
 
 ## Beste gespeicherte Zeit dieser Etappe in Ticks (inkl. Strafe), -1 = keine.
 func best_ticks() -> int:
+	if Rally.driving:
+		var ms := Rally.best_leg_ms(Rally.leg)
+		return -1 if ms < 0 else roundi(ms * Engine.physics_ticks_per_second / 1000.0)
 	var e: Array = leaderboard.get_entries(stage_id)
 	if e.is_empty():
 		return -1
@@ -301,6 +307,8 @@ func _on_run_finished(time_sec: float, _best: float, _delta: float, _had_prev: b
 	if not _recording:
 		return
 	_recording = false
+	if Rally.driving:
+		return
 	var run_ticks := int(_timer.get("ticks"))
 	if is_instance_valid(_car):
 		while (_rec.size() / STRIDE) * SAMPLE_TICKS <= run_ticks:
@@ -482,5 +490,5 @@ func _sample_xf(data: PackedFloat32Array, f: float) -> Transform3D:
 
 func _apply_alpha() -> void:
 	if is_instance_valid(_ghost):
-		_ghost.set_alpha_scale((1.0 if ghost_enabled else 0.0) * _end_fade)
+		_ghost.set_alpha_scale((1.0 if ghost_enabled and not Rally.driving else 0.0) * _end_fade)
 		_ghost.update_fade(_ghost.get_viewport().get_camera_3d() if _ghost.is_inside_tree() else null)

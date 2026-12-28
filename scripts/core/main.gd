@@ -7,6 +7,7 @@ extends Node
 ## - reset_car kurz  -> zurueck auf die Strecke (+5 s Strafe im Lauf, Schaden bleibt);
 ##   vor dem Start ohne Strafe auf den Spawn.
 ## - reset_car 1 s halten oder restart_stage -> Neustart der Etappe.
+## - Rallye (rally.gd): kein Neustart, Schaden bleibt, nach dem Ziel Zwischenstand und Service.
 ## - Hauptmenue (Auto steht als Kulisse im Wald) und Pause, siehe main_menu.gd.
 ## Einziger Knoten, der reset_car/restart_stage auswertet (siehe CONTRACTS.md).
 
@@ -16,6 +17,9 @@ const CAR_AUDIO_SCENE := "res://scenes/audio/car_audio.tscn"
 const MainMenu := preload("res://scripts/ui/main_menu.gd")
 const Settings := preload("res://scripts/core/settings.gd")
 const Stages := preload("res://scripts/track/stages.gd")
+const Rally := preload("res://scripts/core/rally.gd")
+## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
+const RALLY_FINISH_VIEW := 3.5
 
 ## false = direkt am Start stehen (Tests).
 @export var start_in_menu: bool = true
@@ -50,6 +54,7 @@ var _menu: MainMenu
 var _menu_cam: Camera3D
 var _menu_t := 0.0
 var _in_main_menu := false
+var _rally_view := -1.0        ## Restzeit bis zum Zwischenstand, < 0 = aus
 var _block_reset := false      ## bis die Tasten nach einem Menue losgelassen sind
 
 
@@ -71,6 +76,12 @@ func _ready() -> void:
 		splash.name = "Splash"
 		_car().add_child(splash)
 	_setup_menu()
+	if not Stages.autostart:
+		Rally.load_state()
+	var timer := get_tree().get_first_node_in_group("stage_timer")
+	if timer:
+		timer.run_started.connect(_on_run_started)
+		timer.run_finished.connect(_on_run_finished.unbind(4))
 	restart_stage()
 	if Stages.autostart:   # Etappe im Menue gewechselt
 		Stages.autostart = false
@@ -95,13 +106,18 @@ func _process(delta: float) -> void:
 	if _in_main_menu:
 		_update_menu_camera(delta)
 		return
+	if _rally_view >= 0.0:
+		_rally_view -= delta
+		if _rally_view < 0.0:
+			_show_standing()
+			return
 	if Input.is_action_just_pressed("pause") and not _block_reset:
 		_open_pause()
 		return
 	if _block_reset:
 		_block_reset = Input.is_action_pressed("restart_stage") or Input.is_action_pressed("reset_car") or Input.is_action_pressed("pause")
 		return
-	if Input.is_action_just_pressed("restart_stage"):
+	if Input.is_action_just_pressed("restart_stage") and not Rally.driving:
 		_cancel_hold()
 		restart_stage()
 
@@ -112,7 +128,7 @@ func _process(delta: float) -> void:
 			_hold_active = true
 			_hold_consumed = false
 			_hold_time = 0.0
-		elif not _hold_consumed:
+		elif not _hold_consumed and not Rally.driving:   # Rallye: kein Neustart
 			_hold_time += delta
 		if not _hold_consumed and _hold_time >= restart_hold_time:
 			_hold_consumed = true
@@ -150,7 +166,10 @@ func restart_stage() -> void:
 		return
 	car.reset_to(_settled(spawn.global_transform))
 	if car.has_method("repair_all"):
-		car.repair_all()
+		if Rally.driving:
+			car.set_damage_state(Rally.car_state)
+		else:
+			car.repair_all()
 	get_tree().call_group("stage_timer", "reset_run")
 	get_tree().call_group("chase_camera", "snap")
 	last_valid_dist = _dist_of(spawn.global_position)
@@ -187,6 +206,10 @@ func reset_to_track() -> void:
 ## Hauptmenue: Auto steht im Wald, HUD und Beifahrer sind aus.
 func open_main_menu() -> void:
 	get_tree().paused = false
+	if Rally.on_stage:
+		Rally.clear()   # mitten in der Etappe aufgegeben
+	Rally.driving = false
+	_rally_view = -1.0
 	restart_stage()
 	_set_driving(false)
 	var t := _track()
@@ -200,6 +223,8 @@ func open_main_menu() -> void:
 	if ghosts:
 		for id: String in Stages.all_runs():
 			_menu.boards[id] = ghosts.leaderboard.get_entries(id)
+		_menu.boards[Rally.RUN] = ghosts.leaderboard.get_entries(Rally.RUN)
+		Rally.best = ghosts.leaderboard.best_entry(Rally.RUN)
 		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition)
 	_menu_t = 0.0
 	_update_menu_camera(0.0)
@@ -216,18 +241,59 @@ func start_stage() -> void:
 	_block_reset = true
 
 
-## Andere Etappe: Szene neu laden, vorher ein Bild lang das Ladebild zeigen.
 func _on_stage_chosen(id: String, condition: String) -> void:
+	Rally.driving = false
+	_load_stage(id, condition, condition.to_upper())
+
+
+## Andere Etappe: Szene neu laden, vorher ein Bild lang das Ladebild zeigen.
+func _load_stage(id: String, condition: String, sub: String) -> void:
 	if id == Stages.current and condition == Stages.condition:
 		start_stage()
 		return
-	_menu.show_loading(Stages.title(id), condition.to_upper())
+	_menu.show_loading(Stages.title(id), sub)
 	for i in 3:
 		await get_tree().process_frame
 	Stages.current = id
 	Stages.condition = condition
 	Stages.autostart = true
 	get_tree().reload_current_scene()
+
+
+# --- Rallye -----------------------------------------------------------------
+
+func _on_rally_leg() -> void:
+	Rally.driving = true
+	Rally.leg = Rally.legs.size()
+	_load_stage(Rally.leg_id(), Rally.leg_condition(),
+		"ETAPPE %d/%d  %s" % [Rally.leg + 1, Rally.LEGS.size(), Rally.leg_condition().to_upper()])
+
+
+func _on_run_started() -> void:
+	if Rally.driving:
+		Rally.begin_stage()
+
+
+func _on_run_finished() -> void:
+	if not Rally.driving or not Rally.on_stage:
+		return
+	var timer := get_tree().get_first_node_in_group("stage_timer") as StageTimer
+	var car := _car()
+	Rally.finish_stage(roundi(timer.elapsed_seconds() * 1000.0), roundi(timer.penalty_seconds() * 1000.0),
+		car.get_damage_state(), car.steering_assist > 0.0 or car.traction_control > 0.0)
+	_menu.rally_place = -1
+	if Rally.finished():
+		var ghosts := get_node_or_null("GhostSystem")
+		if ghosts:
+			_menu.rally_place = ghosts.leaderboard.add_entry(Rally.RUN, Rally.entry(ghosts.player_name))
+		Rally.active = false
+		DirAccess.remove_absolute(Rally.path)
+	_rally_view = RALLY_FINISH_VIEW
+
+
+func _show_standing() -> void:
+	_set_driving(false)
+	_menu.open(MainMenu.Page.STANDING)
 
 
 # --- Menue ------------------------------------------------------------------
@@ -238,6 +304,7 @@ func _setup_menu() -> void:
 	_menu.settings = Settings.new()
 	add_child(_menu)
 	_menu.start_requested.connect(_on_stage_chosen)
+	_menu.rally_leg_requested.connect(_on_rally_leg)
 	_menu.restart_requested.connect(start_stage)
 	_menu.resume_requested.connect(_resume)
 	_menu.menu_requested.connect(open_main_menu)

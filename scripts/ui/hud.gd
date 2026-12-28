@@ -17,6 +17,7 @@ extends Control
 ## gelesen): rpm, gear, boost, is_drifting, slip_angle_deg, max_rpm/redline_rpm,
 ## damage {steering, engine, suspension, body} 0..1.
 
+const Rally := preload("res://scripts/core/rally.gd")
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 
 const COL_CYAN := Color("4cc9ff")
@@ -330,7 +331,8 @@ func _paint_center(p: PixelCanvas) -> void:
 		# Hartes Blinken statt Fade - passt zum Retro-Look.
 		if _finish_t > 3.0 or fmod(_finish_t, 0.6) < 0.4:
 			p.text(("ERSTE ZEIT!" if _ref_best < 0 else "NEUE BESTZEIT!") if record else "ZIEL!", 240, 80 if record else 76, 2 if record else 3, p.YELLOW, true, 1)
-		p.text("R KURZ: ZURÜCK / HALTEN: NEUSTART", 240, 251, 1, p.WHITE, true, 1)
+		if not Rally.driving:
+			p.text("R KURZ: ZURÜCK / HALTEN: NEUSTART", 240, 251, 1, p.WHITE, true, 1)
 
 
 func _fmt_delta(ticks: float) -> String:
