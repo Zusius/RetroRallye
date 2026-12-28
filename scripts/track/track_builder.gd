@@ -66,6 +66,7 @@ var hang_start := 0.0
 var stub_points := PackedVector3Array()  ## Mittellinie der gesperrten Straßenfortsetzung
 var _stub_curve: Curve3D
 var _stub_forward := Vector3.FORWARD
+var _stubs: Array[Dictionary] = []       ## alle gesperrten Straßenenden: Abzweig und Einmündung (def.merge)
 var _snow_b := 0.0
 var hang_end := 0.0
 var total_length := 0.0
@@ -155,21 +156,27 @@ func nearest(px: float, pz: float) -> Dictionary:
 func nearest_any(px: float, pz: float) -> Dictionary:
 	var q := nearest(px, pz)
 	q["stub"] = false
-	if _stub_curve == null or _stub_curve.point_count < 2:
-		return q
-	var off := _stub_curve.get_closest_offset(Vector3(px, 0.0, pz))
-	var cp := _stub_curve.sample_baked(off)
+	for s in _stubs:
+		q = _nearest_stub(px, pz, q, s)
+	return q
+
+
+func _nearest_stub(px: float, pz: float, q: Dictionary, s: Dictionary) -> Dictionary:
+	var curve: Curve3D = s.curve
+	var off := curve.get_closest_offset(Vector3(px, 0.0, pz))
+	var cp := curve.sample_baked(off)
 	var rel := Vector2(px - cp.x, pz - cp.z)
 	var dist := rel.length()
 	if dist >= float(q.dist):
 		return q
-	var right := Vector2(-_stub_forward.z, _stub_forward.x)
+	var fwd: Vector3 = s.forward
+	var right := Vector2(-fwd.z, fwd.x)
 	return {
 		"dist": dist,
-		"height": stub_points[0].y,
+		"height": (s.points as PackedVector3Array)[0].y,
 		"side": 1.0 if rel.dot(right) >= 0.0 else -1.0,
-		"along": segment_start[junction_segment],
-		"index": _index_at(segment_start[junction_segment]),
+		"along": s.along,
+		"index": _index_at(s.along),
 		"surface": "snow",
 		"half_width": SNOW_HALF_WIDTH,
 		"stub": true,
@@ -232,8 +239,13 @@ func build() -> void:
 	_build_banners()
 	_build_spectator_zones()
 	_build_hay_bales()
-	_build_snow_road_furniture()
-	_build_junction()
+	var snow := _snow_ranges()
+	for k in snow.size():
+		_build_snow_road_furniture(snow[k], k)
+	for k in _stubs.size():
+		_use_stub(k)
+		_build_junction(k)
+	_use_stub(0)
 	_build_cones()
 	_build_rocks()
 	_land.build_near()
@@ -324,37 +336,30 @@ func _compute_centerline() -> void:
 
 	# Fahrbahnbreite: im Schnee breiter, mit weichem Übergang
 	half_widths.clear()
-	var snow_a := INF
-	var snow_b := -INF
-	for sec: Dictionary in sections:
-		if sec.surface == "snow":
-			snow_a = minf(snow_a, sec.start_dist)
-			snow_b = maxf(snow_b, sec.end_dist)
+	var snow := _snow_ranges()
 	for i in points.size():
 		var di := dists[i]
-		var w := 1.0
-		if di < snow_a:
-			w = smoothstep(snow_a - WIDTH_BLEND, snow_a, di)
-		elif di > snow_b:
-			w = 1.0 - smoothstep(snow_b, snow_b + WIDTH_BLEND, di)   # Einmündung breit
+		var w := 0.0
+		for r in snow:
+			if di < r.x:
+				w = maxf(w, smoothstep(r.x - WIDTH_BLEND, r.x, di))
+			elif di > r.y:
+				w = maxf(w, 1.0 - smoothstep(r.y, r.y + WIDTH_BLEND, di))   # Einmündung breit
+			else:
+				w = 1.0
 		half_widths.append(lerpf(HALF_WIDTH, SNOW_HALF_WIDTH, w))
-	_snow_b = snow_b
+	_snow_b = snow[0].y if not snow.is_empty() else -INF
 	hang_start = segment_start[int(def.hang[0])] + float(def.hang[1])
 	hang_end = segment_start[int(def.hang[2])] + float(def.hang[3])
 
 	# Gesperrte Straßenfortsetzung geradeaus hinter dem Abzweig (ohne Wölbung,
 	# 3 mm unter der Etappenfahrbahn, damit diese im Überlappungsbereich oben liegt)
-	stub_points.clear()
-	_stub_curve = Curve3D.new()
-	_stub_curve.bake_interval = 1.0
-	var j := _index_at(segment_start[junction_segment])
-	var jf := Vector3(forwards[j].x, 0.0, forwards[j].z).normalized()
-	_stub_forward = jf
-	for k in int(STUB_LENGTH) + 1:
-		var sp := points[j] + jf * k + Vector3.DOWN * 0.003
-		sp.y = points[j].y - 0.003
-		stub_points.append(sp)
-		_stub_curve.add_point(Vector3(sp.x, 0.0, sp.z))
+	_stubs.clear()
+	_add_stub(segment_start[junction_segment], 1.0, junction_segment)
+	# Einmündung: die Straße kommt von hinten, gespiegelter Abzweig am Kurvenende
+	if def.has("merge"):
+		_add_stub(segment_start[int(def.merge) + 1], -1.0, int(def.merge))
+	_use_stub(0)
 
 	# Pfad für andere Systeme (z. B. Beifahrer, Fortschritt)
 	var path := Path3D.new()
@@ -370,9 +375,31 @@ var _heights_kd := PackedFloat32Array()
 var _heights_kh := PackedFloat32Array()
 
 
+func _add_stub(along: float, dir: float, segment: int) -> void:
+	var j := _index_at(along)
+	var jf := Vector3(forwards[j].x, 0.0, forwards[j].z).normalized() * dir
+	var pts := PackedVector3Array()
+	var curve := Curve3D.new()
+	curve.bake_interval = 1.0
+	for k in int(STUB_LENGTH) + 1:
+		var sp := points[j] + jf * k + Vector3.DOWN * 0.003
+		sp.y = points[j].y - 0.003
+		pts.append(sp)
+		curve.add_point(Vector3(sp.x, 0.0, sp.z))
+	# Außenseite der Kurve, vom Straßenende aus gesehen (+1 rechts)
+	var out_side := signf(float(layout[segment][1])) * dir
+	_stubs.append({"points": pts, "curve": curve, "forward": jf, "along": along, "out_side": out_side})
+
+
+func _use_stub(k: int) -> void:
+	stub_points = _stubs[k].points
+	_stub_curve = _stubs[k].curve
+	_stub_forward = _stubs[k].forward
+
+
 ## Anteile bei Lauflänge d: r Schnee, g Matsch, b schmutziger Schnee (Rest Schotter).
 func surface_mix(d: float, blend := SURFACE_BLEND) -> Color:
-	var c := Color(0, 0, smoothstep(_snow_b - 55.0, _snow_b - 5.0, d))
+	var c := Color(0, 0, 0)
 	for k in sections.size():
 		var sec: Dictionary = sections[k]
 		var w := 1.0
@@ -382,6 +409,10 @@ func surface_mix(d: float, blend := SURFACE_BLEND) -> Color:
 			w *= 1.0 - smoothstep(sec.end_dist - blend, sec.end_dist + blend, d)
 		if sec.surface == "snow":
 			c.r += w
+			if k > 0:
+				c.b = maxf(c.b, 1.0 - smoothstep(5.0, 55.0, absf(d - float(sec.start_dist))))
+			if k < sections.size() - 1:
+				c.b = maxf(c.b, 1.0 - smoothstep(5.0, 55.0, absf(d - float(sec.end_dist))))
 		elif sec.surface == "mud":
 			c.g += w
 	return c
@@ -713,7 +744,7 @@ func _build_road() -> void:
 	var keys := PackedStringArray()
 	for i in points.size():
 		var k := sample_surface[i]
-		if k == "snow" and dists[i] > _snow_b - DIRTY_LENGTH:
+		if k == "snow" and dists[i] > _snow_b - DIRTY_LENGTH and dists[i] <= _snow_b:
 			k = "snow_dirty"
 		keys.append(k)
 	var counter := {}
@@ -741,21 +772,24 @@ func _build_road() -> void:
 
 	# Gesperrte Fortsetzung der Landstraße (eben, damit sie bündig unter der
 	# Etappenfahrbahn herausläuft)
-	var n := stub_points.size()
-	var rights := PackedVector3Array()
-	var hws := PackedFloat32Array()
-	var vs := PackedFloat32Array()
-	var stub_mix := PackedColorArray()
-	var right := Vector3(-_stub_forward.z, 0.0, _stub_forward.x)
-	for k in n:
-		rights.append(right)
-		hws.append(SNOW_HALF_WIDTH)
-		vs.append(float(k))
-		stub_mix.append(Color(1, 0, 1.0 - smoothstep(5.0, 30.0, k)))   # Schmutz vom Abzweig läuft aus
-	var stub_mesh := _ribbon(stub_points, rights, hws, vs, stub_mix, 0.0)
-	stub_mesh.surface_set_material(0, _mats.road)
-	var stub_body := _static_body("RoadStub_closed", "snow")
-	_add_mesh_and_trimesh(stub_body, stub_mesh)
+	for nr in _stubs.size():
+		_use_stub(nr)
+		var n := stub_points.size()
+		var rights := PackedVector3Array()
+		var hws := PackedFloat32Array()
+		var vs := PackedFloat32Array()
+		var stub_mix := PackedColorArray()
+		var right := Vector3(-_stub_forward.z, 0.0, _stub_forward.x)
+		for k in n:
+			rights.append(right)
+			hws.append(SNOW_HALF_WIDTH)
+			vs.append(float(k))
+			stub_mix.append(Color(1, 0, 1.0 - smoothstep(5.0, 30.0, k)))   # Schmutz vom Abzweig läuft aus
+		var stub_mesh := _ribbon(stub_points, rights, hws, vs, stub_mix, 0.0)
+		stub_mesh.surface_set_material(0, _mats.road)
+		var stub_body := _static_body("RoadStub_closed", "snow")
+		_add_mesh_and_trimesh(stub_body, stub_mesh)
+	_use_stub(0)
 
 
 func _ribbon(pts: PackedVector3Array, rights: PackedVector3Array, hws: PackedFloat32Array,
@@ -866,6 +900,12 @@ func _build_terrain() -> void:
 		min_h = minf(min_h, p.y)
 	minp -= Vector2.ONE * (TERRAIN_REACH + GRID)
 	maxp += Vector2.ONE * (TERRAIN_REACH + GRID)
+	# Straßenenden mit einschließen; in ganzen Rasterschritten, damit das Raster liegen bleibt
+	for s in _stubs:
+		for p: Vector3 in s.points:
+			var lo := (minp - Vector2(p.x, p.z) + Vector2.ONE * (TERRAIN_REACH + GRID)) / GRID
+			minp -= lo.ceil().max(Vector2.ZERO) * GRID
+			maxp = maxp.max(Vector2(p.x, p.z) + Vector2.ONE * (TERRAIN_REACH + GRID))
 	var nx := int(ceil((maxp.x - minp.x) / GRID)) + 1
 	var nz := int(ceil((maxp.y - minp.y) / GRID)) + 1
 
@@ -874,7 +914,8 @@ func _build_terrain() -> void:
 	var near := {}
 	var reach_cells := int(ceil(TERRAIN_REACH / coarse)) + 1
 	var line := points.duplicate()
-	line.append_array(stub_points)
+	for s in _stubs:
+		line.append_array(s.points)
 	for i in range(0, line.size(), 4):
 		var cx := floori(line[i].x / coarse)
 		var cz := floori(line[i].z / coarse)
@@ -1319,24 +1360,27 @@ func _build_hay_bales() -> void:
 	_multimesh("HayBaleMeshes", mesh, xf)
 
 
-func _snow_range() -> Vector2:
+## [Anfang, Ende] aller verschneiten Abschnitte
+func _snow_ranges() -> Array[Vector2]:
+	var list: Array[Vector2] = []
 	for sec: Dictionary in sections:
 		if sec.surface == "snow":
-			return Vector2(sec.start_dist, sec.end_dist)
-	return Vector2.ZERO
+			list.append(Vector2(sec.start_dist, sec.end_dist))
+	return list
 
 
 ## Schnee-Landstraße: Leitpfosten (leichte RigidBodys), Leitplanke an der
 ## Hangseite, Kurvenwarnschilder, Telegrafenmasten mit Leitungen.
-func _build_snow_road_furniture() -> void:
-	var sr := _snow_range()
-	if sr == Vector2.ZERO:
-		return
+func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
+	var tag := "" if nr == 0 else str(nr + 1)   # Namen der MultiMeshes müssen eindeutig sein
 	var root := Node3D.new()
 	root.name = "SnowRoad"
 	_gen.add_child(root)
 	var rail_a := hang_start + 18.0
 	var rail_b := hang_end - 18.0
+	if nr > 0:   # Hang und Leitplanke nur am ersten Abschnitt
+		rail_a = INF
+		rail_b = -INF
 
 	# --- Leitpfosten ---
 	var post_mesh := CylinderMesh.new()
@@ -1447,7 +1491,7 @@ func _build_snow_road_furniture() -> void:
 	var rp_mesh := BoxMesh.new()
 	rp_mesh.size = Vector3(0.1, 0.8, 0.1)
 	rp_mesh.material = _mats["metal"]
-	_multimesh("GuardrailPosts", rp_mesh, rail_posts)
+	_multimesh("GuardrailPosts" + tag, rp_mesh, rail_posts)
 
 	# --- Kurvenwarnschilder vor den Wechselkurven ---
 	var sign_body := _static_body("Signs", "")
@@ -1530,8 +1574,8 @@ func _build_snow_road_furniture() -> void:
 			p.y = terrain_height_at(p.x, p.z) - 0.2
 			var f := Vector3(forwards[i].x, 0.0, forwards[i].z).normalized()
 			var b := Basis.looking_at(f, Vector3.UP)
-			_bendables.append(_bend_record(p, [["MastMeshes", mast_xf.size(), Transform3D(b, p + Vector3.UP * 3.75)],
-				["MastBars", mast_xf.size(), Transform3D(b, p + Vector3.UP * 7.2)]], null, Color(0.85, 0.9, 0.98)))
+			_bendables.append(_bend_record(p, [["MastMeshes" + tag, mast_xf.size(), Transform3D(b, p + Vector3.UP * 3.75)],
+				["MastBars" + tag, mast_xf.size(), Transform3D(b, p + Vector3.UP * 7.2)]], null, Color(0.85, 0.9, 0.98)))
 			mast_xf.append(Transform3D(b, p + Vector3.UP * 3.75))
 			bar_xf.append(Transform3D(b, p + Vector3.UP * 7.2))
 			tops.append([p + b.x * 0.7 + Vector3.UP * 7.25, p - b.x * 0.7 + Vector3.UP * 7.25])
@@ -1542,8 +1586,8 @@ func _build_snow_road_furniture() -> void:
 			furniture_positions.append(p)
 			_reserved.append(p)
 		d += 40.0
-	_multimesh("MastMeshes", mast_mesh, mast_xf)
-	_multimesh("MastBars", bar_mesh, bar_xf)
+	_multimesh("MastMeshes" + tag, mast_mesh, mast_xf)
+	_multimesh("MastBars" + tag, bar_mesh, bar_xf)
 	if tops.size() >= 2:
 		var wst := SurfaceTool.new()
 		wst.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1573,7 +1617,8 @@ func _build_snow_road_furniture() -> void:
 ## Abzweig: Die Landstraße läuft geradeaus weiter und ist mit Absperrband,
 ## Strohballen und einem Streckenposten gesperrt. Zuschauer stehen auf der
 ## gesperrten Straße hinter der Absperrung.
-func _build_junction() -> void:
+func _build_junction(nr: int) -> void:
+	var tag := "" if nr == 0 else str(nr + 1)
 	if stub_points.size() < 2:
 		return
 	var root := Node3D.new()
@@ -1613,7 +1658,7 @@ func _build_junction() -> void:
 			obstacle_positions.append(p)
 			_reserved.append(p)
 		lat += 1.3
-	_multimesh("JunctionBales", mesh, xf)
+	_multimesh("JunctionBales" + tag, mesh, xf)
 
 	# Absperrband vor den Ballen
 	var tape_st := SurfaceTool.new()
@@ -1638,7 +1683,7 @@ func _build_junction() -> void:
 	var post_mesh := BoxMesh.new()
 	post_mesh.size = Vector3(0.06, 1.1, 0.06)
 	post_mesh.material = _mats["post"]
-	_multimesh("JunctionTapePosts", post_mesh,
+	_multimesh("JunctionTapePosts" + tag, post_mesh,
 		[Transform3D(Basis(), a + Vector3.UP * 0.55), Transform3D(Basis(), b + Vector3.UP * 0.55)] as Array[Transform3D])
 
 	# Streckenposten mit Fahne (Kulisse) und Zuschauer hinter der Sperre
@@ -1651,7 +1696,7 @@ func _build_junction() -> void:
 	marshal.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	marshal.shaded = false
 	# Posten auf der Kurvenaußenseite
-	var out_side := 1.0 if float(layout[junction_segment][1]) > 0.0 else -1.0
+	var out_side: float = _stubs[nr].out_side
 	var mp := o + f * 19.0 + right * out_side * (outer + 1.2)
 	mp.y = terrain_height_at(mp.x, mp.z)
 	marshal.position = mp + Vector3.UP * 0.88
@@ -1963,12 +2008,14 @@ func _build_cones() -> void:
 	_gen.add_child(root)
 	var spots: Array[Vector3] = []
 	# Abzweig: Reihe vor dem Absperrband auf der gesperrten Straße
-	if stub_points.size() > 1:
+	for k in _stubs.size():
+		_use_stub(k)
 		var right := Vector3(-_stub_forward.z, 0.0, _stub_forward.x)
 		var lat := -(SNOW_HALF_WIDTH + SHOULDER)
 		while lat <= SNOW_HALF_WIDTH + SHOULDER:
 			spots.append(stub_points[0] + _stub_forward * 16.0 + right * lat)
 			lat += 1.6
+	_use_stub(0)
 	# Haarnadel-Einfahrt: Außenseite (rechts)
 	var hd := segment_start[int(def.cones)] - 26.0
 	while hd <= segment_start[int(def.cones)] - 2.0:

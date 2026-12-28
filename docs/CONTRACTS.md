@@ -202,6 +202,7 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `track_builder.gd` baut in `scenes/track/test_track.tscn` die Etappe `Stages.current` (Szenen- und Knotenname sind historisch). `stage_id` am Track-Knoten bestimmt Bestenliste und Ghosts.
 - Etappenwechsel: `main.gd` setzt `Stages.current` und `Stages.autostart` und lädt die Szene neu; danach startet die Etappe direkt.
 - `landscape.gd`: Gelände in drei Stufen (fein bis 55 m, 10-m-Raster bis 290 m, beide befahrbar; 50-m-Raster mit Bergen nur Kulisse), Wald, Häuser, Streckenrand. Bäume bis 24 m neben der Strecke sind fest.
+- Mehrere Schneeabschnitte sind möglich (`_snow_ranges()`); Leitplanke und Hang nur am ersten. `merge` baut eine Einmündung zurück auf die Straße (gespiegelter Abzweig, `_stubs`). `loop`, `lake`, `stream`, `birch` siehe Kopf von `stages.gd`; See und Bach sind reine Optik.
 - `terrain: "valley"` (Teststrecke): Mittellinie, Geländeform und feste Hindernisse nicht ändern, sonst passen alte Zeiten und Ghosts nicht mehr.
 - `surface.gdshader`: Untergründe laufen auf Fahrbahn und Boden pixelweise ineinander aus (`SURFACE_BLEND` m vor und hinter dem Wechsel). Reine Optik; `current_surface` und Geräusche wechseln am Körper (`metadata/surface`). Der Grip jedes Rads gleicht sich über `surface_blend_length` (12 m, `car.gd`) an, aber nur beim Wechsel zwischen Fahrbahnkörpern (`metadata/road`); neben der Strecke gilt er sofort.
 - Menü: Signal `start_requested(stage_id)`, `boards` = Bestenlisten je Etappe.

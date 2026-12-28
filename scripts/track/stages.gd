@@ -10,11 +10,15 @@ extends RefCounted
 ## cones: Hütchen vor diesem Segment.
 ## terrain: "valley" = Teststrecke (Form nicht ändern, sonst passen alte Ghosts nicht),
 ##   "open" = offenes, hügeliges Gelände.
+## Freiwillig: merge = Index der Kurve, die zurück auf die Straße führt (danach eben, Schnee);
+##   loop = Rundkurs mit flachem Talboden; birch = mehr Laubbäume;
+##   lake = See {at Lauflänge, lat Abstand (+ rechts), rx längs, ry quer, level Höhe};
+##   stream = Bach quer über die Strecke {at Lauflänge}.
 ## houses / props: [Lauflänge m, Seite, Abstand zur Mitte m, Art].
 ## peaks: große Gipfel [von Lauflänge m aus, Grad zur Fahrtrichtung (+ = rechts), Abstand m, Höhe m].
 ## meadows: [von m, bis m] offene Wiesen statt Wald. fences: [von, bis, Seite].
 
-const ORDER := ["forstweg", "test_track"]
+const ORDER := ["forstweg", "talrunde", "test_track"]
 
 static var current := "forstweg"
 static var autostart := false     ## nach dem Szenenwechsel direkt losfahren
@@ -86,6 +90,65 @@ const DATA := {
 			[80.0, -60.0, "gravel", 3.0],
 			[60.0, 30.0, "gravel", 2.0],
 			[200.0, 0.0, "gravel", 2.0],
+		],
+	},
+	"talrunde": {
+		"title": "TALRUNDE", "length_km": "3.2", "seed": 4711, "terrain": "open", "menu_dist": 2075.0,
+		"junction": 8, "merge": 27, "hang": [1, 10.0, 4, 20.0], "cones": 18, "loop": true, "birch": 0.2,
+		"lake": {"at": 2010.0, "lat": 112.0, "rx": 135.0, "ry": 70.0, "level": -4.2},
+		"stream": {"at": 1600.0},
+		"spectators": [[2, 60.0, 24.0, 1], [6, 0.0, 26.0, 0], [12, 45.0, 22.0, 1], [17, 63.0, 22.0, 0],
+			[23, 0.0, 26.0, 0], [30, 55.0, 24.0, -1]],
+		"hay": [[16, 38.0, 16.0, -1.0], [18, 32.0, 14.0, 1.0], [11, 45.0, 12.0, -1.0]],
+		"houses": [[36.0, 1.0, 22.0, "house"], [70.0, 1.0, 26.0, "barn"], [118.0, 1.0, 22.0, "house"],
+			[52.0, -1.0, 22.0, "house"], [100.0, -1.0, 23.0, "house"], [84.0, -1.0, 46.0, "church"],
+			[1480.0, 1.0, 17.0, "hut"], [2128.0, 1.0, 30.0, "hut"], [1905.0, -1.0, 27.0, "barn"], [2620.0, 1.0, 30.0, "barn"],
+			[2985.0, 1.0, 24.0, "house"], [3030.0, -1.0, 23.0, "house"], [3068.0, 1.0, 27.0, "barn"],
+			[3100.0, -1.0, 26.0, "house"], [3128.0, 1.0, 24.0, "house"]],
+		"props": [[930.0, 1.0, 7.5, "logs"], [1120.0, -1.0, 7.5, "logs"], [1345.0, 1.0, 13.0, "stand"],
+			[1720.0, 1.0, 7.5, "logs"], [1960.0, -1.0, 14.0, "stand"], [2310.0, -1.0, 7.5, "logs"], [2420.0, 1.0, 8.0, "logs"]],
+		"peaks": [[0.0, -8.0, 1350.0, 560.0], [900.0, 12.0, 1400.0, 520.0], [1880.0, 8.0, 1450.0, 600.0],
+			[2700.0, -6.0, 1300.0, 580.0]],
+		"meadows": [[1885.0, 2215.0]],
+		"fences": [[1925.0, 2150.0, -1.0], [1890.0, 1990.0, 1.0]],
+		"layout": [
+			# --- Dorf, schnelle lange Bögen auf der verschneiten Straße, Kuppe ---
+			[180.0, 0.0, "snow", 0.0],
+			[140.0, -50.0, "snow", 2.0],
+			[120.0, 55.0, "snow", 4.0],
+			[100.0, 0.0, "snow", 5.0],
+			[130.0, -60.0, "snow", 6.0],
+			[50.0, 0.0, "snow", 10.0],      # Kuppe
+			[50.0, 0.0, "snow", 6.0],
+			[40.0, 0.0, "snow", 6.0],       # Anfahrt Abzweig (eben)
+			# --- Abzweig rechts ins Tal, Waldslalom ---
+			[40.0, -70.0, "gravel", 6.0],
+			[120.0, 0.0, "gravel", 3.0],
+			[110.0, 45.0, "gravel", 0.0],
+			[90.0, -50.0, "gravel", -2.0],
+			[90.0, 45.0, "gravel", -4.0],
+			[90.0, -50.0, "gravel", -5.0],
+			[80.0, 0.0, "gravel", -6.0],
+			# --- Matsch am Bach ---
+			[60.0, 0.0, "mud", -7.0],
+			[70.0, -75.0, "mud", -7.0],
+			[80.0, 0.0, "mud", -7.0],       # Bachfurt
+			[60.0, 60.0, "mud", -6.0],
+			[60.0, 0.0, "mud", -5.0],
+			# --- Wiesen am See mit Sprung, wieder Wald ---
+			[120.0, -55.0, "gravel", -3.0],
+			[140.0, 0.0, "gravel", 0.0],
+			[45.0, 0.0, "gravel", 4.0],     # Sprung
+			[100.0, 0.0, "gravel", 0.0],
+			[100.0, -50.0, "gravel", 0.0],
+			[90.0, 45.0, "gravel", 0.0],
+			[120.0, 0.0, "gravel", 1.0],
+			# --- Einmündung rechts zurück auf die Straße ins Dorf ---
+			[40.0, -75.0, "gravel", 1.0],
+			[150.0, 0.0, "snow", 1.0],
+			[130.0, 40.0, "snow", 1.0],
+			[110.0, -45.0, "snow", 1.0],
+			[260.0, 0.0, "snow", 0.0],
 		],
 	},
 	"test_track": {

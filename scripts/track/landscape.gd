@@ -34,6 +34,11 @@ var _meshes := {}
 var _blocked: Array = []          ## [Vector2, Radius] Grundstücke
 var _mid := {}
 var _far := {}
+var _snow: Array[Vector2] = []
+var _probes: Array = []           ## [Vector2, Höhe, Schnee] entlang der Strecke (nur Rundkurs)
+var _outline := PackedVector2Array()
+var _lake := {}
+var _stream := {}
 
 
 func _init(builder: TrackBuilder) -> void:
@@ -47,6 +52,55 @@ func _init(builder: TrackBuilder) -> void:
 		e[0].fractal_octaves = e[2]
 	_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_make_peaks()
+	_snow = tb._snow_ranges()
+	if tb.def.get("loop", false):
+		for d in range(0, int(tb.total_length), 160):
+			_probes.append([_v2(tb._point_at(d)), tb._point_at(d).y, tb.surface_mix(d, 60.0).r])
+			_outline.append(_v2(tb._point_at(d)))
+	if tb.def.has("lake"):
+		_lake = _place(tb.def.lake)
+		_lake["edge"] = (absf(_lake.lat) - 9.0) / float(_lake.ry)   # bis hierhin fällt das Ufer, davor ist die Straße
+	if tb.def.has("stream"):
+		_stream = _place(tb.def.stream)
+
+
+## Ort neben der Strecke mit Achsen längs (f) und quer (r).
+func _place(e: Dictionary) -> Dictionary:
+	var i := tb._index_at(e.at)
+	var f := _v2(tb.forwards[i]).normalized()
+	var r := Vector2(-f.y, f.x)
+	var out := e.duplicate()
+	out.merge({"f": f, "r": r, "c": _v2(tb._point_at(e.at)) + r * float(e.get("lat", 0.0))})
+	return out
+
+
+## Rundkurs: Höhe und Schnee im Talinneren aus allen Streckenteilen gemittelt,
+## damit in der Mitte keine Kante zwischen zwei gleich nahen Teilen entsteht.
+func _climate(p: Vector2) -> Vector2:
+	var sum := Vector3.ZERO
+	for e: Array in _probes:
+		var w := 1.0 / pow(p.distance_squared_to(e[0]) + 900.0, 2.0)
+		sum += Vector3(e[1], e[2], 1.0) * w
+	return Vector2(sum.x, sum.y) / sum.z
+
+
+## Ellipsenabstand vom See: 1 = Ufer.
+func _lake_dist(p: Vector2) -> float:
+	if _lake.is_empty():
+		return INF
+	var rel: Vector2 = p - _lake.c
+	return Vector2(rel.dot(_lake.f) / float(_lake.rx), rel.dot(_lake.r) / float(_lake.ry)).length()
+
+
+## [Abstand zur Bachmitte, Abstand quer zur Strecke (+ = rechts)]
+func _stream_pos(p: Vector2) -> Vector2:
+	var rel: Vector2 = p - _stream.c
+	var across := rel.dot(_stream.r)
+	return Vector2(rel.dot(_stream.f) - _stream_bend(across), across)
+
+
+static func _stream_bend(across: float) -> float:
+	return 5.0 * sin(across / 11.0) * smoothstep(8.0, 25.0, absf(across))
 
 
 ## Bergkranz um die Strecke, dazu die großen Gipfel aus den Etappendaten.
@@ -89,12 +143,30 @@ func open_height(px: float, pz: float, q: Dictionary) -> float:
 			hs = lerpf(hs, -1.5 * smoothstep(0.0, 5.0, x) - 0.32 * near + n * 0.5 * fade, tb._hang_weight(q.along))
 		h = lerpf(h, hs, snow)
 	var rel := _relief.get_noise_2d(px, pz)
-	return base + h + (rel * 17.0 + 3.0) * smoothstep(6.0, 80.0, x)
+	if not _probes.is_empty() and float(q.dist) > 60.0:
+		base = lerpf(base, _climate(Vector2(px, pz)).x, smoothstep(60.0, 220.0, q.dist))
+	var y := base + h + (rel * 17.0 + 3.0) * smoothstep(6.0, 80.0, x)
+	if not _lake.is_empty():
+		# Zum Ufer hin abfallend, im See tiefer
+		var e := _lake_dist(Vector2(px, pz))
+		if e < float(_lake.edge):
+			y = lerpf(y, float(_lake.level) + 0.4, 1.0 - smoothstep(1.1, _lake.edge, e))
+			y = lerpf(y, float(_lake.level) - 2.5, 1.0 - smoothstep(0.85, 1.1, e))
+	if not _stream.is_empty():
+		var s := _stream_pos(Vector2(px, pz))
+		if absf(s.y) < 80.0 and absf(s.x) < 30.0:
+			var out := 1.0 - smoothstep(55.0, 80.0, absf(s.y))
+			if s.y > 0.0:
+				y -= 0.22 * near * (1.0 - smoothstep(8.0, 30.0, absf(s.x))) * out
+			y -= 1.0 * (1.0 - smoothstep(1.5, 5.0, absf(s.x))) * smoothstep(0.0, 8.0, x) * out
+	return y
 
 
 ## Hügel und Berge, beginnen erst weit neben der Strecke.
 func _distant(p: Vector2, d: float) -> float:
 	var h := (_hill.get_noise_2dv(p) * 0.6 + 0.45) * 75.0 * smoothstep(90.0, 480.0, d)
+	if not _outline.is_empty() and Geometry2D.is_point_in_polygon(p, _outline):
+		h *= 0.2   # flacher Talboden
 	var m := 0.0
 	for pk: Array in _peaks:
 		var t := 1.0 - p.distance_to(pk[0]) / float(pk[2])
@@ -116,8 +188,14 @@ func _snowy(p: Vector2, q: Dictionary, h: float) -> float:
 	if q.surface == "snow" or q.get("stub", false):
 		s = 1.0
 	else:
-		var ahead := float(q.along) - tb._snow_b
-		s = 1.0 - smoothstep(0.0, 120.0, ahead + n * 60.0) if float(q.dist) > 30.0 else 0.0
+		if float(q.dist) > 30.0:
+			for k in _snow.size():
+				if float(q.along) > _snow[k].y:
+					s = maxf(s, 1.0 - smoothstep(0.0, 120.0, float(q.along) - _snow[k].y + n * 60.0))
+				elif k > 0:
+					s = maxf(s, 1.0 - smoothstep(0.0, 120.0, _snow[k].x - float(q.along) + n * 60.0))
+	if not _probes.is_empty() and float(q.dist) > 40.0:
+		s = lerpf(s, smoothstep(0.3, 0.7, _climate(p).y + n * 0.3), smoothstep(40.0, 180.0, q.dist))
 	return maxf(s, smoothstep(135.0, 185.0, h + n * 50.0))
 
 
@@ -325,6 +403,8 @@ func _snow_tree(p: Vector2, snow: float) -> bool:
 
 
 func _spot_ok(p: Vector2) -> bool:
+	if _lake_dist(p) < 1.12:
+		return false
 	for b: Array in _blocked:
 		if p.distance_to(b[0]) < float(b[1]):
 			return false
@@ -334,6 +414,10 @@ func _spot_ok(p: Vector2) -> bool:
 ## Vor dem fernen Gelände: Häuser, Streckenrand, naher Wald.
 func build_near() -> void:
 	_make_meshes()
+	if not _lake.is_empty():
+		_build_lake()
+	if not _stream.is_empty():
+		_build_stream()
 	for e: Array in tb.def.houses:
 		_house(e)
 	for e: Array in tb.def.props:
@@ -351,6 +435,7 @@ func _near_forest() -> void:
 	shape.height = 4.0
 	var body := tb._static_body("Trees", "")
 	body.set_meta("bendable", true)
+	var birch: float = tb.def.get("birch", 0.0)   # zusätzlicher Anteil Laubbäume
 	# Reihen nach Abstand zum Fahrbahnrand: [von, bis, Wahrscheinlichkeit]
 	var rows := [[2.4, 5.0, 0.24], [5.5, 9.5, 0.50], [9.5, 15.0, 0.55], [15.0, 23.0, 0.62], [23.0, 32.0, 0.60], [32.0, 41.0, 0.55]]
 	var d := 4.0
@@ -385,11 +470,11 @@ func _near_forest() -> void:
 					kind = "small" if roll < 0.45 else ("birch" if roll < 0.7 else "spruce")
 				elif roll < 0.22:
 					kind = "slim"
-				elif roll < 0.36:
+				elif roll < 0.36 + birch:
 					kind = "birch"
-				elif roll < 0.50:
+				elif roll < 0.50 + birch:
 					kind = "small"
-				elif roll < 0.53:
+				elif roll < 0.53 + birch:
 					kind = "snag"
 				var solid := float(q.dist) < SOLID_TREES
 				_tree(kind, p, rng.randf_range(0.8, 1.25), _snow_tree(p2, 1.0 if q.get("stub", false) else tb.surface_mix(q.along, 45.0).r), solid)
@@ -603,6 +688,69 @@ func _verge() -> void:
 				var v := rng.randf_range(0.8, 1.1)
 				_add(kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), p), Color(v, v, v))
 		d += 2.0
+
+
+func _water(color: Color, alpha: float) -> StandardMaterial3D:
+	var m := tb._mat(tb._tex_noise(32, color, 0.035, 81))
+	m.roughness = 0.2
+	m.metallic = 0.25
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color.a = alpha
+	return m
+
+
+func _water_mesh(n: String, st: SurfaceTool, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = n
+	mi.mesh = st.commit()
+	mi.mesh.surface_set_material(0, m)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tb._gen.add_child(mi)
+
+
+func _build_lake() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c: Vector2 = _lake.c
+	var ring := func(k: int) -> Vector2:
+		var a := TAU * k / 40.0
+		return c + (_lake.f * cos(a) * float(_lake.rx) + _lake.r * sin(a) * float(_lake.ry)) * 1.12
+	for k in 40:
+		for p: Vector2 in [c, ring.call(k), ring.call(k + 1)]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(p / 16.0)
+			st.add_vertex(Vector3(p.x, _lake.level, p.y))
+	var m := _water(Color(0.20, 0.38, 0.50), 1.0)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_water_mesh("Lake", st, m)
+
+
+## Bach quer über die Strecke: auf der Fahrbahn nur ein flacher Film (reine Optik).
+func _build_stream() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows: Array = []
+	for k in range(-34, 35):
+		var across := k * 2.0
+		var p: Vector2 = _stream.c + _stream.r * across + _stream.f * _stream_bend(across)
+		var q := tb.nearest_any(p.x, p.y)
+		var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.FLAT_BEYOND
+		var y := tb._terrain_height(p.x, p.y, q) + lerpf(0.10, 0.45, smoothstep(0.0, 8.0, x))
+		var w := lerpf(2.6, 2.1, smoothstep(0.0, 8.0, x)) * (1.0 - smoothstep(56.0, 70.0, absf(across)))
+		rows.append([p - _stream.f * w, p + _stream.f * w, y])
+		if absf(across) > 5.0:
+			_blocked.append([p, 3.2])
+	for k in rows.size() - 1:
+		var a: Array = rows[k]
+		var b: Array = rows[k + 1]
+		for v: Array in [[a[0], a[2]], [b[0], b[2]], [a[1], a[2]], [a[1], a[2]], [b[0], b[2]], [b[1], b[2]]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv((v[0] as Vector2) / 6.0)
+			st.add_vertex(Vector3(v[0].x, v[1], v[0].y))
+	var m := _water(Color(0.30, 0.52, 0.64), 0.8)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_water_mesh("Stream", st, m)
 
 
 func _site(d: float, side: float, lat: float) -> Transform3D:

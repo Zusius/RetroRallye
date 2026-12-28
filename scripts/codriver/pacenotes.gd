@@ -81,7 +81,9 @@ static func generate(track: Node) -> Array[Dictionary]:
 				merged_any = true
 				break
 
-	var junction_d: float = track.segment_start[track.junction_segment]
+	var junctions: Array[float] = [track.segment_start[track.junction_segment]]
+	if track.def.has("merge"):
+		junctions.append(track.segment_start[int(track.def.merge)])
 	for r in regions:
 		var a: int = r.a
 		var e: int = r.e
@@ -127,8 +129,9 @@ static func generate(track: Node) -> Array[Dictionary]:
 				note.mods.append("zieht_zu")
 			elif ratio < 1.0 / TIGHTEN_RATIO:
 				note.mods.append("oeffnet")
-		if junction_d >= dists[a] - 5.0 and junction_d <= dists[e]:
-			note.mods.append("abzweig")
+		for jd in junctions:
+			if jd >= dists[a] - 5.0 and jd <= dists[e]:
+				note.mods.append("abzweig")
 		notes.append(note)
 
 	# --- Kuppen (Höhenprofil) ---
