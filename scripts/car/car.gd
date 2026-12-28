@@ -271,6 +271,16 @@ var input_handbrake: float = 0.0
 @export var collision_min_impact: float = 1.0
 ## Mindestabstand (s) zwischen zwei Signalen fuer denselben Koerper.
 @export var collision_cooldown: float = 0.2
+## Feste Hindernisse (Wand, Leitplanke, Baum): maximale Abprallgeschwindigkeit weg vom Hindernis (m/s) ...
+@export var obstacle_max_separation: float = 0.5
+## ... bzw. dieser Anteil der Aufprallgeschwindigkeit entlang der Normalen, falls groesser (Restitution) ...
+@export var obstacle_restitution: float = 0.1
+## ... aber nie mehr als das (m/s), auch bei harten Treffern auf Kanten.
+@export var obstacle_max_separation_cap: float = 1.5
+## Maximale Aenderung der Gierrate pro Physik-Tick durch Hindernis-Kontakt (rad/s); verhindert Gier-Kicks.
+@export var obstacle_max_yaw_kick: float = 0.15
+## Maximale Aenderung der Nick-/Rollrate pro Tick durch Hindernis-Kontakt (rad/s).
+@export var obstacle_max_tilt_kick: float = 0.5
 ## Rueckwaerts: so lange muss die Bremse im Stand gehalten werden (s).
 @export var reverse_delay: float = 0.3
 ## Rueckwaerts nur unterhalb dieses Gesamttempos (km/h).
@@ -640,6 +650,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_phys_time += state.step
 	var com := state.transform.origin + state.center_of_mass
 	var now := {}
+	var hard_normals: Array[Vector3] = []
+	var hard_impacts: Array[float] = []
 	for i in state.get_contact_count():
 		var col := state.get_contact_collider_object(i)
 		if col == null:
@@ -659,6 +671,13 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			continue
 		var is_new := not _contacts_prev.has(id)
 		now[id] = true
+		# Feste Hindernisse merken (umfahrbare RigidBodys wie Pylonen bleiben frei)
+		if col is StaticBody3D:
+			var n_in := nrm
+			if n_in.dot(com - p) < 0.0:
+				n_in = -n_in   # Normale zeigt vom Hindernis zum Auto
+			hard_normals.append(n_in)
+			hard_impacts.append(impact)
 
 		# Reibung an Hindernissen (Karosserie-Material selbst ist reibungsfrei -> Boden gleitet)
 		if obstacle_friction > 0.0:
@@ -682,9 +701,31 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			_last_emit[id] = _phys_time
 			if col is Node:
 				_pending_collisions.append([col, p, nrm, impact])
+	if not hard_normals.is_empty():
+		_soften_obstacle_contact(state, hard_normals, hard_impacts)
 	_contacts_prev = now
 	_prev_lin_vel = state.linear_velocity
 	_prev_ang_vel = state.angular_velocity
+
+
+## Unelastischer Kontakt mit festen Hindernissen: Abprallen begrenzen und Dreh-Kicks
+## (Eindring-Korrektur an Kanten/Stufen) deckeln -> Auto gleitet an Wand/Leitplanke entlang.
+func _soften_obstacle_contact(state: PhysicsDirectBodyState3D, normals: Array[Vector3], impacts: Array[float]) -> void:
+	var lv := state.linear_velocity
+	for k in normals.size():
+		var n := normals[k]
+		var limit := clampf(obstacle_restitution * impacts[k], obstacle_max_separation, maxf(obstacle_max_separation_cap, obstacle_max_separation))
+		var v_sep := lv.dot(n)
+		if v_sep > limit:
+			lv -= n * (v_sep - limit)
+	state.linear_velocity = lv
+	var up := state.transform.basis.y
+	var dw := state.angular_velocity - _prev_ang_vel
+	var d_yaw := dw.dot(up)
+	var d_tilt := dw - up * d_yaw
+	d_yaw = clampf(d_yaw, -obstacle_max_yaw_kick, obstacle_max_yaw_kick)
+	d_tilt = d_tilt.limit_length(obstacle_max_tilt_kick)
+	state.angular_velocity = _prev_ang_vel + up * d_yaw + d_tilt
 
 
 func _emit_pending_collisions() -> void:
