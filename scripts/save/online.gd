@@ -16,7 +16,7 @@ const RETRY_SEC := 60.0
 const TIMEOUT_SEC := 12.0
 const ERROR_TEXTS := {
 	"offline": "KEINE VERBINDUNG", "name_taken": "NAME IST VERGEBEN", "bad_name": "NAME BRAUCHT 2 ZEICHEN",
-	"bad_code": "CODE STIMMT NICHT", "slow_down": "ZU VIELE VERSUCHE", "bad_key": "ANMELDUNG UNGÜLTIG",
+	"bad_code": "CODE STIMMT NICHT", "slow_down": "ZU VIELE VERSUCHE", "bad_key": "BITTE NEU MITMACHEN",
 }
 
 static var url := SERVER_URL
@@ -30,6 +30,7 @@ var _new_key := ""                 ## schon gespeichert, bevor die Anmeldung rau
 var sent := {}                      ## Kennung -> beste eingereichte Zeit in ms
 var queue := {}                     ## Kennung -> Lauf, der noch hoch muss
 var boards := {}                    ## Kennung -> Antwort des Servers, bei Fehler {"error": ...}
+var lost := false                   ## Server kennt den Schlüssel nicht mehr: einmal neu mitmachen
 var _sending := ""
 var _retry := 0.0
 
@@ -106,6 +107,19 @@ func rename(done: Callable, player_name: String) -> void:
 		done.call(_error(status, d)))
 
 
+## Der Server hat den Namen freigegeben (lange ohne Zeit) oder der Betreiber hat ihn gelöscht.
+## Wartende Läufe bleiben, und mit demselben Schlüssel gelingt das Mitmachen ohne Weiteres wieder.
+func _sign_out_lost() -> void:
+	if key == "":
+		return
+	_new_key = key
+	key = ""
+	code = ""
+	sent = {}
+	lost = true
+	_save()
+
+
 ## Löscht Name, Zeiten und Ghosts auf dem Server und die Anmeldung hier.
 func remove(done: Callable) -> void:
 	_send(HTTPClient.METHOD_POST, "/v1/delete", {}, func(status: int, d: Dictionary) -> void:
@@ -128,9 +142,11 @@ func _sign_in(d: Dictionary, new_code: String) -> void:
 	player = d.name
 	key = _new_key
 	_new_key = ""
+	lost = false
 	code = new_code
 	sent = {}
-	queue = {}
+	if key == "":
+		queue = {}
 	boards = {}
 	_save()
 	_save_queue()
@@ -182,7 +198,14 @@ func flush() -> void:
 			else:
 				push_warning("Online: Lauf auf %s abgelehnt (%s)" % [stage, d.get("error", "")])
 			flush()
-		elif status != 401:
+		elif status == 401:
+			_sign_out_lost()
+		else:
+			# Hinten anstellen: Ein Lauf, an dem der Server scheitert, darf die anderen nicht aufhalten
+			if queue.has(stage):
+				var again: Dictionary = queue[stage]
+				queue.erase(stage)
+				queue[stage] = again
 			_retry = RETRY_SEC)
 
 
@@ -190,6 +213,8 @@ func load_board(stage: String) -> void:
 	if not joined():
 		return
 	_send(HTTPClient.METHOD_GET, "/v1/board?stage=" + stage.uri_encode(), {}, func(status: int, d: Dictionary) -> void:
+		if status == 401:
+			_sign_out_lost()
 		boards[stage] = d if status == 200 else {"error": _error(status, d)}
 		board_loaded.emit(stage))
 

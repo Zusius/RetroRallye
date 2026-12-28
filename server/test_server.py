@@ -9,6 +9,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 import tracemalloc
 import unittest
 
@@ -138,6 +139,8 @@ class Case(unittest.TestCase):
             "ohne Ghost": run(ghost=None), "steht": run(ghost=ghost(140000, 10)),
             "Sprung ohne Strafe": run(ghost=ghost(140000, 3000, 2)), "NaN": run(ghost=nan),
             "Strafe negativ": run(pen=0, penalty_ms=-5000), "Strecke": run(stage="mond"), "Text": run(time_ms="5"),
+            "riesige Zahl": run(time_ms=int("9" * 400)), "riesige Ticks": run(ghost={**g, "ticks": int("9" * 400)}),
+            "riesige Position": run(ghost={**g, "samples": [[int("9" * 400)] + r[1:] for r in g["samples"]]}),
             "bool": run(time_ms=True), "Winter doppelt": run(stage="forstweg_winter"),
             "Liste": run(ghost={"ticks": 16800, "samples": [1] * 4201}),
         }
@@ -221,6 +224,40 @@ class Case(unittest.TestCase):
         self.assertEqual(out, [200] * 6)
         self.assertLess(peak, 60_000_000)
         print("Spitze bei 6 großen Uploads: %.0f MB" % (peak / 1e6))
+
+    def test_idle_connections_expire(self):
+        socks = [socket.create_connection(("127.0.0.1", self.srv.server_address[1])) for _ in range(S.MAX_CONNECTIONS + 10)]
+        start = time.monotonic()
+        self.assertEqual(self.raw("GET", "/v1/health")[0], 200)
+        self.assertLess(time.monotonic() - start, 9)
+        for s in socks:
+            s.close()
+
+    def test_answers_hang_up(self):
+        c = socket.create_connection(("127.0.0.1", self.srv.server_address[1]), timeout=3)
+        c.sendall(b"GET /v1/health HTTP/1.1\r\nHost: x\r\nConnection: keep-alive\r\n\r\n")
+        data = b""
+        while part := c.recv(4096):
+            data += part
+        self.assertIn(b'{"ok": true}', data)
+        c.close()
+
+    def test_unused_names_become_free(self):
+        a, b, c = self.join("ALT LEER"), self.join("ALT ZEIT"), self.join("NEU LEER")
+        self.post("/v1/runs", run(), b["key"])
+        with self.store.db:
+            self.store.db.execute("UPDATE players SET created = '2020-01-01T00:00:00.000+00:00' WHERE name LIKE 'ALT%'")
+        self.join("ALT LEER")
+        self.assertEqual(self.post("/v1/register", {"name": "ALT ZEIT", "key": K})[0], 409)
+        self.assertEqual([self.post("/v1/name", {"name": "X%d" % i}, p["key"])[0] for i, p in enumerate((a, b, c))], [401, 200, 200])
+
+    def test_flood_of_names(self):
+        self.srv.RequestHandlerClass.trust_proxy = True
+        reg = lambda i, ip: self.raw("POST", "/v1/register", json.dumps({"name": "N%d" % i, "key": secrets.token_hex(32)}),  # noqa: E731
+                                     {"X-Forwarded-For": "1.2.3.4, " + ip})[0]
+        self.assertEqual([reg(i, "2001:db8:1:2::%x" % (i + 1)) for i in range(21)], [200] * 20 + [429])   # ein Anschluss, viele Adressen
+        out = [reg(100 + i, "10.0.%d.%d" % (i // 200, i % 200)) for i in range(S.MAX_NEW_PER_DAY)]
+        self.assertEqual((out.count(200), out[-1]), (S.MAX_NEW_PER_DAY - 20, 429))
 
     def test_same_name_at_once(self):
         out = []

@@ -9,6 +9,7 @@ IP-Adressen liegen nur kurz im Arbeitsspeicher (Bremse gegen Missbrauch), nie au
 import datetime as dt
 import gzip
 import hashlib
+import ipaddress
 import json
 import math
 import os
@@ -25,6 +26,10 @@ from urllib.parse import parse_qs, urlsplit
 MAX_BODY = 600_000            # gepackt
 MAX_JSON = 2_500_000          # entpackt, reicht für rund 18 Minuten Fahrt
 MAX_PLAYERS = 5000
+MAX_NEW_PER_DAY = 300         # neue Namen am Tag, über alle Adressen
+UNUSED_DAYS = 30              # Namen ohne eine einzige Zeit werden danach wieder frei
+MAX_CONNECTIONS = 40
+BODY_SECONDS = 20             # so lange darf eine Anfrage höchstens zum Hochladen brauchen
 GHOSTS_PER_STAGE = 10
 NAME_RE = re.compile(r"[A-Z0-9ÄÖÜ](?:[A-Z0-9ÄÖÜ \-]{0,9}[A-Z0-9ÄÖÜ\-])")
 KEY_RE = re.compile(r"[A-Za-z0-9_\-]{40,80}")
@@ -75,9 +80,14 @@ def clean_key(v):
     return v
 
 
+def number(v):
+    """Endliche Zahl in vernünftiger Größe. Der Vergleich zuerst: isfinite() scheitert an riesigen ganzen Zahlen."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and -1e12 < v < 1e12 and math.isfinite(v)
+
+
 def whole(v, low, high):
     """Ganze Zahl; JSON aus Godot schreibt sie manchmal als 5000.0."""
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v != int(v) or not low <= v <= high:
+    if not number(v) or v != int(v) or not low <= v <= high:
         raise Refused(400, "bad_run")
     return int(v)
 
@@ -117,7 +127,7 @@ def check_ghost(ghost, driven_ms, penalty_ms, length):
         if not isinstance(s, list) or len(s) != 10:
             raise Refused(400, "bad_ghost")
         for v in s:
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or abs(v) > 1e6:
+            if not number(v) or abs(v) > 1e6:
                 raise Refused(400, "bad_ghost")
         if prev is not None:
             step = math.dist(prev, s[:3])
@@ -206,6 +216,8 @@ class Store:
                 except sqlite3.IntegrityError:
                     raise Refused(409, "name_taken") from None
                 return {"name": name, "code": code}
+            unused = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=UNUSED_DAYS)).isoformat(timespec="milliseconds")
+            self.db.execute("DELETE FROM players WHERE created < ? AND id NOT IN (SELECT player FROM runs)", (unused,))
             if self.db.execute("SELECT count(*) FROM players").fetchone()[0] >= MAX_PLAYERS:
                 raise Refused(503, "full")
             try:
@@ -290,8 +302,8 @@ def now_iso():
 
 class Handler(BaseHTTPRequestHandler):
     server_version, sys_version = "GroupP", ""
-    protocol_version = "HTTP/1.1"
-    timeout = 15
+    protocol_version = "HTTP/1.0"   # nach jeder Antwort auflegen: ruhende Verbindungen sollen keinen Platz belegen
+    timeout = 5                     # s ohne ein einziges Byte
     store: Store
     limiter: Limiter
     trust_proxy = False
@@ -301,10 +313,16 @@ class Handler(BaseHTTPRequestHandler):
         pass   # keine IP-Adressen in Protokollen
 
     def ip(self):
+        ip = self.client_address[0]
         if self.trust_proxy:
             # Den letzten Eintrag hat der eigene Proxy angehängt, alles davor kann erfunden sein
-            return self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or self.client_address[0]
-        return self.client_address[0]
+            ip = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or ip
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return ip[:60]
+        # Ein IPv6-Anschluss hat unzählige Adressen, gezählt wird deshalb das /64-Netz
+        return str(addr) if addr.version == 4 else str(ipaddress.ip_network((addr, 64), strict=False))
 
     def read_raw(self):
         try:
@@ -313,7 +331,13 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(411, "no_length") from None
         if not 0 <= size <= MAX_BODY:
             raise Refused(413, "too_big")
-        raw = self.rfile.read(size)
+        raw, until = bytearray(), time.monotonic() + BODY_SECONDS
+        while len(raw) < size:
+            part = self.rfile.read1(min(65536, size - len(raw)))
+            if not part or time.monotonic() > until:
+                raise TimeoutError
+            raw += part
+        raw = bytes(raw)
         self.unread = False
         return raw
 
@@ -351,6 +375,8 @@ class Handler(BaseHTTPRequestHandler):
             data = self.body()
             name, key = clean_name(data.get("name")), clean_key(data.get("key"))
             self.limiter.check("register", ip, 20, 3600)
+            self.limiter.check("register_day", ip, 40, 86400)
+            self.limiter.check("register_all", "", MAX_NEW_PER_DAY, 86400)
             return self.store.register(name, key)
         if what == ("POST", "/v1/recover"):
             data = self.body()
@@ -414,13 +440,21 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    slots = threading.BoundedSemaphore(32)
+    request_queue_size = 64
+
+    def __init__(self, *args):
+        self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(*args)
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(timeout=5):
             self.shutdown_request(request)
             return
-        super().process_request(request, client_address)
+        try:
+            super().process_request(request, client_address)
+        except RuntimeError:   # kein Thread mehr frei
+            self.slots.release()
+            self.shutdown_request(request)
 
     def process_request_thread(self, request, client_address):
         try:

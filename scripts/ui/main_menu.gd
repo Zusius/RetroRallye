@@ -176,6 +176,8 @@ func _go(p: Page, item := 0) -> void:
 		_msg = ""
 	if p == Page.DAILY:
 		_day = Daily.today_id()
+	if p == Page.ONLINE and online.lost and not online.joined():
+		_msg = Online.error_text("bad_key")
 	if p == Page.ONLINE and online.joined():
 		sel = 1   # nicht "ALLES LÖSCHEN" vorauswählen
 	_t = 0.0
