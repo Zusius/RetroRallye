@@ -279,6 +279,9 @@ var input_handbrake: float = 0.0
 @export var obstacle_max_separation_cap: float = 1.5
 ## Maximale Aenderung der Gierrate pro Physik-Tick durch Hindernis-Kontakt (rad/s); verhindert Gier-Kicks.
 @export var obstacle_max_yaw_kick: float = 0.15
+## Kontakt darf die Nase nur bis parallel zum Hindernis drehen, nicht davon weg (Grad Toleranz).
+## Sonst summieren sich die Tick-Kicks am Planken-Kontakt zum Wegdrehen auf.
+@export var obstacle_align_margin_deg: float = 2.0
 ## Maximale Aenderung der Nick-/Rollrate pro Tick durch Hindernis-Kontakt (rad/s).
 @export var obstacle_max_tilt_kick: float = 0.5
 ## Rueckwaerts: so lange muss die Bremse im Stand gehalten werden (s).
@@ -327,6 +330,8 @@ var _shift_timer: float = 0.0
 var _keyboard_mode: bool = true
 var _prev_lin_vel := Vector3.ZERO
 var _prev_ang_vel := Vector3.ZERO
+## Giermoment der eigenen Kraefte (Reifen, Hilfen) im laufenden Tick -> Kontaktanteil der Gieraenderung
+var _ext_yaw_torque := 0.0
 var _contacts_prev := {}          # instance_id -> true (Kontakte im letzten Tick)
 var _last_emit := {}              # instance_id -> Zeit des letzten Signals
 var _phys_time := 0.0
@@ -389,6 +394,7 @@ func _input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	_reset_grace = maxf(_reset_grace - delta, 0.0)
 	_emit_pending_collisions()
+	_ext_yaw_torque = 0.0
 	if use_player_input:
 		_read_player_input(delta)
 	max_rpm = redline_rpm
@@ -599,6 +605,7 @@ func _physics_process(delta: float) -> void:
 
 		var f := wheel_fwd * fx + wheel_side * fy
 		apply_force(f, w.contact + up * tire_force_height - global_position)
+		_ext_yaw_torque += (w.contact + up * tire_force_height - com_global).cross(f).dot(up)
 
 	# --- Aerodynamik -------------------------------------------------------
 	apply_central_force(-vel * vel.length() * drag_coefficient)
@@ -609,7 +616,9 @@ func _physics_process(delta: float) -> void:
 	if wheels_on_ground == 0 and air_stabilization > 0.0:
 		var lw := b.inverse() * angular_velocity
 		var inert := custom_inertia if custom_inertia != Vector3.ZERO else Vector3(1400.0, 1800.0, 450.0)
-		apply_torque(b * Vector3(-lw.x * inert.x, 0.0, -lw.z * inert.z) * air_stabilization)
+		var t_air := b * Vector3(-lw.x * inert.x, 0.0, -lw.z * inert.z) * air_stabilization
+		apply_torque(t_air)
+		_ext_yaw_torque += t_air.dot(up)
 
 	# --- Stabilitaet bei Tempo: ueberschiessende Gierrate daempfen ---------
 	# Physikalisch gedacht als Heckfluegel/Aero-Stabilitaet, wirkt daher auch ohne Lenkhilfe.
@@ -623,6 +632,7 @@ func _physics_process(delta: float) -> void:
 		var over_yaw := yr - want
 		if absf(yr) > absf(want) and signf(over_yaw) == signf(yr):
 			apply_torque(-up * over_yaw * hs_yaw_damping * hs)
+			_ext_yaw_torque -= over_yaw * hs_yaw_damping * hs
 
 	# --- Lenkhilfe: Uebersteuern daempfen ----------------------------------
 	# Mit gezogener Handbremse will der Fahrer das Heck bewusst rumwerfen -> Hilfe aus.
@@ -638,10 +648,12 @@ func _physics_process(delta: float) -> void:
 		var slip_weight := smoothstep(assist_slip_threshold_deg - 10.0, assist_slip_threshold_deg + 10.0, absf(beta_fwd_deg))
 		if slip_weight > 0.0 and absf(yaw_rate) > absf(desired) and signf(excess) == signf(yaw_rate):
 			apply_torque(-up * excess * assist_yaw_damping * assist * slip_weight)
+			_ext_yaw_torque -= excess * assist_yaw_damping * assist * slip_weight
 		# Grosse Schwimmwinkel sanft zurueckholen (nicht komplett verhindern)
 		var over := smoothstep(assist_slip_threshold_deg, assist_slip_threshold_deg + 30.0, absf(beta_fwd_deg))
 		if over > 0.0:
 			apply_torque(up * -signf(beta_fwd_deg) * over * assist_align_torque * assist)
+			_ext_yaw_torque -= signf(beta_fwd_deg) * over * assist_align_torque * assist
 
 	_update_wheel_visuals(delta)
 
@@ -723,9 +735,29 @@ func _soften_obstacle_contact(state: PhysicsDirectBodyState3D, normals: Array[Ve
 	var dw := state.angular_velocity - _prev_ang_vel
 	var d_yaw := dw.dot(up)
 	var d_tilt := dw - up * d_yaw
-	d_yaw = clampf(d_yaw, -obstacle_max_yaw_kick, obstacle_max_yaw_kick)
+	# Gieraenderung aufteilen: eigene Kraefte (Reifen/Hilfen) bleiben, nur der Kontaktanteil wird gedeckelt
+	var i_yaw := custom_inertia.y if custom_inertia != Vector3.ZERO else 1800.0
+	var own := _ext_yaw_torque * state.step / i_yaw
+	var from_contact := clampf(d_yaw - own, -obstacle_max_yaw_kick, obstacle_max_yaw_kick)
+	# Insgesamt: Kontakt richtet das Auto hoechstens parallel zum Hindernis aus. Dreht die Nase
+	# schon (fast) parallel oder weg, wird weiteres Wegdrehen durch den Kontakt verworfen.
+	var n_avg := Vector3.ZERO
+	for nn in normals:
+		n_avg += nn - up * nn.dot(up)
+	if n_avg.length_squared() > 1.0e-6:
+		n_avg = n_avg.normalized()
+		var fw := -state.transform.basis.z
+		fw = fw - up * fw.dot(up)
+		var vel_h := state.linear_velocity - up * state.linear_velocity.dot(up)
+		if vel_h.dot(fw) < 0.0:
+			fw = -fw   # rueckwaerts an der Wand: Fahrtrichtung zaehlt
+		if fw.length_squared() > 1.0e-6:
+			fw = fw.normalized()
+			var turning_away := up.cross(fw).dot(n_avg) * from_contact
+			if turning_away > 0.0 and fw.dot(n_avg) > -sin(deg_to_rad(obstacle_align_margin_deg)):
+				from_contact = 0.0
 	d_tilt = d_tilt.limit_length(obstacle_max_tilt_kick)
-	state.angular_velocity = _prev_ang_vel + up * d_yaw + d_tilt
+	state.angular_velocity = _prev_ang_vel + up * (own + from_contact) + d_tilt
 
 
 func _emit_pending_collisions() -> void:
