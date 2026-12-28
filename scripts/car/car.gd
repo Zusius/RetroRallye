@@ -9,6 +9,13 @@ extends RigidBody3D
 ## Grip skaliert mit Radlast. Gewichtsverlagerung entsteht dadurch von selbst.
 ## Oeffentliche Schnittstelle siehe docs/CONTRACTS.md (nicht umbenennen).
 
+## Karosserie trifft einen Nicht-Boden-Koerper (Baum, Mast, Pylone ...). Raeder (Raycasts) und
+## Boden-Koerper mit metadata "surface" loesen nichts aus. impact_speed = Relativgeschwindigkeit
+## entlang der Kontaktnormalen (m/s) unmittelbar vor dem Kontakt. Nur wenn impact_speed >
+## collision_min_impact, hoechstens einmal pro Koerper pro collision_cooldown Sekunden.
+## point/normal in Weltkoordinaten.
+signal collided(body: Node, point: Vector3, normal: Vector3, impact_speed: float)
+
 const WHEEL_NAMES: Array[String] = ["FL", "FR", "RL", "RR"]
 const MS_TO_KMH := 3.6
 
@@ -210,6 +217,18 @@ var input_handbrake: float = 0.0
 ## Abtrieb F = c * v^2 (grosser Heckfluegel).
 @export var downforce_coefficient: float = 0.6
 
+@export_group("Kollision")
+## Reibung der Karosserie an Hindernissen (Baeume, Masten, Leitplanken). Boden bleibt reibungsfrei.
+@export var obstacle_friction: float = 0.25
+## Mindest-Aufprallgeschwindigkeit (m/s) fuer das Signal collided.
+@export var collision_min_impact: float = 1.0
+## Mindestabstand (s) zwischen zwei Signalen fuer denselben Koerper.
+@export var collision_cooldown: float = 0.2
+## Rueckwaerts: so lange muss die Bremse im Stand gehalten werden (s).
+@export var reverse_delay: float = 0.3
+## Rueckwaerts nur unterhalb dieses Gesamttempos (km/h).
+@export var reverse_engage_kmh: float = 2.0
+
 @export_group("Diverses")
 ## Arcade-Hilfe in der Luft: daempft Nick- und Rollrate (1/s), damit das Auto nach Kuppen
 ## nicht auf die Nase faellt. Gieren bleibt frei.
@@ -247,6 +266,12 @@ var _reversing: bool = false
 var _reverse_timer: float = 0.0
 var _shift_timer: float = 0.0
 var _keyboard_mode: bool = true
+var _prev_lin_vel := Vector3.ZERO
+var _prev_ang_vel := Vector3.ZERO
+var _contacts_prev := {}          # instance_id -> true (Kontakte im letzten Tick)
+var _last_emit := {}              # instance_id -> Zeit des letzten Signals
+var _phys_time := 0.0
+var _pending_collisions: Array = []
 
 
 func _ready() -> void:
@@ -283,6 +308,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_emit_pending_collisions()
 	if use_player_input:
 		_read_player_input(delta)
 	max_rpm = redline_rpm
@@ -323,14 +349,18 @@ func _physics_process(delta: float) -> void:
 	_steer_angle = deg_to_rad(steer_deg)
 
 	# --- Rueckwaerts-Logik -------------------------------------------------
+	# Rueckwaerts nur aus dem (fast) Stand: Gesamttempo < reverse_engage_kmh, Bremse dort
+	# reverse_delay lang gehalten, kein Gas, keine Handbremse. Vorher bremst die Bremse nur.
+	# (Frueher reichte eine kleine Vorwaertskomponente -> im Drift quer zog die Bremse rueckwaerts.)
 	if not _reversing:
-		if fwd_speed < 0.8 and input_brake > 0.2 and input_throttle < 0.1:
+		if vel.length() * MS_TO_KMH < reverse_engage_kmh and input_brake > 0.2 \
+				and input_throttle < 0.1 and input_handbrake < 0.1:
 			_reverse_timer += delta
-			if _reverse_timer > 0.3:
+			if _reverse_timer >= reverse_delay:
 				_reversing = true
 		else:
 			_reverse_timer = 0.0
-	elif input_throttle > 0.1 or fwd_speed > 1.5:
+	elif input_throttle > 0.1 or input_handbrake > 0.5 or fwd_speed > 1.5:
 		_reversing = false
 		_reverse_timer = 0.0
 	var drive_input := input_throttle
@@ -432,7 +462,9 @@ func _physics_process(delta: float) -> void:
 		brake = minf(brake, fmax * brake_grip_limit)
 		if not w.front and hb > 0.0:
 			brake += hb * handbrake_force * 0.5
-		fx -= signf(vx) * brake * low_speed
+		# Bremse darf das Rad nur zum Stehen bringen, nie umkehren
+		brake = minf(brake * low_speed, absf(vx) * mass * 0.25 / delta)
+		fx -= signf(vx) * brake
 		fx -= signf(vx) * fz * float(surf.get("rolling", 0.015)) * clampf(absf(vx) / 0.1, 0.0, 1.0)
 		if drive_input < 0.05 and planar_speed < 1.5:
 			fx -= vx * fz * standstill_hold
@@ -493,6 +525,61 @@ func _physics_process(delta: float) -> void:
 	_update_wheel_visuals(delta)
 
 
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	_phys_time += state.step
+	var com := state.transform.origin + state.center_of_mass
+	var now := {}
+	for i in state.get_contact_count():
+		var col := state.get_contact_collider_object(i)
+		if col == null or col.has_meta("surface"):
+			continue
+		var id := col.get_instance_id()
+		var p := state.get_contact_local_position(i)
+		var nrm := state.get_contact_local_normal(i)
+		var col_vel := state.get_contact_collider_velocity_at_position(i)
+		# Geschwindigkeit vor dem Kontakt (der Solver hat ihn beim Melden schon aufgeloest)
+		var v_prev := _prev_lin_vel + _prev_ang_vel.cross(p - com)
+		var impact := absf((v_prev - col_vel).dot(nrm))
+		var is_new := not _contacts_prev.has(id)
+		now[id] = true
+
+		# Reibung an Hindernissen (Karosserie-Material selbst ist reibungsfrei -> Boden gleitet)
+		if obstacle_friction > 0.0:
+			var v_now := state.linear_velocity + state.angular_velocity.cross(p - com) - col_vel
+			var v_t := v_now - nrm * v_now.dot(nrm)
+			var vt_len := v_t.length()
+			if vt_len > 0.05:
+				var m_eff := mass
+				if col is RigidBody3D:
+					var m_other := (col as RigidBody3D).mass
+					m_eff = mass * m_other / (mass + m_other)
+				var jn := state.get_contact_impulse(i).length()
+				if jn <= 0.0 and is_new:
+					jn = m_eff * impact
+				var jt := minf(obstacle_friction * jn, m_eff * vt_len * 0.5)
+				if jt > 0.0:
+					state.apply_impulse(-v_t / vt_len * jt, p - state.transform.origin)
+
+		# Neuer Kontakt oder harter Nachschlag; pro Koerper hoechstens alle collision_cooldown s
+		if impact > collision_min_impact and _phys_time - float(_last_emit.get(id, -1.0e9)) >= collision_cooldown:
+			_last_emit[id] = _phys_time
+			if col is Node:
+				_pending_collisions.append([col, p, nrm, impact])
+	_contacts_prev = now
+	_prev_lin_vel = state.linear_velocity
+	_prev_ang_vel = state.angular_velocity
+
+
+func _emit_pending_collisions() -> void:
+	if _pending_collisions.is_empty():
+		return
+	var list := _pending_collisions
+	_pending_collisions = []
+	for c in list:
+		if is_instance_valid(c[0]):
+			collided.emit(c[0], c[1], c[2], c[3])
+
+
 ## Setzt das Auto auf die Transform t und nullt alle Geschwindigkeiten.
 func reset_to(t: Transform3D) -> void:
 	linear_velocity = Vector3.ZERO
@@ -509,7 +596,11 @@ func reset_to(t: Transform3D) -> void:
 	is_drifting = false
 	slip_angle_deg = 0.0
 	_reversing = false
+	_reverse_timer = 0.0
 	_shift_timer = 0.0
+	_prev_lin_vel = Vector3.ZERO
+	_prev_ang_vel = Vector3.ZERO
+	_contacts_prev = {}
 	for w in _wheels:
 		w.compression = 0.0
 		w.grounded = false
