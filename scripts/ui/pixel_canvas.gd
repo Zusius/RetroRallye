@@ -6,11 +6,12 @@ extends Control
 
 const GRID := Vector2i(480, 270)
 
-# Roadbook-Palette, gemeinsam fuer HUD und Beifahrer-Schild
+# Palette, gemeinsam fuer HUD und Beifahrer-Symbole (Creme nur auf den Instrumenten)
 const INK := Color("0d0c10")
 const FACE := Color("17161c")
+const WHITE := Color("f7f7f2")
+const GREY := Color("b4b9c2")
 const CREAM := Color("f3e9cf")
-const CREAM_DIM := Color("cfc5aa")
 const DIM := Color("9a937f")
 const YELLOW := Color("ffc81e")
 const ORANGE := Color("ff8a1a")

@@ -1,17 +1,17 @@
 extends Control
-## HUD fuer Group P: "Roadbook und Rundinstrumente".
+## HUD fuer Group P: Rundinstrumente und frei schwebende Beifahrer-Symbole.
 ##
 ## Gezeichnet wird im 480x270-Raster (pixel_canvas.gd), angezeigt auf 960x540.
 ## Bildschirmaufteilung (960x540):
 ##   oben links   Etappenzeit, darunter Live-Abstand zum Ghost bzw. Bestzeit, Strafe
-##   oben mittig  y 10-126   Beifahrer-Schild                      (frei lassen)
+##   oben mittig  y 10-126   Beifahrer-Symbole                     (frei lassen)
 ##   y 202-266               "ZIEL!" bzw. "NEUSTART"-Balken
 ##   Mitte        y 266-520  Bestenlisten-Panel                    (frei lassen)
 ##   rechter Rand Streckenlinie S-Z mit Auto und Ghost
 ##   unten rechts Drehzahlmesser (Gang, Tempo) und Ladedruck
 ##   unten links  Schaden, nur wenn etwas beschaedigt ist
 ##   links ab y 116 Debug (F3)
-## Farben: Creme/Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost.
+## Farben: Weiss/Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost.
 ## Pflichtfelder am Auto: speed_kmh, current_surface. Optional (defensiv
 ## gelesen): rpm, gear, boost, is_drifting, slip_angle_deg, max_rpm/redline_rpm,
 ## damage {steering, engine, suspension, body} 0..1.
@@ -189,9 +189,9 @@ func _paint(p: PixelCanvas) -> void:
 
 
 func _paint_time(p: PixelCanvas) -> void:
-	var c := p.CREAM
+	var c := p.WHITE
 	if timer.state == StageTimer.State.READY:
-		c = p.CREAM_DIM
+		c = p.GREY
 	elif timer.state == StageTimer.State.FINISHED:
 		c = p.YELLOW
 	p.text(StageTimer.format_ticks(timer.total_ticks()), 9, 9, 2, c, true)
@@ -204,7 +204,7 @@ func _paint_time(p: PixelCanvas) -> void:
 		p.text(_fmt_delta(d), 9, y, 2, p.GREEN if d <= 0 else p.RED, true)
 		y += 19
 	else:
-		p.text("BEST " + StageTimer.format_ticks(_best_ticks()), 9, y, 1, p.CREAM, true)
+		p.text("BEST " + StageTimer.format_ticks(_best_ticks()), 9, y, 1, p.WHITE, true)
 		y += 12
 	if _penalty_flash_t > 0.0:
 		if fmod(_penalty_flash_t, 0.3) > 0.12:
@@ -218,9 +218,9 @@ func _paint_progress(p: PixelCanvas) -> void:
 	const Y0 := 20
 	const H := 120
 	p.box(X - 2, Y0 - 1, 5, H + 2, p.INK)
-	p.box(X, Y0, 1, H, p.CREAM)
-	p.text("Z", X - 2, Y0 - 14, 1, p.CREAM, true)
-	p.text("S", X - 2, Y0 + H + 7, 1, p.CREAM, true)
+	p.box(X, Y0, 1, H, p.WHITE)
+	p.text("Z", X - 2, Y0 - 14, 1, p.WHITE, true)
+	p.text("S", X - 2, Y0 + H + 7, 1, p.WHITE, true)
 	if _ghost_frac >= 0.0:
 		_diamond(p, X, Y0 + roundi(H * (1.0 - _ghost_frac)), 4, p.INK)
 		_diamond(p, X, Y0 + roundi(H * (1.0 - _ghost_frac)), 3, p.BLUE)
@@ -300,8 +300,8 @@ func _paint_damage(p: PixelCanvas) -> void:
 	p.box(X + 9, Y + 4, 12, 44, p.INK)
 	p.box(X + 5, Y + 10, 20, 3, _damage_color(p, "steering"))
 	p.box(X + 10, Y + 15, 10, 9, _damage_color(p, "engine"))
-	p.box(X + 10, Y + 27, 10, 5, p.CREAM_DIM)
-	p.box(X + 10, Y + 42, 10, 4, p.CREAM_DIM)
+	p.box(X + 10, Y + 27, 10, 5, p.GREY)
+	p.box(X + 10, Y + 42, 10, 4, p.GREY)
 
 
 func _damage_color(p: PixelCanvas, key: String) -> Color:
@@ -309,7 +309,7 @@ func _damage_color(p: PixelCanvas, key: String) -> Color:
 	if float(_damage_flash.get(key, 0.0)) > 0.0 and fmod(_t, 0.16) < 0.08:
 		return Color.WHITE
 	if v < DAMAGE_MIN:
-		return p.CREAM_DIM
+		return p.GREY
 	return p.YELLOW.lerp(p.ORANGE, v / 0.4) if v < 0.4 else p.ORANGE.lerp(p.RED, minf((v - 0.4) / 0.3, 1.0))
 
 
@@ -319,7 +319,7 @@ func _paint_center(p: PixelCanvas) -> void:
 		hold = float(_main.get("restart_hold_progress"))
 	# Kurz-Druck nicht aufblitzen lassen: erst ab einem Fuenftel anzeigen.
 	if hold > 0.2:
-		p.text("NEUSTART", 240, 101, 2, p.CREAM, true, 1)
+		p.text("NEUSTART", 240, 101, 2, p.WHITE, true, 1)
 		p.box(178, 119, 124, 10, p.INK)
 		p.box(180, 121, 120 * hold, 6, p.YELLOW)
 	elif timer.state == StageTimer.State.FINISHED:
@@ -327,7 +327,7 @@ func _paint_center(p: PixelCanvas) -> void:
 		# Hartes Blinken statt Fade - passt zum Retro-Look.
 		if _finish_t > 3.0 or fmod(_finish_t, 0.6) < 0.4:
 			p.text(("ERSTE ZEIT!" if _ref_best < 0 else "NEUE BESTZEIT!") if record else "ZIEL!", 240, 101, 2 if record else 3, p.YELLOW, true, 1)
-		p.text("R KURZ: ZURÜCK AUF STRECKE / HALTEN: NEUSTART", 240, 125, 1, p.CREAM, true, 1)
+		p.text("R KURZ: ZURÜCK AUF STRECKE / HALTEN: NEUSTART", 240, 125, 1, p.WHITE, true, 1)
 
 
 func _fmt_delta(ticks: float) -> String:

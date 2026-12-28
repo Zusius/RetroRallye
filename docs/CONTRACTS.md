@@ -172,7 +172,7 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 `penalty_ticks`, `add_penalty(seconds)` (nur RUNNING), `total_ticks()`, `penalty_seconds()`, Signal `penalty_added(seconds, total_penalty_sec)`. Bestzeit, Delta, `elapsed_seconds()` und `run_finished(time_sec, …)` = Gesamtzeit inkl. Strafen. `auto_reset_on_respawn` standardmäßig aus.
 
 ### Beifahrer (`Codriver`, Gruppe `codriver`)
-`notes`, `call_log`, `upcoming(n)`, `car_distance()`, `set_mode()`, `cycle_mode()` (F4), `has_voice()`, `voice_name()`, `babble_for(index)` (−1 = Ziel), Signale `note_called(index, text, dist_to_entry, speed_ms)`, `babble_started(index, text)`, `mode_changed`. Modi `both` (Standard) / `symbols` / `babble` / `off`. Ton: prozedurales Funk-Brabbeln (`scripts/codriver/babble.gd`, `RadioBabble`), keine Sprachausgabe; eigener Audio-Bus `CoDriver` (zur Laufzeit angelegt), `@export babble_volume_db` (−24). Beifahrer-Schild im Band y 10–140 des 960x540-Canvas.
+`notes`, `call_log`, `upcoming(n)`, `car_distance()`, `set_mode()`, `cycle_mode()` (F4), `has_voice()`, `voice_name()`, `babble_for(index)` (−1 = Ziel), Signale `note_called(index, text, dist_to_entry, speed_ms)`, `babble_started(index, text)`, `mode_changed`. Modi `both` (Standard) / `symbols` / `babble` / `off`. Ton: prozedurales Funk-Brabbeln (`scripts/codriver/babble.gd`, `RadioBabble`), keine Sprachausgabe; eigener Audio-Bus `CoDriver` (zur Laufzeit angelegt), `@export babble_volume_db` (−24). Beifahrer-Symbole im Band y 10–140 des 960x540-Canvas.
 
 ### Fahrzeug – Stabilität bei Tempo
 `@export hs_stability_start_kmh` (90), `hs_stability_full_kmh` (150), `hs_yaw_damping` (9000), `hs_rear_grip_bonus` (0,06), `hs_rear_grip_start_kmh` (110); optionaler Schlüssel `tail_rear` in `surfaces`.
@@ -181,8 +181,8 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 `show_panel()`, `toggle_panel()` (Tab), `set_ghost_enabled()` (G), `last_place`. Dateien `user://leaderboard.json` (format 1, Top 10 je Etappe, time_ms inkl. Strafe) und `user://ghosts/<stage>_<id>.json` (30 Hz, nur Top 3). Panel im Bereich y 266–520. Fürs HUD: `best_ticks()` (gespeicherte Bestzeit, −1 = keine), `ghost_ticks_at(dist)` (Ghost-Zeit in Ticks inkl. Strafe bei Lauflänge dist, −1 = unbekannt).
 
 ### Bildschirmaufteilung (960x540)
-Oben links Zeit, Live-Abstand, Strafe · oben mittig y 10–140 Beifahrer-Schild · y 202–266 ZIEL/NEUSTART · Mitte y 266–520 Bestenliste · rechter Rand Streckenlinie · unten rechts Drehzahlmesser und Ladedruck · unten links Schaden (nur bei Schaden) · links ab y 116 Debug (F3, Standard aus).
-HUD und Beifahrer-Schild zeichnen über `scripts/ui/pixel_canvas.gd` im 480x270-Raster (Pixelschrift, Palette). Rot = Gefahr, Blau = Turbo/Ghost. Die Ladedrucknadel zittert über `CarAudio.engine.flutter()` (0..1) im Takt des Turbo-Flatterns.
+Oben links Zeit, Live-Abstand, Strafe · oben mittig y 10–140 Beifahrer-Symbole · y 202–266 ZIEL/NEUSTART · Mitte y 266–520 Bestenliste · rechter Rand Streckenlinie · unten rechts Drehzahlmesser und Ladedruck · unten links Schaden (nur bei Schaden) · links ab y 116 Debug (F3, Standard aus).
+HUD und Beifahrer-Symbole zeichnen über `scripts/ui/pixel_canvas.gd` im 480x270-Raster (Pixelschrift, Palette). Rot = Gefahr, Blau = Turbo/Ghost. Die Ladedrucknadel zittert über `CarAudio.engine.flutter()` (0..1) im Takt des Turbo-Flatterns.
 
 ### Fahrzeug – Kollision (Exports, Gruppe "Kollision")
 `obstacle_friction` (0,25), `obstacle_max_separation` (0,5), `obstacle_restitution` (0,1), `obstacle_max_separation_cap` (1,5), `obstacle_max_yaw_kick` (0,15, nur Kontaktanteil), `obstacle_max_tilt_kick` (0,5), `obstacle_align_margin_deg` (2): Kontakt mit festen Hindernissen dreht das Auto höchstens bis parallel. Leitplanke: glatte Trimesh-Wand + Pufferboxen, bounce 0, friction 0,3.

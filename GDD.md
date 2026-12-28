@@ -205,14 +205,14 @@ Einstellbar in den Optionen:
 
 ## 10. Benutzeroberfläche
 
-**HUD beim Fahren: „Roadbook und Rundinstrumente“ (minimal, Mitte bleibt frei)**
-- Oben Mitte: Beifahrer-Schild mit großem Pfeil und Zahl, darunter ein Balken, der bis zur Kurve abläuft; die übernächste Kurve klein daneben. Wichtigste Anzeige
+**HUD beim Fahren: Rundinstrumente und schwebende Symbole (minimal, Mitte bleibt frei)**
+- Oben Mitte: Beifahrer-Symbole ohne Schild, großer Pfeil und Zahl mit dunklem Rand. Die Farbe zeigt, wie eng die Kurve ist (Grün = schnell bis Rot = eng oder gefährlich). Darunter ein Balken, der bis zur Kurve abläuft; die übernächste Kurve klein daneben. Wichtigste Anzeige
 - Oben links: Etappenzeit und Live-Abstand zum Ghost der Bestzeit
 - Unten rechts: runder Drehzahlmesser mit Gang und Tempo, daneben Ladedruck mit blauer Nadel, die beim Turbo-Flattern zittert
 - Rechter Rand: Streckenlinie von Start bis Ziel mit Auto und Ghost
 - Unten links: Schadensanzeige (Auto-Silhouette mit farbigen Bereichen), nur wenn etwas beschädigt ist
 - Später: wählbare Tachoscheiben (Zifferblatt-Designs), z. B. mit Flammen statt schlichtem Schwarz; passt auch als Freischaltung im Karriere-Modus
-- Eigene Pixelschrift; Creme und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
+- Eigene Pixelschrift; Weiß und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
 
 **Menüs**
 - Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen
@@ -262,7 +262,7 @@ Einstellbar in den Optionen:
 - Bestenliste zuerst lokal; online später auf dem eigenen VPS
 - Inspiration: Group B, WRC-Spiele; Eurobeat optional beim Fahren
 - Fahrmodell: Sim-Arcade mit echtem Gewicht, vereinfachter Physik und Fahrhilfen-Regler
-- HUD mit Rundinstrumenten im Roadbook-Look und blauer Turbo-Nadel (statt Digitalcockpit)
+- HUD mit Rundinstrumenten und blauer Turbo-Nadel (statt Digitalcockpit); Beifahrer nur als farbige Symbole ohne Schild, kein Beige
 - Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
 
 **Vorschläge des Designers (änderbar)**
