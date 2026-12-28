@@ -50,7 +50,8 @@ const LAYOUT := [
 	[50.0, 0.0, "gravel", 5.5],
 	[90.0, 60.0, "gravel", 6.5],
 	[40.0, 0.0, "gravel", 6.5],
-	[70.0, -35.0, "gravel", 6.0],
+	[35.0, -8.0, "gravel", 6.25],   # Rechts, zieht zu (sanft ...
+	[35.0, -27.0, "gravel", 6.0],   # ... dann enger)
 	[60.0, 45.0, "gravel", 5.5],
 	[40.0, 0.0, "gravel", 5.0],
 	# --- Matsch: Kehren und eine Haarnadel ---
@@ -61,7 +62,8 @@ const LAYOUT := [
 	[45.0, 0.0, "mud", 0.5],
 	[55.0, 180.0, "mud", 0.0],      # Haarnadel links
 	[60.0, -20.0, "mud", -1.0],     # Ausfahrt leicht öffnend
-	[45.0, -55.0, "mud", -1.5],
+	[22.0, -38.0, "mud", -1.3],     # Rechts, öffnet (eng ...
+	[23.0, -17.0, "mud", -1.5],     # ... dann weiter)
 	[40.0, 0.0, "mud", -1.0],
 	[45.0, 60.0, "mud", 0.0],
 	[35.0, 0.0, "mud", 0.5],
@@ -71,9 +73,9 @@ const LAYOUT := [
 ]
 const JUNCTION_SEGMENT := 11      ## erste Kurve nach der Straße = Abzweig
 const CREST_SEGMENT := 6          ## Kuppe hinauf
-const HAIRPIN_SEGMENT := 25
-const KEHRE_LEFT_SEGMENT := 21
-const KEHRE_RIGHT_SEGMENT := 23
+const HAIRPIN_SEGMENT := 26
+const KEHRE_LEFT_SEGMENT := 22
+const KEHRE_RIGHT_SEGMENT := 24
 const GRAVEL_LEFT_SEGMENT := 15
 const STUB_LENGTH := 90.0         ## gesperrte Straßenfortsetzung hinter dem Abzweig
 const DIRTY_LENGTH := 30.0        ## vor dem Abzweig: Matsch/Schotter auf die Straße getragen
