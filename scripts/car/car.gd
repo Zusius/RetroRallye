@@ -131,6 +131,13 @@ var input_handbrake: float = 0.0
 @export var min_lateral_share: float = 0.45
 ## Quergrip-Faktor bei durchdrehenden Raedern.
 @export var wheelspin_lateral_factor: float = 0.9
+## Power-Slide (Untergrund-Wert power_slide) wirkt ab start, voll ab full und laesst
+## ab end wieder nach, damit das Auto sich nicht dreht (Schwimmwinkel in Grad).
+@export var power_slide_start_deg: float = 8.0
+@export var power_slide_full_deg: float = 18.0
+@export var power_slide_end_deg: float = 32.0
+## Beruhigt den Driftwinkel im Power-Slide (N*m pro rad/s Winkelaenderung); haelt ihn nicht fest.
+@export var power_slide_damping: float = 1000.0
 ## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.
 @export_range(0.0, 0.5) var load_sensitivity: float = 0.08
 ## Wechselt der Untergrund auf der Fahrbahn, gleicht sich der Grip jedes Rads
@@ -138,9 +145,10 @@ var input_handbrake: float = 0.0
 @export var surface_blend_length: float = 12.0
 ## Untergruende: grip (Reibwert), peak_slip (Grad, vorne), peak_slip_rear (Grad, hinten;
 ## kleiner = Heck kommt frueher), tail (Grip weit nach dem Peak, hoeher = Drift haltbarer),
-## rolling (Rollwiderstand), drag (geschwindigkeitsabh. Zusatzbremsung, Matsch).
+## rolling (Rollwiderstand), drag (geschwindigkeitsabh. Zusatzbremsung, Matsch),
+## power_slide (so viel Quergrip verliert das Heck im Drift bei Vollgas).
 @export var surfaces: Dictionary = {
-	"gravel": {"grip": 1.33, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0},
+	"gravel": {"grip": 1.33, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0, "power_slide": 0.32},
 	"mud": {"grip": 1.02, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.04, "drag": 0.003},
 	"snow": {"grip": 0.8, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.02, "drag": 0.0},
 }
@@ -213,6 +221,9 @@ var input_handbrake: float = 0.0
 @export var brake_pedal_exponent: float = 1.7
 ## ABS-artige Begrenzung der Fussbremse auf diesen Anteil des Laengsgrips pro Rad (1 = aus).
 @export_range(0.5, 1.0) var brake_grip_limit: float = 0.82
+## Kurven-ABS: Bei vollem Lenkeinschlag nutzen Fuss- und Motorbremse zusammen nur
+## diesen Anteil, der Rest bleibt den Raedern zum Lenken.
+@export_range(0.2, 1.0) var brake_grip_limit_steering: float = 0.4
 ## Handbremskraft hinten gesamt (N); blockiert die Hinterraeder normalerweise.
 @export var handbrake_force: float = 6500.0
 ## Haltekraft im Stand ohne Gas (verhindert Wegrollen/Kriechen), Anteil der Radlast pro m/s.
@@ -330,6 +341,7 @@ class Wheel:
 var _wheels: Array[Wheel] = []
 var _static_load: float = 2700.0
 var _wheelbase: float = 2.55
+var _prev_beta: float = 0.0        # Schwimmwinkel im letzten Tick (rad)
 var _steer_angle: float = 0.0      # Radeinschlag (rad), + = rechts
 var _reversing: bool = false
 var _reverse_timer: float = 0.0
@@ -539,6 +551,8 @@ func _physics_process(delta: float) -> void:
 
 	# --- Kraefte pro Rad ---------------------------------------------------
 	var hb := input_handbrake
+	var drift_power := drive_input * smoothstep(power_slide_start_deg, power_slide_full_deg, absf(beta_fwd_deg)) \
+			* (1.0 - smoothstep(power_slide_end_deg, power_slide_end_deg + 15.0, absf(beta_fwd_deg)))
 	for w in _wheels:
 		if not w.grounded:
 			w.spinning = false
@@ -579,7 +593,11 @@ func _physics_process(delta: float) -> void:
 		var fx := drive
 		var brake := brake_input * max_brake_force * (brake_bias_front if w.front else 1.0 - brake_bias_front) * 0.5
 		# Fussbremse blockiert nicht: auf einen Teil des Laengsgrips begrenzt (Handbremse ausgenommen)
-		brake = minf(brake, fmax * brake_grip_limit)
+		var brake_steer := smoothstep(0.05, 0.8, absf(input_steer))
+		var brake_max := fmax * lerpf(brake_grip_limit, brake_grip_limit_steering, brake_steer)
+		if drive * vx < 0.0:
+			brake_max -= absf(drive) * brake_steer   # Motorbremse zaehlt mit
+		brake = clampf(brake, 0.0, maxf(brake_max, 0.0))
 		if not w.front and hb > 0.0:
 			brake += hb * handbrake_force * 0.5
 		# Bremse darf das Rad nur zum Stehen bringen, nie umkehren
@@ -601,6 +619,9 @@ func _physics_process(delta: float) -> void:
 			lat_cap *= wheelspin_lateral_factor
 		if not w.front and hb > 0.0:
 			lat_cap *= lerpf(1.0, handbrake_lateral_factor, hb)
+		if not w.front:
+			# Power-Slide: Mit Gas bleibt das Heck im Drift draussen, Gas weg faengt es ein
+			lat_cap *= 1.0 - float(surf.get("power_slide", 0.0)) * drift_power
 
 		# Querkraft aus Schraeglaufwinkel
 		var alpha := rad_to_deg(atan2(absf(vy), maxf(absf(vx), slip_min_speed)))
@@ -642,6 +663,15 @@ func _physics_process(delta: float) -> void:
 		if absf(yr) > absf(want) and signf(over_yaw) == signf(yr):
 			apply_torque(-up * over_yaw * hs_yaw_damping * hs)
 			_ext_yaw_torque -= over_yaw * hs_yaw_damping * hs
+
+	# --- Power-Slide: Driftwinkel beruhigen ---------------------------------
+	var beta_rate := wrapf(beta - _prev_beta, -PI, PI) / delta
+	_prev_beta = beta
+	var slide := float(_wheels[2].params.get("power_slide", 0.0))
+	if slide > 0.0 and drift_power > 0.0 and is_grounded:
+		var t_slide := -clampf(beta_rate, -3.0, 3.0) * power_slide_damping * drift_power
+		apply_torque(up * t_slide)
+		_ext_yaw_torque += t_slide
 
 	# --- Lenkhilfe: Uebersteuern daempfen ----------------------------------
 	# Mit gezogener Handbremse will der Fahrer das Heck bewusst rumwerfen -> Hilfe aus.
@@ -1069,6 +1099,7 @@ func reset_to(t: Transform3D) -> void:
 	boost = 0.0
 	is_drifting = false
 	slip_angle_deg = 0.0
+	_prev_beta = 0.0
 	_reversing = false
 	_reverse_timer = 0.0
 	_shift_timer = 0.0
@@ -1222,7 +1253,7 @@ func _blend_surface(w: Wheel, old_surface: String, road: bool, moved: float) -> 
 		return
 	var k := smoothstep(0.0, 1.0, w.blend)
 	var mixed := {}
-	for key: String in ["grip", "rolling", "drag", "peak_slip", "tail", "peak_slip_rear", "tail_rear"]:
+	for key: String in ["grip", "rolling", "drag", "peak_slip", "tail", "peak_slip_rear", "tail_rear", "power_slide"]:
 		mixed[key] = lerpf(_surface_value(w.blend_from, key), _surface_value(target, key), k)
 	w.params = mixed
 
@@ -1231,7 +1262,7 @@ func _surface_value(s: Dictionary, key: String) -> float:
 	match key:
 		"grip": return float(s.get(key, 1.0))
 		"rolling": return float(s.get(key, 0.015))
-		"drag": return float(s.get(key, 0.0))
+		"drag", "power_slide": return float(s.get(key, 0.0))
 		"peak_slip": return float(s.get(key, 8.0))
 		"tail": return float(s.get(key, 0.8))
 		"peak_slip_rear": return float(s.get(key, s.get("peak_slip", 8.0)))
