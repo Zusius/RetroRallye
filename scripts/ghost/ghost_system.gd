@@ -60,6 +60,8 @@ var _rec_wheels: Array[Node3D] = []   # Steer FL, Spin FL, Spin RL des Autos
 var _play := PackedFloat32Array()     # aktuell wiedergegebener Ghost
 var _play_ticks: int = 0              # Laenge des Ghost-Laufs in Ticks
 var _play_tick: float = 0.0
+var _play_penalty: float = 0.0        # Strafzeit des Ghost-Laufs in Ticks
+var _split := PackedFloat32Array()    # Ghost-Zeit (Ticks inkl. Strafe) je Streckenmeter
 var _play_active := false
 var _end_fade := 1.0
 var _pending_play: Dictionary = {}    # neuer Bestzeit-Ghost, wird beim naechsten Reset/Start uebernommen
@@ -142,6 +144,53 @@ func has_ghost() -> bool:
 ## Ghost-Weltposition einer Lauf-Zeit (Ticks) - fuer Tests/HUD.
 func ghost_transform_at(tick: float) -> Transform3D:
 	return _sample_xf(_play, tick / SAMPLE_TICKS)
+
+
+## Beste gespeicherte Zeit dieser Etappe in Ticks (inkl. Strafe), -1 = keine.
+func best_ticks() -> int:
+	var e: Array = leaderboard.get_entries(stage_id)
+	if e.is_empty():
+		return -1
+	return roundi(float(e[0].get("time_ms", 0)) * Engine.physics_ticks_per_second / 1000.0)
+
+
+## Zeit in Ticks (inkl. Strafe), zu der der Ghost bei Lauflaenge dist war; -1 = unbekannt.
+func ghost_ticks_at(dist: float) -> float:
+	if not has_ghost() or not is_instance_valid(_track):
+		return -1.0
+	if _split.is_empty():
+		_build_split()
+	var i := int(dist)
+	if i < 0 or i + 1 >= _split.size():
+		return -1.0
+	return lerpf(_split[i], _split[i + 1], dist - i)
+
+
+func _build_split() -> void:
+	var n := _play.size() / STRIDE
+	# Zuruecksetzer des Ghosts erkennen (Sprung), Strafe dort anrechnen
+	var jumps: Array[int] = []
+	var prev := Vector3(_play[0], _play[1], _play[2])
+	for i in range(1, n):
+		var q := Vector3(_play[i * STRIDE], _play[i * STRIDE + 1], _play[i * STRIDE + 2])
+		if q.distance_to(prev) > 4.0:
+			jumps.append(i)
+		prev = q
+	var last_t := 0.0
+	var last_d := 0.0
+	_split.append(0.0)
+	for i in range(0, n, 4):
+		var o := i * STRIDE
+		var d := float(_track.call("project_distance", Vector3(_play[o], _play[o + 1], _play[o + 2])))
+		var t := float(i * SAMPLE_TICKS)
+		if not jumps.is_empty():
+			t += _play_penalty * jumps.filter(func(j: int) -> bool: return j <= i).size() / jumps.size()
+		if d <= last_d:
+			continue
+		while _split.size() <= int(d):
+			_split.append(lerpf(last_t, t, clampf((_split.size() - last_d) / (d - last_d), 0.0, 1.0)))
+		last_d = d
+		last_t = t
 
 
 # --- Anbindung --------------------------------------------------------------
@@ -329,6 +378,8 @@ func _adopt_pending() -> void:
 func _set_play(g: Dictionary) -> void:
 	_play = PackedFloat32Array()
 	_play_ticks = 0
+	_play_penalty = 0.0
+	_split = PackedFloat32Array()
 	if g.is_empty():
 		return
 	var st := int(g.get("sample_ticks", SAMPLE_TICKS))
@@ -345,6 +396,9 @@ func _set_play(g: Dictionary) -> void:
 	if st != SAMPLE_TICKS:
 		_play = _resample(_play, st)
 	_play_ticks = int(g.get("ticks", (_play.size() / STRIDE - 1) * SAMPLE_TICKS))
+	_play_penalty = maxf(0.0, float(g.get("time_ms", 0)) * Engine.physics_ticks_per_second / 1000.0 - _play_ticks)
+	if _play_penalty < 2.0:
+		_play_penalty = 0.0   # nur Rundung
 
 
 ## Fremde Abtastraten auf SAMPLE_TICKS umrechnen (fuer spaetere Formate).

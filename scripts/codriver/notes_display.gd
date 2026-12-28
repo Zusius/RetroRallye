@@ -1,24 +1,18 @@
 extends Control
-## Pixel-Symbole der nächsten zwei Beifahrer-Noten (960x540-Canvas, oben mittig
-## im Band y 100..185, unter der Etappenzeit). Alles per _draw, keine Assets.
-## Die Symbole tragen die eigentliche Information (das Funk-Brabbeln ist ohne
-## Worte): dunkle, fast deckende Tafel mit dicker Outline, große Ziffer,
-## Pfeilform je Stärke, Haarnadel-Symbol, Zusatz-Icons und Distanz.
-## Beim Start einer Ansage poppt die Tafel kurz auf und blitzt; Gefahren-Noten
-## (Haarnadel, Abzweig, Achtung, zieht zu, Stärke 1) haben einen roten,
-## pulsierenden Rahmen.
+## Beifahrer-Schild im Roadbook-Look: helles Schild mit dunklem Pfeil und grosser
+## Zahl oben mittig, darunter ein Balken, der bis zum Kurveneingang ablaeuft,
+## rechts daneben klein die uebernaechste Note. Gezeichnet im 480x270-Raster
+## (pixel_canvas.gd). Die Symbole tragen die eigentliche Information.
+## Beim Start einer Ansage blitzt das Schild gelb; Gefahren-Noten (Haarnadel,
+## Abzweig, Achtung, zieht zu, Staerke 1) haben rote Zahl und roten, pulsierenden Rahmen.
 
-const COL_YELLOW := Color("ffd200")
-const COL_ORANGE := Color("ff7a00")
-const COL_RED := Color("ff2a2a")
-const COL_WHITE := Color("ffffff")
-const COL_DIM := Color("b4bad0")
-const COL_INK := Color("05060c")
-const COL_PANEL := Color(0.035, 0.04, 0.085, 0.93)
+const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 
-const BAND_TOP := 100.0
-const BAND_H := 100.0
 const FLASH_TIME := 0.35
+## Ab dieser Entfernung (m) beginnt der Balken abzulaufen.
+const BAR_DIST := 150.0
+const MAIN_RECT := Rect2i(190, 6, 100, 48)
+const NEXT_RECT := Rect2i(302, 10, 60, 34)
 
 ## Abbiegewinkel und Radius (in Zellen) der Pfeilform je Stärke (Index 0 = Haarnadel).
 const ARROW_ANGLE := [180.0, 125.0, 100.0, 80.0, 60.0, 42.0, 25.0]
@@ -35,7 +29,6 @@ const ICONS := {
 }
 
 var _codriver: Node
-var _font: Font
 var _mode_text := ""
 var _mode_time := 0.0
 var _shape_cache := {}
@@ -48,21 +41,18 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_codriver = get_parent().get_parent()
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Consolas", "Lucida Console", "DejaVu Sans Mono", "Courier New", "monospace"])
-	f.font_weight = 800
-	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	f.generate_mipmaps = false
-	_font = f
+	var canvas := PixelCanvas.new()
+	canvas.name = "Pixels"
+	canvas.painter = _paint
+	add_child(canvas)
 
 
 func show_mode(text: String) -> void:
-	_mode_text = text
+	_mode_text = text.to_upper()
 	_mode_time = 1.6
 
 
-## Aufpoppen/Aufblitzen synchron zum Brabbel-Start (index -1 = Ziel).
+## Aufblitzen synchron zum Brabbel-Start (index -1 = Ziel).
 func flash(index: int) -> void:
 	_flash_index = index
 	_flash_t = FLASH_TIME
@@ -70,26 +60,22 @@ func flash(index: int) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	if _mode_time > 0.0:
-		_mode_time -= delta
-	if _flash_t > 0.0:
-		_flash_t -= delta
-	queue_redraw()
+	_mode_time = maxf(0.0, _mode_time - delta)
+	_flash_t = maxf(0.0, _flash_t - delta)
 
 
-func _draw() -> void:
+func _paint(p: PixelCanvas) -> void:
 	if _codriver == null or not _codriver.has_method("upcoming"):
 		return
 	if _codriver.call("symbols_on"):
 		var up: Array = _codriver.call("upcoming", 2)
 		if up.size() > 0:
-			_draw_note(up[0], Rect2(240.0, BAND_TOP, 340.0, BAND_H), 5.4, 1.0, 80, true)
+			_paint_note(p, up[0], MAIN_RECT, true)
+			_paint_bar(p, float(up[0].dist))
 		if up.size() > 1:
-			_draw_note(up[1], Rect2(592.0, BAND_TOP + 12.0, 150.0, BAND_H - 24.0), 3.2, 0.8, 42, false)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_paint_note(p, up[1], NEXT_RECT, false)
 	if _mode_time > 0.0:
-		var a := clampf(_mode_time / 0.4, 0.0, 1.0)
-		_text_outlined(_mode_text, Vector2(480.0, BAND_TOP + BAND_H + 14.0), 16, Color(COL_YELLOW, a), true)
+		p.text(_mode_text, 240, 76, 1, p.YELLOW, true, 1)
 
 
 static func is_danger(nt: Dictionary) -> bool:
@@ -98,121 +84,116 @@ static func is_danger(nt: Dictionary) -> bool:
 		or mods.has("abzweig") or mods.has("achtung") or mods.has("zieht_zu"))
 
 
-func _draw_note(entry: Dictionary, box: Rect2, cell: float, alpha: float, digit_size: int, big: bool) -> void:
+func _paint_bar(p: PixelCanvas, dist: float) -> void:
+	var r := MAIN_RECT
+	var f := clampf(dist / BAR_DIST, 0.0, 1.0)
+	p.box(r.position.x - 3, r.end.y + 5, r.size.x + 6, 8, p.INK)
+	p.box(r.position.x - 1, r.end.y + 7, r.size.x + 2, 4, Color("4a4436"))
+	p.box(r.position.x - 1, r.end.y + 7, (r.size.x + 2) * f, 4, p.YELLOW if dist > 40.0 else p.RED)
+
+
+func _paint_note(p: PixelCanvas, entry: Dictionary, r: Rect2i, big: bool) -> void:
 	var nt: Dictionary = entry.note
 	var kind := String(nt.kind)
 	var danger := is_danger(nt)
-	# Aufpoppen: um die Tafelmitte skalieren
-	var k := 0.0
+	var x := r.position.x
+	var y := r.position.y
+	var w := r.size.x
+	var h := r.size.y
+	# Schild: dunkler Rand + Schatten, damit es sich auch vom Schnee abhebt
+	var plate := p.CREAM if big else p.CREAM_DIM
 	if big and int(entry.index) == _flash_index and _flash_t > 0.0:
-		k = _flash_t / FLASH_TIME
-	var sc := 1.0 + 0.14 * k * k
-	var c := box.get_center()
-	draw_set_transform(c, 0.0, Vector2(sc, sc))
-	var pos := -box.size * 0.5
-	var size := box.size
-	# Tafel mit Schatten und dicker Outline
-	draw_rect(Rect2(pos + Vector2(5, 5), size), Color(COL_INK, 0.75 * alpha))
-	draw_rect(Rect2(pos - Vector2(3, 3), size + Vector2(6, 6)), Color(COL_INK, alpha))
-	draw_rect(Rect2(pos, size), Color(COL_PANEL, COL_PANEL.a * alpha))
-	var border := COL_ORANGE
-	var bw := 4.0 if big else 2.0
+		plate = plate.lerp(p.YELLOW, _flash_t / FLASH_TIME)
+	p.box(x - 3, y - 3, w + 8, h + 8, p.INK)
+	p.box(x - 1, y - 1, w + 2, h + 2, plate)
+	var frame := p.INK
 	if danger:
-		var pulse := 0.5 + 0.5 * sin(_time * 9.0)
-		border = COL_RED.lerp(Color("ffb0a0"), pulse * 0.6)
-		bw = lerpf(4.0, 6.0, pulse) if big else 3.0
-	draw_rect(Rect2(pos + Vector2(bw, bw) * 0.5, size - Vector2(bw, bw)), Color(border, alpha), false, bw)
+		frame = p.RED.lerp(Color("ff8a70"), 0.5 + 0.5 * sin(_time * 9.0)) if big else p.RED
+	var fw := (3 if danger else 1) if big else (2 if danger else 0)
+	if fw > 0:
+		p.box(x + 1, y + 1, w - 2, h - 2, frame)
+		p.box(x + 1 + fw, y + 1 + fw, w - 2 - fw * 2, h - 2 - fw * 2, plate)
 
-	var accent := COL_RED if int(nt.get("sev", -1)) == 0 else COL_YELLOW
-	var arrow_box := Vector2(size.y - 8.0, size.y - 8.0)
-	var arrow_center := pos + Vector2(8.0 + arrow_box.x * 0.5, size.y * 0.5)
-	var text_x := pos.x + arrow_box.x + 18.0
-	var digit := ""
+	# Zusaetze einsammeln (nur grosses Schild, klein waeren sie unlesbar);
+	# ohne Zusaetze sitzen Pfeil und Zahl mittig
+	var icons: Array[String] = []
+	for m: String in ["achtung", "abzweig", "lang", "zieht_zu", "oeffnet", "kuppe", "sprung"]:
+		if big and nt.mods.has(m) and not (kind == "crest" and (m == "kuppe" or m == "sprung")):
+			icons.append(m)
+	var cy := y + h / 2
+	var arrow_w := 40 if big else 26
+	var ds := 5 if big else 3
+	var fit := Vector2i(arrow_w, h - 8)
+	var icon_w := 0 if icons.is_empty() else 17
+	var left := x + (w - arrow_w - 3 - ds * 5 - icon_w) / 2
 	match kind:
 		"corner":
-			_draw_cells(_arrow_cells(int(nt.sev), int(nt.dir)), arrow_center, cell, Color(accent, alpha))
-			digit = "H" if int(nt.sev) == 0 else str(nt.sev)
+			_cells(p, _arrow_cells(int(nt.sev), int(nt.dir), fit), Vector2i(left + arrow_w / 2, cy), fit, 1, p.INK)
+			p.text("H" if int(nt.sev) == 0 else str(nt.sev), left + arrow_w + 3, cy - ds * 7 / 2, ds, p.RED if danger else p.INK)
 		"crest":
-			_draw_cells(_icon_cells("sprung" if nt.mods.has("sprung") else "kuppe"), arrow_center, cell * 1.6, Color(accent, alpha))
+			_cells(p, _icon_cells("sprung" if nt.mods.has("sprung") else "kuppe"), Vector2i(x + w / 2, cy), Vector2i(w - 12, h - 10), 6 if big else 4, p.INK)
 		"finish":
-			_draw_cells(_flag_cells(), arrow_center, cell, Color(COL_WHITE, alpha))
-			digit = "ZIEL"
-	var ds := digit_size if digit.length() == 1 else int(digit_size * 0.45)
-	if digit != "":
-		_text_outlined(digit, Vector2(text_x, pos.y + ds * 0.80 + 6.0), ds, Color(COL_WHITE, alpha), false, false, 10 if big else 6)
-	# Zusätze
-	var ix := text_x + (ds * 0.62 + 12.0 if digit.length() == 1 else 0.0)
-	var iy := pos.y + 11.0
-	var icell := 3.5 if big else 2.0
-	for m in ["achtung", "abzweig", "lang", "zieht_zu", "oeffnet", "kuppe", "sprung"]:
-		if not nt.mods.has(m) or (kind == "crest" and (m == "kuppe" or m == "sprung")):
-			continue
-		_draw_cells_at(_icon_cells(m), Vector2(ix, iy), icell, Color(COL_RED if m == "achtung" else COL_YELLOW, alpha))
-		iy += icell * 6.0 + 3.0
-		if iy > pos.y + size.y - 22.0:
-			iy = pos.y + 11.0
-			ix += icell * 8.0 + 5.0
-	# Distanz bis Kurveneingang
-	if big:
-		var dist := maxf(0.0, float(entry.dist))
-		_text_outlined("%d m" % int(roundf(dist / 10.0) * 10.0), Vector2(pos.x + size.x - 10.0, pos.y + size.y - 9.0),
-			18, Color(COL_DIM, alpha), false, true, 6)
-	# Blitz
-	if k > 0.0:
-		draw_rect(Rect2(pos, size), Color(1, 1, 1, 0.45 * k))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_cells(p, _flag_cells(), Vector2i(x + w / 4, cy), fit, 2, p.INK)
+			p.text("ZIEL", x + w / 4 + 13, cy - (7 if big else 3), 2 if big else 1, p.INK)
+	# Zusaetze untereinander rechts neben der Zahl
+	var s := 2
+	var total := -3
+	for m in icons:
+		total += ICONS[m].size() * s + 3
+	var iy := cy - total / 2
+	for m in icons:
+		_cells_at(p, _icon_cells(m), Vector2i(left + arrow_w + 3 + ds * 5 + 3, iy), s, p.RED if m == "achtung" else p.INK)
+		iy += ICONS[m].size() * s + 3
 
 
 # --- Pixelformen -------------------------------------------------------
 
-func _arrow_cells(sev: int, dir: int) -> Array[Vector2i]:
-	var key := "%d_%d" % [sev, dir]
+## Pfeil als Pixelmenge im Raster, eingepasst in fit: Schaft und Bogen je Staerke,
+## dazu eine saubere dreieckige Spitze. Ergebnis wird gecacht.
+func _arrow_cells(sev: int, dir: int, fit: Vector2i) -> Array[Vector2i]:
+	var key := "%d_%d_%d" % [sev, dir, fit.x]
 	if _shape_cache.has(key):
 		return _shape_cache[key]
-	var cells := {}
-	var p := Vector2(0, 0)
-	var h := Vector2(0, -1)
-	var turn := deg_to_rad(float(ARROW_ANGLE[clampi(sev, 0, 6)])) * float(dir)   # + = rechts
-	var r: float = ARROW_RADIUS[clampi(sev, 0, 6)]
-	var stem := 4.0 if sev != 0 else 5.0
-	var step := 0.25
-	var t := 0.0
-	while t < stem:
-		_stamp(cells, p)
-		p += h * step
-		t += step
-	var arc := absf(turn) * r
-	t = 0.0
-	while t < arc:
-		_stamp(cells, p)
-		h = h.rotated(turn / arc * step)
-		p += h * step
-		t += step
-	t = 0.0
-	var tail := 1.5 if sev == 0 else 1.0
-	while t < tail:
-		_stamp(cells, p)
-		p += h * step
-		t += step
-	# Pfeilspitze
-	var perp := Vector2(-h.y, h.x)
-	for k in 4:
-		var w := 3 - k
-		for s in range(-w, w + 1):
-			var c := p + h * k + perp * s
-			cells[Vector2i(floori(c.x), floori(c.y))] = true
+	const HALF := 1.0        # halbe Strichbreite
+	const HEAD_W := 2.7      # halbe Breite der Spitze
+	const HEAD_L := 3.6
+	sev = clampi(sev, 0, 6)
+	var turn := deg_to_rad(float(ARROW_ANGLE[sev])) * float(dir)   # + = rechts
+	var arc := absf(turn) * float(ARROW_RADIUS[sev])
+	var stem := 5.0 if sev == 0 else 4.0
+	var pos := Vector2.ZERO
+	var h := Vector2.UP
+	var path := PackedVector2Array([pos])
+	pos += h * stem
+	path.append(pos)
+	for i in 24:
+		h = h.rotated(turn / 24.0)
+		pos += h * arc / 24.0
+		path.append(pos)
+	pos += h * (1.5 if sev == 0 else 0.6)
+	path.append(pos)
+	var side := h.orthogonal() * HEAD_W
+	var head := PackedVector2Array([pos + side, pos - side, pos + h * HEAD_L])
+	var bounds := Rect2(path[0], Vector2.ZERO)
+	for q in path:
+		bounds = bounds.expand(q - Vector2(HALF, HALF)).expand(q + Vector2(HALF, 0.0))
+	for q in head:
+		bounds = bounds.expand(q)
+	var k := minf(fit.x / bounds.size.x, fit.y / bounds.size.y)
 	var arr: Array[Vector2i] = []
-	for c in cells:
-		arr.append(c)
+	for y in ceili(bounds.size.y * k):
+		for x in ceili(bounds.size.x * k):
+			var q := bounds.position + Vector2(x + 0.5, y + 0.5) / k
+			var hit := Geometry2D.is_point_in_polygon(q, head)
+			if not hit and q.y <= 0.0:
+				for i in path.size() - 1:
+					if q.distance_to(Geometry2D.get_closest_point_to_segment(q, path[i], path[i + 1])) <= HALF:
+						hit = true
+						break
+			if hit:
+				arr.append(Vector2i(x, y))
 	_shape_cache[key] = arr
 	return arr
-
-
-func _stamp(cells: Dictionary, p: Vector2) -> void:
-	var b := Vector2i(floori(p.x - 0.5), floori(p.y - 0.5))
-	for dx in 2:
-		for dy in 2:
-			cells[b + Vector2i(dx, dy)] = true
 
 
 func _icon_cells(name: String) -> Array[Vector2i]:
@@ -237,36 +218,20 @@ func _flag_cells() -> Array[Vector2i]:
 	return arr
 
 
-## Zellen zentriert um center zeichnen (mit 1-Zellen-Outline).
-func _draw_cells(cells: Array[Vector2i], center: Vector2, cell: float, color: Color) -> void:
+## Zellen mittig in fit einpassen, Zellgroesse ganzzahlig (hoechstens max_cell).
+func _cells(p: PixelCanvas, cells: Array[Vector2i], center: Vector2i, fit: Vector2i, max_cell: int, color: Color) -> void:
 	if cells.is_empty():
 		return
-	var mn := Vector2i(1 << 20, 1 << 20)
-	var mx := Vector2i(-(1 << 20), -(1 << 20))
+	var mn := cells[0]
+	var mx := cells[0]
 	for c in cells:
-		mn = Vector2i(mini(mn.x, c.x), mini(mn.y, c.y))
-		mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.y))
-	var size := Vector2(mx - mn + Vector2i.ONE) * cell
-	var origin := (center - size * 0.5).floor() - Vector2(mn) * cell
-	_draw_cells_at(cells, origin, cell, color)
+		mn = mn.min(c)
+		mx = mx.max(c)
+	var n := mx - mn + Vector2i.ONE
+	var s := clampi(mini(fit.x / n.x, fit.y / n.y), 1, max_cell)
+	_cells_at(p, cells, center - n * s / 2 - mn * s, s, color)
 
 
-func _draw_cells_at(cells: Array[Vector2i], origin: Vector2, cell: float, color: Color) -> void:
-	var ink := Color(COL_INK, color.a)
+func _cells_at(p: PixelCanvas, cells: Array[Vector2i], origin: Vector2i, s: int, color: Color) -> void:
 	for c in cells:
-		draw_rect(Rect2(origin + Vector2(c) * cell - Vector2(cell, cell) * 0.6, Vector2(cell, cell) * 2.2), ink)
-	for c in cells:
-		draw_rect(Rect2(origin + Vector2(c) * cell, Vector2(cell, cell)), color)
-
-
-func _text_outlined(text: String, baseline: Vector2, size: int, color: Color, centered: bool, right: bool = false, outline: int = 6) -> void:
-	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var p := baseline
-	if centered:
-		p.x -= w * 0.5
-	elif right:
-		p.x -= w
-	p = p.floor()
-	draw_string_outline(_font, p + Vector2(3, 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline, Color(COL_INK, color.a))
-	draw_string_outline(_font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline, Color(COL_INK, color.a))
-	draw_string(_font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+		p.g.draw_rect(Rect2(origin + c * s, Vector2(s, s)), color)

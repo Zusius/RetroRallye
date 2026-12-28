@@ -99,6 +99,13 @@ func _init(seed_value: int = 8) -> void:
 		_build_tables()
 
 
+## Aktueller Ausschlag des Turbo-Flatterns 0..1 (fuer die zitternde Ladedrucknadel).
+func flutter() -> float:
+	if _fl_ph < 0.0:
+		return 0.0
+	return clampf(_bo_amp / maxf(blowoff_level, 0.01) * _bo_dec, 0.0, 1.0) * (1.0 - _fl_ph)
+
+
 static func _alpha(t: float, a: float) -> float:
 	if t <= 0.0:
 		return 0.0

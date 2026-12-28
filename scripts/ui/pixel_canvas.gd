@@ -1,0 +1,134 @@
+extends Control
+## Zeichenflaeche im festen 480x270-Raster (halbe HUD-Aufloesung), hart skaliert.
+## Alles landet dadurch auf demselben Pixelraster. `painter` wird pro Frame mit
+## dieser Flaeche aufgerufen und zeichnet ueber die Helfer unten bzw. ueber `g`.
+## Enthaelt die selbst gezeichnete 5x7-Pixelschrift (nur Grossbuchstaben).
+
+const GRID := Vector2i(480, 270)
+
+# Roadbook-Palette, gemeinsam fuer HUD und Beifahrer-Schild
+const INK := Color("0d0c10")
+const FACE := Color("17161c")
+const CREAM := Color("f3e9cf")
+const CREAM_DIM := Color("cfc5aa")
+const DIM := Color("9a937f")
+const YELLOW := Color("ffc81e")
+const ORANGE := Color("ff8a1a")
+const RED := Color("e8291c")
+const GREEN := Color("5fd35a")
+const BLUE := Color("4cc9ff")
+
+const FONT := {
+	"0": "01110 10001 10011 10101 11001 10001 01110", "1": "00100 01100 00100 00100 00100 00100 01110",
+	"2": "01110 10001 00001 00110 01000 10000 11111", "3": "11110 00001 00001 01110 00001 00001 11110",
+	"4": "00010 00110 01010 10010 11111 00010 00010", "5": "11111 10000 11110 00001 00001 10001 01110",
+	"6": "00110 01000 10000 11110 10001 10001 01110", "7": "11111 00001 00010 00100 01000 01000 01000",
+	"8": "01110 10001 10001 01110 10001 10001 01110", "9": "01110 10001 10001 01111 00001 00010 01100",
+	"A": "01110 10001 10001 11111 10001 10001 10001", "B": "11110 10001 10001 11110 10001 10001 11110",
+	"C": "01110 10001 10000 10000 10000 10001 01110", "D": "11110 10001 10001 10001 10001 10001 11110",
+	"E": "11111 10000 10000 11110 10000 10000 11111", "F": "11111 10000 10000 11110 10000 10000 10000",
+	"G": "01110 10001 10000 10111 10001 10001 01110", "H": "10001 10001 10001 11111 10001 10001 10001",
+	"I": "111 010 010 010 010 010 111", "J": "00111 00010 00010 00010 00010 10010 01100",
+	"K": "10001 10010 10100 11000 10100 10010 10001", "L": "10000 10000 10000 10000 10000 10000 11111",
+	"M": "10001 11011 10101 10101 10001 10001 10001", "N": "10001 11001 10101 10011 10001 10001 10001",
+	"O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000",
+	"Q": "01110 10001 10001 10001 10101 10010 01101", "R": "11110 10001 10001 11110 10100 10010 10001",
+	"S": "01111 10000 10000 01110 00001 00001 11110", "T": "11111 00100 00100 00100 00100 00100 00100",
+	"U": "10001 10001 10001 10001 10001 10001 01110", "V": "10001 10001 10001 10001 10001 01010 00100",
+	"W": "10001 10001 10001 10101 10101 11011 10001", "X": "10001 10001 01010 00100 01010 10001 10001",
+	"Y": "10001 10001 01010 00100 00100 00100 00100", "Z": "11111 00001 00010 00100 01000 10000 11111",
+	"Ä": "01010 00000 01110 10001 11111 10001 10001", "Ö": "01010 00000 01110 10001 10001 10001 01110",
+	"Ü": "01010 00000 10001 10001 10001 10001 01110",
+	":": "000 010 010 000 010 010 000", ".": "000 000 000 000 000 010 010",
+	",": "000 000 000 000 010 010 100", "-": "0000 0000 0000 1111 0000 0000 0000",
+	"+": "00000 00100 00100 11111 00100 00100 00000", "/": "001 001 010 010 010 100 100",
+	"!": "1 1 1 1 1 0 1", " ": "000 000 000 000 000 000 000",
+}
+const OUTLINE := [Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1), Vector2(-1, 0), Vector2(1, 0),
+	Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1), Vector2(2, 1), Vector2(1, 2), Vector2(2, 2)]
+
+static var _glyphs := {}
+
+var painter: Callable
+var g: Node2D
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var vp := SubViewport.new()
+	vp.size = GRID
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.gui_disable_input = true
+	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	g = Node2D.new()
+	g.draw.connect(func() -> void:
+		if painter.is_valid():
+			painter.call(self))
+	vp.add_child(g)
+	var view := TextureRect.new()
+	view.texture = vp.get_texture()
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.stretch_mode = TextureRect.STRETCH_SCALE
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(view)
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _process(_delta: float) -> void:
+	g.queue_redraw()
+
+
+# --- Zeichenhelfer (Koordinaten im 480x270-Raster) ---------------------------
+
+func box(x: float, y: float, w: float, h: float, c: Color) -> void:
+	g.draw_rect(Rect2(roundf(x), roundf(y), roundf(w), roundf(h)), c)
+
+
+func line(a: Vector2, b: Vector2, width: float, c: Color) -> void:
+	g.draw_line(a, b, c, width, false)
+
+
+static func _glyph(ch: String) -> ImageTexture:
+	if not _glyphs.has(ch):
+		var rows: PackedStringArray = String(FONT[ch]).split(" ")
+		var im := Image.create_empty(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)
+		for y in rows.size():
+			for x in rows[y].length():
+				if rows[y][x] == "1":
+					im.set_pixel(x, y, Color.WHITE)
+		_glyphs[ch] = ImageTexture.create_from_image(im)
+	return _glyphs[ch]
+
+
+static func text_width(t: String, s: int) -> int:
+	var w := 0
+	for ch in t:
+		if FONT.has(ch):
+			w += (String(FONT[ch]).find(" ") if ch != " " else 3) * s + s
+	return maxi(w - s, 0)
+
+
+## align: 0 links, 1 mittig, 2 rechts von x. outline = dunkler Rand mit Schatten.
+func text(t: String, x: int, y: int, s: int, c: Color, outline := false, align := 0) -> void:
+	if align == 1:
+		x -= text_width(t, s) / 2
+	elif align == 2:
+		x -= text_width(t, s)
+	if outline:
+		for o: Vector2 in OUTLINE:
+			_glyph_run(t, Vector2(x, y) + o, s, INK)
+	_glyph_run(t, Vector2(x, y), s, c)
+
+
+func _glyph_run(t: String, p: Vector2, s: int, c: Color) -> void:
+	for ch in t:
+		if not FONT.has(ch):
+			continue
+		var tex := _glyph(ch)
+		g.draw_texture_rect(tex, Rect2(p, tex.get_size() * s), false, c)
+		p.x += (tex.get_width() + 1) * s

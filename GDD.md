@@ -205,11 +205,13 @@ Einstellbar in den Optionen:
 
 ## 10. Benutzeroberfläche
 
-**HUD beim Fahren (minimal)**
-- Etappenzeit und Abstand zur Bestzeit oder zum Ghost
-- Tacho und Drehzahl (Pixel-Anzeige)
-- Pacenote-Symbole (wenn aktiviert)
-- Kleine Schadensanzeige (Auto-Silhouette mit farbigen Bereichen)
+**HUD beim Fahren: „Roadbook und Rundinstrumente“ (minimal, Mitte bleibt frei)**
+- Oben Mitte: Beifahrer-Schild mit großem Pfeil und Zahl, darunter ein Balken, der bis zur Kurve abläuft; die übernächste Kurve klein daneben. Wichtigste Anzeige
+- Oben links: Etappenzeit und Live-Abstand zum Ghost der Bestzeit
+- Unten rechts: runder Drehzahlmesser mit Gang und Tempo, daneben Ladedruck mit blauer Nadel, die beim Turbo-Flattern zittert
+- Rechter Rand: Streckenlinie von Start bis Ziel mit Auto und Ghost
+- Unten links: Schadensanzeige (Auto-Silhouette mit farbigen Bereichen), nur wenn etwas beschädigt ist
+- Eigene Pixelschrift; Creme und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
 
 **Menüs**
 - Hauptmenü: Zeitjagd · Rallye · Bestenliste · Optionen
@@ -259,6 +261,7 @@ Einstellbar in den Optionen:
 - Bestenliste zuerst lokal; online später auf dem eigenen VPS
 - Inspiration: Group B, WRC-Spiele; Eurobeat optional beim Fahren
 - Fahrmodell: Sim-Arcade mit echtem Gewicht, vereinfachter Physik und Fahrhilfen-Regler
+- HUD mit Rundinstrumenten im Roadbook-Look und blauer Turbo-Nadel (statt Digitalcockpit)
 - Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
 
 **Vorschläge des Designers (änderbar)**
@@ -268,6 +271,6 @@ Einstellbar in den Optionen:
 - Service-Halt mit Zeitbudget und Strafsekunden
 - Kein Totalschaden im Standardspiel; Zeitstrafe beim Zurücksetzen
 - Ghost-Auto in der Zeitjagd
-- Kameraperspektiven, Sound- und HUD-Gestaltung
+- Kameraperspektiven und Sound-Gestaltung
 - Online-taugliches Speicherformat von Anfang an
 - Anti-Ziele (Abschnitt 3)
