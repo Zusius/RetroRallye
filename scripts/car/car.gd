@@ -918,7 +918,12 @@ func _corner_sag_weight(i: int) -> float:
 
 
 # --- Schadens-Optik ----------------------------------------------------------
-const _DENT_SKIP := ["LowerBody", "Cabin", "Windows", "Windshield", "WindshieldCrack", "SideStripe", "RoofStripe"]
+## Tragende Teile und flache Aufkleber: verbeulen nicht, sonst entstehen Loecher
+## bzw. verschwinden die Aufkleber im Blech.
+const _DENT_SKIP := ["Hull", "Underbody", "Cabin", "WindowsL", "WindowsR", "Windshield", "RearWindow",
+	"WindshieldCrack", "Wipers", "RoofVent", "RoofVentSlot", "RoofStripe", "HoodStripe", "HoodSeam",
+	"HoodVentL", "HoodVentR", "SideStripeL", "SideStripeR", "DoorSeamL", "DoorSeamR", "DoorPanelL",
+	"DoorPanelR", "NumberL", "NumberR", "DoorHandleL", "DoorHandleR"]
 const _POD_LAMPS := ["PodLamp1", "PodLamp2", "PodLamp3", "PodLamp4"]
 
 
