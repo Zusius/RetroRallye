@@ -1,0 +1,64 @@
+﻿GROUP P - TESTVERSION
+=====================
+
+Retro-Rallye gegen die Zeit. Danke fürs Testen!
+
+
+STARTEN
+-------
+1. Die ZIP komplett entpacken (Rechtsklick, "Alle extrahieren").
+2. GroupP.exe doppelklicken.
+3. Meldet Windows "Der Computer wurde durch Windows geschützt":
+   auf "Weitere Informationen" und dann "Trotzdem ausführen" klicken.
+   Das kommt, weil das Spiel nicht signiert ist.
+
+Du brauchst Windows (64 Bit) und eine Grafikkarte, die Vulkan
+oder DirectX 12 kann. Das Laden einer Strecke dauert ein paar Sekunden.
+
+
+STEUERUNG
+---------
+                      Controller (PS / Xbox)   Tastatur
+Gas                   R2 / RT                  W oder Pfeil hoch
+Bremse, rückwärts     L2 / LT                  S oder Pfeil runter
+Lenken                linker Stick             A D oder Pfeile
+Handbremse            X / A                    Leertaste
+Kamera                Dreieck / Y              C
+Zurück auf die        Create / View            R
+Strecke (+5 s)
+Neustart              Create / View halten     R halten
+Pause                 Options / Menu           Esc
+Bestenliste           -                        Tab
+Ghost an/aus          -                        G
+
+Am besten fährt es sich mit Controller.
+
+
+WAS DU FAHREN KANNST
+--------------------
+Zeitjagd   Eine Strecke gegen die Uhr, das Wetter ist wählbar.
+Daily      Jeden Tag eine neue Strecke, für alle dieselbe.
+           Gut zum Vergleichen: Schickt euch Screenshots eurer Zeiten.
+Rallye     Sechs Etappen, der Schaden bleibt. Dazwischen zwei Service-Halte.
+
+Oben im Bild sagt der Beifahrer die Kurven an: 1 ist sehr eng,
+6 fast gerade, H eine Haarnadel. Grün geht schnell, bei Rot bremsen.
+
+Zu rutschig? Unter Optionen, Fahrhilfen die Lenkhilfe auf Mittel stellen.
+
+
+WAS UNS INTERESSIERT
+--------------------
+1. Wie fühlt sich das Auto an? Zu rutschig, zu brav, genau richtig?
+2. Welche Strecke war die beste, welche nervt?
+3. Hast du die Kurven-Symbole rechtzeitig verstanden?
+4. Gab es Stellen, die unfair waren? Welche Strecke, wo ungefähr?
+5. Lief es flüssig? Welche Grafikkarte hast du?
+6. Ist etwas kaputtgegangen oder hängen geblieben?
+
+
+GUT ZU WISSEN
+-------------
+Deine Zeiten liegen nur auf deinem PC, das Spiel sendet nichts ins Internet.
+Löschen: den Ordner GroupP löschen. Zeiten und Einstellungen liegen in
+%APPDATA%\Godot\app_userdata\Group P
