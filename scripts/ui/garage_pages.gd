@@ -56,7 +56,7 @@ func items(page: String) -> Array:
 			return CALLS.map(func(c: Array) -> String: return c[0]) + ["AUTO", "OPTIK", "ALLES REPARIEREN", "KARTE"]
 		"LOOK":
 			return LOOKS.map(func(l: Array) -> String: return Look.PARTS[l[0]].title) + ["FERTIG"]
-	return Kit.TIRES.keys().map(func(k: String) -> String: return Kit.TIRES[k].title) + ["ZUM START"]
+	return Kit.TIRES.keys().map(func(k: String) -> String: return Kit.TIRES[k].title) + ["ZUM START"] + (["PROBEFAHRT"] if _before_start else [])
 
 
 func rect(page: String, i: int) -> Rect2:
@@ -69,7 +69,7 @@ func rect(page: String, i: int) -> Rect2:
 			if i < LOOKS.size():
 				return Rect2(12 if i < 5 else 366, 42 + (i % 5) * 30, 102, 27)
 			return Rect2(358, 246, 112, 20)
-	return Rect2(40 + i * 101, 153, 97, 74) if i < 4 else Rect2(178, 236, 124, 21)
+	return Rect2(40 + i * 101, 153, 97, 74) if i < 4 else Rect2(178 if i == 4 else 313, 238, 124, 21)
 
 
 func opened(page: String) -> void:
@@ -82,7 +82,7 @@ func opened(page: String) -> void:
 			_show(Career.kit())
 		"TIRES":
 			_before_start = Career.event.is_empty()
-			_tires = "schotter" if _before_start else String(Career.event.tires)
+			_tires = String(Career.test.get("tires", "schotter")) if _before_start else String(Career.event.tires)
 			pages.menu.sel = Kit.TIRES.keys().find(_tires)
 
 
@@ -93,6 +93,11 @@ func _show(kit: Dictionary) -> void:
 	var car: Node = pages.menu.get_tree().get_first_node_in_group("player_car")
 	if car:
 		room.show_car(car.get_node("Visual"))
+
+
+## Eigenes Auto in der Garage, auch hinter Zeitung und Kassenbon
+func show_own() -> void:
+	_show(Career.kit())
 
 
 func steer(page: String, dir: Vector2i) -> void:
@@ -120,8 +125,10 @@ func steer(page: String, dir: Vector2i) -> void:
 					menu._move(posmod(menu.sel + dir.x, 4) - menu.sel)
 				elif dir.y > 0:
 					menu._move(4 - menu.sel)
-			elif dir.y < 0 or dir.x != 0:
-				menu._move(Kit.TIRES.keys().find(_tires) - 4)
+			elif dir.y < 0:
+				menu._move(Kit.TIRES.keys().find(_tires) - menu.sel)
+			elif dir.x != 0 and _before_start:
+				menu._move(9 - 2 * menu.sel)   # ZUM START <-> PROBEFAHRT
 
 
 ## Zwei Spalten mit vier Schildern (0-3, 4-7), oben das Auto (8), unten rechts die Knöpfe (9-11)
@@ -215,6 +222,10 @@ func activate(page: String, item: String) -> void:
 			else:
 				_show(Career.kit())
 		"TIRES":
+			if item == "PROBEFAHRT":
+				Career.start_test(pages.rally, pages.loaner, pages.sponsor, _tires)
+				menu.test_requested.emit()
+				return
 			if item != "ZUM START":
 				_tires = Kit.TIRES.keys()[menu.sel]
 				menu._move(4 - menu.sel)
@@ -498,7 +509,8 @@ func _paint_tires(p: PixelCanvas) -> void:
 		y += 27
 	for i in 4:
 		_tire(p, i)
-	pages._button(p, "TIRES", 4)
+	for i in range(4, items("TIRES").size()):
+		pages._button(p, "TIRES", i)
 	# Urteil über den angewählten Reifen für die Etappen bis zum nächsten Service
 	var sort: String = Kit.TIRES.keys()[pages.menu.sel] if pages.menu.sel < 4 else _tires
 	for i in range(from, to):
@@ -506,7 +518,7 @@ func _paint_tires(p: PixelCanvas) -> void:
 		var at := 236 + (i - from) * 12 + (6 if to - from == 1 else 0)
 		p.text("WP%d" % (i + 1), 40, at, 1, p.WHITE, true)
 		p.text(f[0], 66, at, 1, f[1], true)
-	p.text(Kit.TIRES[sort].text, 240, 261, 1, p.WHITE, true, 1)
+	p.text(Kit.TIRES[sort].text, 240, 262, 1, p.WHITE, true, 1)
 
 
 func _leg(p: PixelCanvas, i: int, l: Array, y: int, done: bool, now: bool) -> void:
@@ -558,6 +570,12 @@ func _tire(p: PixelCanvas, i: int) -> void:
 	p.box(r.position.x, r.position.y, r.size.x, r.size.y, PANEL)
 	p.text(Kit.TIRES[sort].title, int(r.get_center().x), int(r.position.y) + 4, 1, p.YELLOW if on or mine else p.WHITE, false, 1)
 	_tread(p, int(r.position.x) + 7, int(r.position.y) + 19, sort)
+	if _before_start:
+		var times := Career.test_times(pages.rally, pages.loaner)
+		if times.has(sort):   # grün = bisher schnellster Reifen
+			p.box(r.position.x, r.position.y - 12, r.size.x, 10, p.INK)
+			p.text("PROBE " + Leaderboard.format_ms(times[sort]), int(r.get_center().x), int(r.position.y) - 10, 1,
+				p.GREEN if times.size() > 1 and int(times[sort]) == times.values().min() else p.WHITE, false, 1)
 	# Untergrund beim Namen, Balken grün, gelb oder rot
 	for k in 4:
 		var ground: String = ["asphalt", "gravel", "mud", "snow"][k]

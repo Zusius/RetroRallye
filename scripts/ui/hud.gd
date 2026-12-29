@@ -454,6 +454,9 @@ func _paint_center(p: PixelCanvas) -> void:
 	elif is_instance_valid(_main) and _main.checkpoints and _main.checkpoints.missed_t > 0.0:
 		p.text("TOR VERPASST!", 240, 74, 2, p.RED, true, 1)
 		p.text("DURCH DIE FAHNEN FAHREN", 240, 93, 1, p.WHITE, true, 1)
+	elif timer.state == StageTimer.State.READY and Rally.testing:
+		p.text("PROBEFAHRT", 200, 230, 2, p.YELLOW, true, 1)
+		p.text("ZÄHLT NICHT, SCHADEN KOSTET NICHTS", 200, 250, 1, p.WHITE, true, 1)
 	elif timer.state == StageTimer.State.FINISHED and Rally.driving and Rally.service_due:
 		p.text("ZIEL! GERADEAUS WEITER INS ZELT", 240, 58, 1, p.WHITE, true, 1)
 	elif timer.state == StageTimer.State.FINISHED:

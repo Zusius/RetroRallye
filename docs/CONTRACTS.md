@@ -238,6 +238,9 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - Tachos: `scripts/ui/dials.gd` zeichnet alle Varianten, im HUD und als Vorschau in der Garage.
 - Wetter: `RALLIES[..].legs` nennt Vorhersage, anderes Wetter und dessen Wahrscheinlichkeit. Gewürfelt wird in `start()`, das Ergebnis steht in `event.weather` und wird vor der Etappe nicht verraten. Reifen: `tires_due()` und `choose_tires()`, gültig bis zum nächsten Service.
 - Garage, Optik und Reifenwahl: `scripts/ui/garage_pages.gd`, der Raum dahinter `garage_room.gd` (eigene 3D-Welt mit einer Kopie des echten Autos).
+- Probefahrt: `Career.test` hält Auto, Reifen und Zeiten nur im Speicher, `Rally.testing` ist währenddessen wahr (`Rally.driving` nicht). `Rally.off_board()` = keine Bestenliste, keine Ghosts, kein Netz. Strecke `k_probe`; `main.gd` führt über `_end_test()` zurück zur Reifenwahl.
+- Nach der letzten Etappe: `STANDING` → `PODIUM` → `PAPER` → `RECEIPT`. `settle()` legt alles dafür in `Career.last` ab, `event` ist ab dem Podest schon leer. `track/podium.gd` steht nur, solange die Seite offen ist (`main._update_podium()`), das echte Auto ist dann unsichtbar.
+- Pressefotos: `core/press.gd` rendert je Art (`crash`, `jump`, `drift`, `finish`) ein Einzelbild und legt es in `Career.moments` (nur im Speicher). `ui/newspaper.gd` wählt die Schlagzeile in `write()` und rastert das Foto. Getroffene Dinge erkennt er am Meta `thing` der festen Körper aus `track_builder.gd`; Sichtbares, das nicht aufs Foto soll, kommt auf Ebene 2.
 - Karrierezeiten gehen nicht in Bestenlisten und nicht ins Netz.
 
 ## Gelände auf mehreren Kernen

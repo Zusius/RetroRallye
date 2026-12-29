@@ -34,6 +34,8 @@ static var plan: Array = LEGS        ## Etappen der gewählten Rallye
 static var services: Array = SERVICE_AFTER
 static var rival_legs: Array = []    ## Karriere: Zeiten des Rivalen je Etappe in ms, -1 = ausgefallen
 static var driving := false          ## gerade läuft eine Etappe der Rallye (statt Zeitjagd)
+static var testing := false         ## Probefahrt der Karriere: keine Wertung, kein Schaden, der bleibt
+static var test_best := -1           ## beste Zeit der Probefahrt in ms, -1 = noch keine
 static var leg := 0                  ## Nummer der Etappe, die gerade gefahren wird (ab 0)
 static var active := false           ## eine Rallye ist begonnen und noch nicht zu Ende
 static var on_stage := false         ## Startlinie überfahren, Ziel noch nicht erreicht
@@ -55,6 +57,11 @@ static func use_normal() -> void:
 	rival_legs = []
 	path = PATH
 	load_state()
+
+
+## Zeiten dieser Fahrt gehören nicht in die Bestenliste, Ghosts fahren nicht mit
+static func off_board() -> bool:
+	return driving or testing
 
 
 static func start_new() -> void:

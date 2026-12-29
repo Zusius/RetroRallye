@@ -9,6 +9,7 @@ extends RefCounted
 const Rally := preload("res://scripts/core/rally.gd")
 const Kit := preload("res://scripts/car/car_kit.gd")
 const Look := preload("res://scripts/car/car_look.gd")
+const Newspaper := preload("res://scripts/ui/newspaper.gd")
 
 const PATH := "user://career.json"
 const RALLY_PATH := "user://career_rally.json"
@@ -78,6 +79,20 @@ const FIELD := 1.03
 ## Name und Können (Vielfaches der PAR-Zeit). Der erste ist der Rivale.
 const DRIVERS := [["M. KRANZ", 1.03], ["J. HOLM", 1.0], ["A. VETTER", 1.05], ["R. STAHL", 1.07], ["T. LINDE", 1.09],
 	["K. OTTER", 1.11], ["E. MOOR", 1.13], ["L. BERG", 1.16], ["S. BRANDT", 1.19], ["H. NAGEL", 1.23], ["P. RABE", 1.28]]
+## Ihre Autos auf dem Podest: [Modell, Optik]
+const DRIVER_CARS := {
+	"M. KRANZ": ["dachs", {"body": "schwarz", "stripe": "gelb", "rim": "gold"}],
+	"J. HOLM": ["wiesel", {}],
+	"A. VETTER": ["wiesel", {"body": "grün", "stripe": "weiss", "rim": "weiss"}],
+	"R. STAHL": ["dachs", {"body": "blau", "stripe": "weiss", "rim": "silber"}],
+	"T. LINDE": ["wiesel", {"body": "türkis", "design": "diagonal", "stripe": "weiss", "wing": "bürzel"}],
+	"K. OTTER": ["dachs", {"body": "weiss", "design": "werksteam", "wing": "gross"}],
+	"E. MOOR": ["wiesel", {"body": "orange", "design": "blitz", "stripe": "schwarz"}],
+	"L. BERG": ["wiesel", {"body": "lila", "stripe": "pink", "roof": "antennen"}],
+	"S. BRANDT": ["dachs", {"body": "rot", "stripe": "weiss", "lamps": "sechs"}],
+	"H. NAGEL": ["wiesel", {"body": "silber", "design": "zielflagge", "stripe": "rot"}],
+	"P. RABE": ["dachs", {"body": "grün", "design": "waldtarn", "roof": "ersatzrad"}],
+}
 const SPREAD := 0.013                ## Tagesform je Etappe
 const TROUBLE := 0.08                ## Dreher oder Reifenschaden, kostet 8 bis 35 s
 const DROP_OUT := 0.025              ## Ausfall je Etappe, trifft nie den Rivalen
@@ -111,7 +126,10 @@ static var car_state: Dictionary:    ## Schaden daran
 		cars[car].state = v
 ## laufende Rallye: {rally, loaner, sponsor, times, worst, weather je Etappe, tires, tires_for = gewählt vor Etappe}
 static var event := {}
-static var last := {}                ## letzte Abrechnung für den Kassenbon
+## Probefahrt: {rally, loaner, sponsor, tires, setup, times = Reifen -> beste Zeit in ms}. Nur im Speicher.
+static var test := {}
+static var moments := {}             ## Pressefotos der laufenden Rallye, siehe press.gd. Nur im Speicher.
+static var last := {}                ## letzte Abrechnung für Podest, Zeitung und Kassenbon
 
 
 # --- Stand --------------------------------------------------------------------
@@ -187,6 +205,7 @@ static func start(id: String, loaner: bool, sponsor: int, tires: String) -> void
 	var weather := []
 	for l: Array in RALLIES[id].legs:
 		weather.append(l[2] if randf() < float(l[3]) else l[1])
+	moments = {}
 	event = {"rally": id, "loaner": loaner, "sponsor": sponsor, "worst": 0.0, "weather": weather, "tires": tires, "tires_for": 0,
 		"times": _roll_times(RALLIES[id].legs, weather, RALLIES[id].get("pace", 1.0))}
 	_use_event()
@@ -195,6 +214,43 @@ static func start(id: String, loaner: bool, sponsor: int, tires: String) -> void
 		Rally.car_state = car_state.duplicate(true)
 	Rally.save()
 	save()
+
+
+const TEST_STAGE := "k_probe"
+
+
+## Probefahrt vor der Anmeldung, mit der Vorhersage der ersten Etappe. Zeiten gelten nur für
+## dasselbe Auto im selben Zustand bei derselben Rallye.
+static func start_test(id: String, loaner: bool, sponsor: int, tires: String) -> void:
+	var times := test_times(id, loaner)
+	test = {"rally": id, "loaner": loaner, "sponsor": sponsor, "tires": tires, "setup": _setup(id, loaner), "times": times}
+	Rally.test_best = int(times.get(tires, -1))
+	Rally.testing = true
+
+
+static func test_weather() -> String:
+	return RALLIES[test.rally].legs[0][1]
+
+
+static func finish_test(ms: int) -> void:
+	var old := int(test.times.get(test.tires, -1))
+	test.times[test.tires] = ms if old < 0 else mini(ms, old)
+
+
+static func test_times(id: String, loaner: bool) -> Dictionary:
+	return test.times if test.get("setup", "") == _setup(id, loaner) else {}
+
+
+static func _setup(id: String, loaner: bool) -> String:
+	return id + (" leihwagen" if loaner else " " + car + JSON.stringify(cars[car].levels) + JSON.stringify(car_state))
+
+
+static func test_kit() -> Dictionary:
+	return kit(test.loaner, test.tires)
+
+
+static func test_state() -> Dictionary:
+	return {} if test.loaner else car_state
 
 
 ## Alle Zeiten der Gegner stehen vor dem Start fest. -1 = ausgefallen, dann auch für den Rest.
@@ -314,13 +370,22 @@ static func settle() -> void:
 		car_state = Rally.car_state.duplicate(true)
 	last = {"rally": event.rally, "place": place, "prize": prize, "sponsor": sponsor.name, "sponsor_money": paid,
 		"power": power, "power_money": extra, "fee": 0 if event.loaner else int(def.fee), "loaner": event.loaner,
-		"points": points() - before, "level_up": level() > old_level, "money": money}
+		"points": points() - before, "level_up": level() > old_level, "money": money,
+		"board": list, "worst": event.worst, "duel": _duel()}
+	last["news"] = Newspaper.write(last, moments, "LEIHWAGEN" if event.loaner else String(Kit.CARS[car].title).get_slice(" ", 0), def.title, def.get("final", false))
 	Rally.active = false
 	DirAccess.remove_absolute(rally_path)
 	save()
 
 
-## Nach Zwischenstand und Kassenbon ist die Rallye vorbei.
+## Vorsprung auf den Rivalen in ms, 0 = er ist ausgefallen
+static func _duel() -> int:
+	var n := Rally.legs.size()
+	var his := _sum(event.times[0], n)
+	return 0 if his < 0 else his - _sum(Rally.legs.map(func(l: Dictionary) -> int: return int(l.ms)), n)
+
+
+## Nach dem Endstand ist die Rallye vorbei; Podest, Zeitung und Kassenbon lesen nur noch last.
 static func close_event() -> void:
 	event = {}
 	save()

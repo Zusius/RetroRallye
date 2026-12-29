@@ -9,10 +9,11 @@ const Daily := preload("res://scripts/track/daily.gd")
 
 const MIN_LENGTH := 4700.0
 const MAX_LENGTH := 5400.0
+const PROBE_LENGTH := [1150.0, 1500.0]
 const RUN_OUT := 270.0               ## Platz hinter dem Ziel, dort steht vielleicht das Teamzelt
 
 ## kind: "wald" Schotter, "moor" viel Matsch, "strasse" Landstraße, "berg" Kehren hinauf, "tal" Kehren hinunter,
-## "ring" und "schloss" = eigens entworfene Strecken des Heimatpokals
+## "probe" kurze Teststrecke mit jedem Untergrund, "ring" und "schloss" = eigens entworfene Strecken des Heimatpokals
 const LIST := {
 	"k_hirschwald": {"title": "HIRSCHWALD", "kind": "wald", "seed": 25},
 	"k_kaltenmoor": {"title": "KALTENMOOR", "kind": "moor", "seed": 155},
@@ -35,6 +36,7 @@ const LIST := {
 	"k_teufelsgraben": {"title": "TEUFELSGRABEN", "kind": "moor", "seed": 527},
 	"k_heimatring": {"title": "HEIMATRING", "kind": "ring", "seed": 100006},
 	"k_schlossberg": {"title": "SCHLOSSBERG", "kind": "schloss", "seed": 47},
+	"k_probe": {"title": "PROBEFAHRT", "kind": "probe", "seed": 8},
 }
 
 static var _cache := {}
@@ -66,9 +68,11 @@ static func make(kind: String, start: int) -> Dictionary:
 		"berg", "tal": g.hill(kind == "berg")
 		"ring": g.ring()
 		"schloss": g.castle()
+		"probe": g.probe()
 		_: g.forest()
 	var tr := Daily._trace(g)
-	if Daily._check(g, tr, MIN_LENGTH, MAX_LENGTH, RUN_OUT) != "":
+	var span: Array = PROBE_LENGTH if kind == "probe" else [MIN_LENGTH, MAX_LENGTH]
+	if Daily._check(g, tr, span[0], span[1], RUN_OUT) != "":
 		return {}
 	var def := Daily._dress(r, g, tr)
 	def["seed"] = absi(hash(kind) + start) % 1000000 + 17
@@ -111,6 +115,20 @@ class _Long extends Daily._Layout:
 		add(rnd(140.0, 170.0), 0.0, "snow", 0.0)
 		_road_part(r.randi_range(7, 10))
 		add(rnd(210.0, 250.0), 0.0, "snow", 0.0)
+
+	## Eine knappe Minute: Straße, Schotter mit Sprung, Matsch mit Kehre
+	func probe() -> void:
+		add(120.0, 0.0, "snow")
+		for k in 2:
+			curve(90.0, 115.0, 45.0, 60.0, "snow", 0.01)
+		turn_off(side(80.0))
+		add(rnd(60.0, 80.0), 0.0, "gravel", -1.0)
+		curve(85.0, 105.0, 45.0, 60.0, "gravel", 0.01)
+		jump("gravel")
+		curve(80.0, 100.0, 45.0, 65.0, "gravel", 0.01)
+		mud(2, false, true)
+		curve(80.0, 100.0, 40.0, 60.0, "gravel", 0.01)
+		add(rnd(185.0, 200.0), 0.0, "gravel")
 
 	## Von allem etwas in fester Folge: Landstraße mit Kuppe, Waldslalom, Doppelsprung,
 	## Matschkessel mit Furt und Kehre, Schotterkehre, Schlussspurt durchs Dorf.

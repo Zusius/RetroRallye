@@ -193,13 +193,13 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 **Ablauf einer Rallye**
 1. **Kalender:** Weltkarte, Region öffnen, Rallye wählen (Preisgeld, Startgeld, Etappen, Untergrund, Wetter)
 2. **Anmeldung:** Auto und Sponsor wählen; der Sponsor klebt auf der Tür und zahlt für ein Ziel, je schwerer, desto mehr
-3. **Shakedown:** freiwilliges Teststück ohne Wertung, Schaden kostet nichts
+3. **Probefahrt:** freiwillig, direkt von der Reifenwahl aus. Eine eigene Teststrecke (1,4 km, knapp eine Minute) mit Straße, Schotter, Sprung und Matsch, bei der Vorhersage der ersten Etappe. Kostet nichts, Schaden bleibt nicht. Die Zeiten stehen danach über den Reifen, so lassen sie sich vergleichen
 4. **Reifenwahl:** Fahrplan der Rallye, darunter Schotter, Matsch, Asphalt, Spikes. Gilt bis zum nächsten Service; der Wetterbericht kann danebenliegen
 5. **Etappen:** wie in der Rallye, dazu Zwischenzeiten gegen den Rivalen
 6. **Zwischenstand:** Gesamtstand gegen 11 Fahrer, daneben das Duell mit dem Rivalen
 7. **Service:** wie in der Rallye (12 Minuten verteilen), dazu Reifenwechsel
 8. **Power Stage:** Die letzte Etappe gibt den drei Schnellsten Extra-Ruf
-9. **Siegerehrung, Zeitung, Kassenbon,** dann Garage. Alles überspringbar
+9. **Siegerehrung, Zeitung, Kassenbon,** dann Garage, je ein Knopfdruck. Auf dem Podest steht das eigene Auto samt Beulen. Die Zeitung druckt ein echtes Foto aus der Rallye: Ein Pressefotograf knipst den heftigsten Einschlag, Sprung und Drift, die Schlagzeile passt dazu
 
 **Regeln**
 - Kein Neustart. Wer mitten in der Etappe abbricht, hat aufgegeben; zwischen den Etappen kann man aufhören und später weiterfahren
@@ -245,7 +245,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 
 **Bauschritte**
 1. **Kern (gebaut):** Ruf, Geld, Gegnerzeiten, Leihwagen-Regel und drei kleine Rallyes (Birkental, Seeufer, Ackersprint), vorerst mit dem Falken, die Werkstatt als einfache Liste. Danach prüfen, ob es Spaß macht
-2. **Garage (gebaut bis auf Shakedown, Podest und Zeitung):** Reparatur am Auto, Tuning, Optik, Startauto, Reifenwahl, alle sieben Rallyes der Heimat. Der Heimatpokal öffnet nach drei Podestplätzen; Schlossberg und Heimatring sind eigens entworfen
+2. **Garage (gebaut):** Reparatur am Auto, Tuning, Optik, Startauto, Reifenwahl, Probefahrt, Podest, Zeitung, alle sieben Rallyes der Heimat. Der Heimatpokal öffnet nach drei Podestplätzen; Schlossberg und Heimatring sind eigens entworfen
 3. **Regionen und Wüste:** Küste, Gebirge, Norden, Wüstenlandschaft; neue Strecken auch in der Zeitjagd
 4. **Finale:** Wüstenauto und Wüstenmarathon
 

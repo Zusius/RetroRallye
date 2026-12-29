@@ -1531,6 +1531,7 @@ func _light_cone(at: Vector3) -> MeshInstance3D:
 	c.material = m
 	var mi := MeshInstance3D.new()
 	mi.mesh = c
+	mi.layers = 2   # der Pressefotograf (press.gd) lässt die Kegel weg
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.basis = Basis(Vector3.RIGHT, deg_to_rad(86.5))
 	mi.position = at + mi.basis * Vector3(0.0, -6.5, 0.0)

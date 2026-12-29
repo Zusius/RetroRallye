@@ -24,9 +24,14 @@ const Rally := preload("res://scripts/core/rally.gd")
 const Career := preload("res://scripts/core/career.gd")
 const Online := preload("res://scripts/save/online.gd")
 const Daily := preload("res://scripts/track/daily.gd")
+const Kit := preload("res://scripts/car/car_kit.gd")
+const Podium := preload("res://scripts/track/podium.gd")
+const Press := preload("res://scripts/core/press.gd")
 const ServiceShow := preload("res://scripts/track/service_show.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
+## Nach der Probefahrt etwas länger, damit man noch einen Neustart halten kann
+const TEST_FINISH_VIEW := 5.0
 
 ## false = direkt am Start stehen (Tests).
 @export var start_in_menu: bool = true
@@ -62,6 +67,8 @@ var _menu: MainMenu
 var _menu_cam: Camera3D
 var _menu_t := 0.0
 var _show: ServiceShow            ## Reparatur läuft
+var _press: Press                 ## nur auf Etappen der Karriere
+var _podium: Podium               ## steht nur auf der Seite PODIUM
 var _in_main_menu := false
 var _rally_view := -1.0        ## Restzeit bis zum Zwischenstand, < 0 = aus
 var _first_try := false          ## dieser Lauf ist der erste Versuch auf der Tagesstrecke
@@ -100,6 +107,10 @@ func _ready() -> void:
 	if timer:
 		timer.run_started.connect(_on_run_started)
 		timer.run_finished.connect(_on_run_finished.unbind(4))
+	if _car() and Rally.career and Rally.driving and not Rally.service_due and _track() and timer:
+		_press = Press.new()
+		add_child(_press)
+		_press.setup(_car(), _track(), timer)
 	restart_stage()
 	if Stages.autostart:   # Etappe im Menue gewechselt
 		Stages.autostart = false
@@ -122,13 +133,17 @@ func _add_optional_scene(path: String, node_name: String) -> void:
 
 func _process(delta: float) -> void:
 	if _in_main_menu:
+		_update_podium()
 		if not is_instance_valid(_show):
 			_update_menu_camera(delta)
 		return
 	if _rally_view >= 0.0:
 		_rally_view -= delta
 		if _rally_view < 0.0:
-			_show_standing()
+			if Rally.testing:
+				_end_test()
+			else:
+				_show_standing()
 			return
 	if Input.is_action_just_pressed("pause") and not _block_reset:
 		_open_pause()
@@ -187,10 +202,13 @@ func restart_stage() -> void:
 	if car == null or spawn == null:
 		push_warning("Main: Auto oder SpawnPoint nicht gefunden.")
 		return
+	_rally_view = -1.0
 	car.reset_to(_settled(spawn.global_transform))
 	if car.has_method("repair_all"):
 		if Rally.driving:
 			car.set_damage_state(Rally.car_state)
+		elif Rally.testing:
+			car.set_damage_state(Career.test_state())
 		else:
 			car.repair_all()
 	get_tree().call_group("stage_timer", "reset_run")
@@ -243,6 +261,8 @@ func open_main_menu() -> void:
 		else:
 			Rally.clear()
 	Rally.driving = false
+	Rally.testing = false
+	Career.test = {}
 	_rally_view = -1.0
 	if _car():
 		_car().set_kit({})
@@ -290,6 +310,8 @@ func start_stage() -> void:
 		return
 	_menu.close()
 	get_tree().paused = false
+	if Rally.testing:
+		_car().set_kit(Career.test_kit())
 	_set_driving(true)
 	get_tree().call_group("chase_camera", "make_current")
 	restart_stage()
@@ -323,6 +345,7 @@ func _load_stage(id: String, condition: String, sub: String, with_service := fal
 
 ## Nächster Abschnitt der Rallye. Steht noch ein Service an, geht es dort im Zelt weiter.
 func _on_rally_leg() -> void:
+	Rally.testing = false
 	Rally.driving = true
 	if Rally.service_due:
 		Rally.leg = Rally.legs.size() - 1
@@ -331,6 +354,26 @@ func _on_rally_leg() -> void:
 	Rally.leg = Rally.legs.size()
 	_load_stage(Rally.leg_id(), Rally.leg_condition(),
 		"ETAPPE %d/%d  %s" % [Rally.leg + 1, Rally.plan.size(), Rally.leg_condition().to_upper()], Rally.service_after(Rally.leg))
+
+
+## Probefahrt vor der Rallye. Danach geht es zurück zur Reifenwahl.
+func _on_test_drive() -> void:
+	Rally.driving = false
+	_load_stage(Career.TEST_STAGE, Career.test_weather(), Kit.TIRES[Career.test.tires].title + "  " + Career.test_weather().to_upper())
+
+
+func _end_test() -> void:
+	Rally.testing = false
+	_rally_view = -1.0
+	get_tree().paused = false
+	_set_driving(false)
+	restart_stage()
+	_park_for_menu()
+	_menu.career.resume_test()
+	_menu_t = 0.0
+	_update_menu_camera(0.0)
+	_menu_cam.make_current()
+	_menu.open(MainMenu.Page.TIRES)
 
 
 func _on_run_started() -> void:
@@ -348,6 +391,10 @@ func _on_run_finished() -> void:
 	if _first_try:
 		_first_try = false
 		Daily.set_first(Stages.current, roundi(timer.elapsed_seconds() * 1000.0))
+	if Rally.testing:
+		Career.finish_test(roundi(timer.elapsed_seconds() * 1000.0))
+		_rally_view = TEST_FINISH_VIEW
+		return
 	if not Rally.driving or not Rally.on_stage:
 		return
 	var car := _car()
@@ -356,6 +403,8 @@ func _on_run_finished() -> void:
 	_menu.rally_place = -1
 	if Rally.career:
 		Career.note_damage()
+		if _press:
+			_press.finish()
 		if Rally.finished():
 			Career.settle()
 	elif Rally.finished():
@@ -443,6 +492,8 @@ func _setup_menu() -> void:
 	add_child(_menu)
 	_menu.start_requested.connect(_on_stage_chosen)
 	_menu.rally_leg_requested.connect(_on_rally_leg)
+	_menu.test_requested.connect(_on_test_drive)
+	_menu.test_ended.connect(_end_test)
 	_menu.service_requested.connect(_on_service)
 	_menu.video_changed.connect(_apply_video)
 	_menu.restart_requested.connect(start_stage)
@@ -503,12 +554,37 @@ func _set_driving(on: bool) -> void:
 			node.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 
 
+## Siegerehrung auf- und abbauen; das echte Auto ist solange unsichtbar, seine Kopie steht oben
+func _update_podium() -> void:
+	var on := _menu.visible and _menu.page == MainMenu.Page.PODIUM and not Career.last.is_empty()
+	if on == is_instance_valid(_podium):
+		return
+	var car := _car()
+	car.visible = not on
+	if not on:
+		_podium.queue_free()
+		_podium = null
+		return
+	_podium = Podium.new()
+	car.get_parent().add_child(_podium)
+	var b := car.global_basis
+	var fwd := Vector3(-b.z.x, 0, -b.z.z).normalized()
+	_podium.global_transform = Transform3D(Basis.looking_at(fwd), car.global_position - Vector3.UP * reset_height)
+	_podium.build(Career.RALLIES[Career.last.rally].title, Career.last.board.slice(0, 3).filter(func(e: Dictionary) -> bool: return not e.out),
+		Career.DRIVER_CARS, car.get_node("Visual"))
+
+
 ## Schraeg von vorn, Auto rechts im Bild, langsam schwebend.
 func _update_menu_camera(delta: float) -> void:
 	var car := _car()
 	if car == null:
 		return
 	_menu_t += delta
+	if is_instance_valid(_podium):
+		_menu_cam.fov = Podium.FOV
+		_menu_cam.global_position = _podium.to_global(Podium.EYE + Vector3(sin(_menu_t * 0.3) * 0.7, 0, 0))
+		_menu_cam.look_at(_podium.to_global(Podium.AIM))
+		return
 	var b := car.global_basis
 	var o := car.global_position - Vector3.UP * 0.7
 	if _menu.page == MainMenu.Page.ENTRY:   # Auto in der Bildmitte

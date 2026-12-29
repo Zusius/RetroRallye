@@ -11,6 +11,8 @@ signal quit_requested
 signal volume_changed(key: String)
 signal assists_changed
 signal name_changed
+signal test_requested               ## Probefahrt der Karriere
+signal test_ended
 signal rally_leg_requested          ## nächste Etappe der Rallye fahren
 signal service_requested(plan: Dictionary)   ## Reparatur starten: Teil -> Minuten
 signal video_changed
@@ -27,7 +29,7 @@ const Career := preload("res://scripts/core/career.gd")
 const CareerPages := preload("res://scripts/ui/career_pages.gd")
 
 enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME, ONLINE, VIDEO, WORK,
-	WORLD, REGION, ENTRY, RECEIPT, GARAGE, LOOK, TIRES }
+	WORLD, REGION, ENTRY, PODIUM, PAPER, RECEIPT, GARAGE, LOOK, TIRES }
 
 const ITEMS := {
 	Page.MAIN: ["KARRIERE", "ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
@@ -52,7 +54,8 @@ const PART_NAMES := {"steering": "LENKUNG", "engine": "MOTOR", "suspension": "FE
 const PART_EFFECTS := {"steering": "ZIEHT ZUR SEITE", "engine": "WENIGER LEISTUNG", "suspension": "SCHWAMMIG",
 	"body": "NUR OPTIK"}
 ## Seiten, die career_pages.gd übernimmt
-const CAREER := {Page.WORLD: "WORLD", Page.REGION: "REGION", Page.ENTRY: "ENTRY", Page.RECEIPT: "RECEIPT", Page.GARAGE: "GARAGE",
+const CAREER := {Page.WORLD: "WORLD", Page.REGION: "REGION", Page.ENTRY: "ENTRY", Page.PODIUM: "PODIUM", Page.PAPER: "PAPER",
+	Page.RECEIPT: "RECEIPT", Page.GARAGE: "GARAGE",
 	Page.LOOK: "LOOK", Page.TIRES: "TIRES"}
 const COL_OFF := Color("34353d")
 const SHOWN_STAGES := 4        ## so viele Strecken passen auf die Seite, der Rest scrollt
@@ -156,6 +159,8 @@ func _items() -> Array:
 		return career.items(CAREER[page])
 	match page:
 		Page.PAUSE:
+			if Rally.testing:
+				return ["WEITER", "NEUSTART", "OPTIONEN", "PROBE ENDE"]
 			if not Rally.driving:
 				return ["WEITER", "NEUSTART", "OPTIONEN", "HAUPTMENÜ"]
 			return ["WEITER", "OPTIONEN", "AUFGEBEN" if Rally.on_stage else "HAUPTMENÜ"]
@@ -181,7 +186,7 @@ func _items() -> Array:
 			return ["WEITERFAHREN", "NEUE RALLYE", "ZURÜCK"] if Rally.active else ["STARTEN", "ZURÜCK"]
 		Page.STANDING:
 			if Rally.career and Rally.finished():
-				return ["KASSENBON"]
+				return ["ZUM PODEST"]
 			return ["HAUPTMENÜ"] if Rally.finished() else [_next_label(), "HAUPTMENÜ"]
 		Page.SERVICE:
 			return Rally.PARTS + ["REPARIEREN" if Rally.minutes(_repairs) > 0 else ("FERTIG" if _all_fine() else "SO WEITER"), "HAUPTMENÜ"]
@@ -678,9 +683,9 @@ func _activate() -> void:
 			if Rally.active:
 				career.show_event_car()
 			_go(Page.RALLY if Rally.active else Page.WORLD)
-		"KASSENBON":
+		"ZUM PODEST":
 			Career.close_event()
-			_go(Page.RECEIPT)
+			_go(Page.PODIUM)
 		"RALLYE":
 			Rally.use_normal()
 			_go(Page.RALLY)
@@ -706,6 +711,7 @@ func _activate() -> void:
 		"WEITER": resume_requested.emit()
 		"NEUSTART": restart_requested.emit()
 		"HAUPTMENÜ": menu_requested.emit()
+		"PROBE ENDE": test_ended.emit()
 		"ZURÜCK": _back()
 
 

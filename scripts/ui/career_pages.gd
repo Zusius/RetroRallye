@@ -1,5 +1,5 @@
 extends RefCounted
-## Menüseiten der Karriere: Weltkarte, Region, Anmeldung, Zwischenstand, Kassenbon.
+## Menüseiten der Karriere: Weltkarte, Region, Anmeldung, Zwischenstand, Podest, Zeitung, Kassenbon.
 ## Garage, Optik und Reifenwahl stehen in garage_pages.gd.
 ## main_menu.gd reicht Eingaben und Zeichnen hierher durch und bleibt Herr über page und sel.
 
@@ -12,6 +12,7 @@ const Rally := preload("res://scripts/core/rally.gd")
 const CareerMap := preload("res://scripts/ui/career_map.gd")
 const GaragePages := preload("res://scripts/ui/garage_pages.gd")
 const Kit := preload("res://scripts/car/car_kit.gd")
+const Newspaper := preload("res://scripts/ui/newspaper.gd")
 
 const DARK := Color("6a6d76")
 const PAPER := Color("f4f5f7")
@@ -74,6 +75,8 @@ func rect(page: String, i: int) -> Rect2:
 			return Rect2(400, 249, 72, 18)
 		"ENTRY":
 			return [Rect2(6, 194, 468, 23), Rect2(6, 218, 468, 23), Rect2(298, 245, 176, 21), Rect2(6, 245, 100, 21)][i]
+		"PODIUM":
+			return Rect2(186, 249, 108, 18)
 	return Rect2(340, 239, 124, 21)
 
 
@@ -98,10 +101,20 @@ func opened(page: String) -> void:
 			if menu.sel == 0:   # sonst zurück von der Reifenwahl
 				loaner = not Career.can_pay(rally)
 			_show_car()
+		"PAPER", "RECEIPT":
+			garage.show_own()
 
 
 func _show_car() -> void:
 	preview_requested.emit({} if loaner else Career.car_state, Career.kit(loaner))
+
+
+## Nach der Probefahrt zurück zur Reifenwahl, mit allem, was schon gewählt war
+func resume_test() -> void:
+	rally = Career.test.rally
+	loaner = Career.test.loaner
+	sponsor = Career.test.sponsor
+	_show_car()
 
 
 ## Mitten in der Rallye: Auto, mit dem gerade gefahren wird
@@ -208,6 +221,8 @@ func activate(page: String, item: String) -> void:
 				"REIFEN WÄHLEN": menu._go(menu.Page.TIRES)
 				"ZURÜCK": back(page)
 				_: steer(page, Vector2i(0, 1))   # weiter zur nächsten Zeile
+		"PODIUM": menu._go(menu.Page.PAPER)
+		"PAPER": menu._go(menu.Page.RECEIPT)
 		"RECEIPT":
 			menu._go(menu.Page.GARAGE if Career.repair_total() > 0 else menu.Page.REGION)
 
@@ -219,7 +234,7 @@ func back(page: String) -> void:
 	match page:
 		"WORLD": menu.menu_requested.emit()
 		"REGION": menu._go(menu.Page.WORLD)
-		"RECEIPT": activate(page, "WEITER")
+		"PODIUM", "PAPER", "RECEIPT": activate(page, "WEITER")
 		_: menu._go(menu.Page.REGION)
 
 
@@ -230,6 +245,8 @@ func paint(p: PixelCanvas, page: String) -> void:
 		"WORLD": _paint_world(p)
 		"REGION": _paint_region(p)
 		"ENTRY": _paint_entry(p)
+		"PODIUM": _paint_podium(p)
+		"PAPER": _paint_paper(p)
 		"RECEIPT": _paint_receipt(p)
 		_: garage.paint(p, page)
 
@@ -504,6 +521,61 @@ static func _gap(ms: int) -> String:
 	return "+" + (_seconds(ms) if ms < 60000 else "%d:%05.2f" % [ms / 60000, floorf((ms % 60000) / 10.0) / 100.0])
 
 
+## Unter dem Podest (track/podium.gd) die drei Besten, darüber Konfetti
+func _paint_podium(p: PixelCanvas) -> void:
+	var l: Dictionary = Career.last
+	if l.is_empty():
+		return
+	var t: float = menu._t
+	for i in 90:
+		var y := fmod(i * 43.0 + t * (16.0 + i % 7 * 4.0), 224.0) - 6.0
+		var x := fmod(i * 71.0 + sin(t * 1.4 + i) * 5.0 + 480.0, 480.0)
+		p.box(x, y, 3 if fmod(t * 2.0 + i * 0.37, 1.0) > 0.4 else 1, 2 + i % 2, [p.YELLOW, p.RED, p.WHITE, p.BLUE, p.GREEN][i % 5])
+	p.box(0, 213, 480, 5, p.RED)
+	p.box(0, 218, 480, 3, p.YELLOW)
+	p.box(0, 221, 480, 49, p.INK)
+	var board: Array = l.board
+	for i in mini(3, board.size()):
+		var e: Dictionary = board[i]
+		if e.out:
+			continue
+		var x: int = [240, 118, 362][i]
+		p.text(e.name, x, 227, 1, p.YELLOW if e.me else (p.RED if e.rival else p.WHITE), false, 1)
+		p.text(Leaderboard.format_ms(e.ms) if i == 0 else _gap(e.ms - board[0].ms), x, 238, 1, p.GREY, false, 1)
+	if l.place > 3:
+		var me: Dictionary = board[l.place - 1]
+		p.text("DU: PLATZ %d" % l.place, 470, 248, 1, p.YELLOW, false, 2)
+		p.text(_gap(me.ms - board[0].ms), 470, 259, 1, p.GREY, false, 2)
+	p.text("LETZTE WP GEWONNEN" if l.power == 1 else "LETZTE WP: PLATZ %d" % l.power, 10, 248, 1, p.GREEN if l.power <= 3 else p.GREY)
+	p.text("+1 RUF EXTRA" if l.power <= 3 and l.points > 0 else "", 10, 259, 1, p.WHITE)
+	_button(p, "PODIUM", 0)
+
+
+## Zeitungsausschnitt vor der Garage, dazu der Ruf
+func _paint_paper(p: PixelCanvas) -> void:
+	var l: Dictionary = Career.last
+	if l.is_empty():
+		return
+	p.box(0, 0, 480, 270, Color(0, 0, 0, 0.35))
+	Newspaper.paint(p, l, Career.moments)
+	p.box(318, 60, 150, 92, p.INK)
+	p.box(318, 60, 3, 92, p.YELLOW)
+	p.text("RUF", 330, 68, 1, p.GREY)
+	p.text("+%d" % l.points, 330, 80, 3, p.GREEN if l.points > 0 else p.GREY)
+	var level := Career.level()
+	stars(p, 380, 86, level)
+	var from: int = Career.LEVELS[level - 1]
+	var to: int = Career.LEVELS[mini(level, Career.LEVELS.size() - 1)]
+	var pts := Career.points()
+	var t := "NOCH %d BIS RUF %d" % [to - pts, level + 1] if to > pts else "HÖCHSTER RUF"
+	p.text("RUF %d ERREICHT!" % level if l.level_up else t, 330, 110, 1, p.YELLOW if l.level_up else p.WHITE)
+	if to > from:
+		var of := to - from
+		bar(p, 330, 122, pts - from, of, p.YELLOW, 13 if of <= 8 else 126 / of - 2)
+	p.text("BISHER BESSER GEFAHREN" if l.points == 0 and Career.results[l.rally].runs > 1 and Career.points_for(l.place) > 0 else "", 330, 136, 1, p.GREY)
+	_button(p, "PAPER", 0)
+
+
 func _paint_receipt(p: PixelCanvas) -> void:
 	var l: Dictionary = Career.last
 	if l.is_empty():
@@ -540,16 +612,6 @@ func _paint_receipt(p: PixelCanvas) -> void:
 	p.box(X + 102, 220, 62, 26, p.RED)
 	p.box(X + 104, 222, 58, 22, PAPER)
 	p.text("BEZAHLT", X + 133, 230, 1, p.RED, false, 1)
-	# Ruf
-	p.box(318, 40, 150, 92, p.INK)
-	p.box(318, 40, 3, 92, p.YELLOW)
-	p.text("RUF", 330, 48, 1, p.GREY)
-	p.text("+%d" % l.points, 330, 60, 3, p.GREEN if l.points > 0 else p.GREY)
-	stars(p, 380, 66, Career.level())
-	var next: int = Career.LEVELS[mini(Career.level(), Career.LEVELS.size() - 1)]
-	p.text("RUF %d ERREICHT!" % Career.level() if l.level_up else "NOCH %d BIS RUF %d" % [next - Career.points(), Career.level() + 1], 330, 92, 1, p.YELLOW if l.level_up else p.WHITE)
-	p.text("LETZTE WP: PLATZ %d" % l.power, 330, 106, 1, p.GREEN if l.power <= 3 else p.GREY)
-	p.text("BISHER BESSER GEFAHREN" if l.points == 0 and Career.results[l.rally].runs > 1 and Career.points_for(l.place) > 0 else "", 330, 118, 1, p.GREY)
 	_button(p, "RECEIPT", 0, "GARAGE" if Career.repair_total() > 0 else "ZUR KARTE")
 
 

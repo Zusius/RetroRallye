@@ -119,7 +119,7 @@ func _physics_process(delta: float) -> void:
 		while (_rec.size() / STRIDE) * SAMPLE_TICKS <= t:
 			_append_sample()
 	_update_ghost(st, t, delta)
-	if is_instance_valid(_track) and not Rally.driving:
+	if is_instance_valid(_track) and not Rally.off_board():
 		_play.build_split(_track, SPLIT_STEPS)
 		rivals.build_splits(_track, SPLIT_STEPS)
 
@@ -149,7 +149,7 @@ func set_mode(m: int) -> void:
 
 ## Gegner aus der Online-Bestenliste holen; main.gd ruft das vor dem Losfahren.
 func load_rivals() -> void:
-	if Rally.driving or stage_id == "":
+	if Rally.off_board() or stage_id == "":
 		return
 	var best := leaderboard.best_entry(stage_id)
 	rivals.shown = mode == 2
@@ -161,7 +161,7 @@ func own_visible() -> bool:
 
 
 func rivals_visible() -> bool:
-	return ghost_enabled and mode == 2 and not Rally.driving
+	return ghost_enabled and mode == 2 and not Rally.off_board()
 
 
 ## Sichtbare Gegner für das HUD: {name, color, car, run}
@@ -174,7 +174,7 @@ func ghost_world() -> Node3D:
 
 
 func toggle_panel() -> void:
-	if Rally.driving:
+	if Rally.off_board():
 		return
 	if _panel.visible:
 		_panel.visible = false
@@ -192,7 +192,7 @@ func get_ghost_node() -> Node3D:
 
 
 func has_ghost() -> bool:
-	return not Rally.driving and _play.count() > 0
+	return not Rally.off_board() and _play.count() > 0
 
 
 ## Ghost-Weltposition einer Lauf-Zeit (Ticks) - fuer Tests/HUD.
@@ -202,8 +202,8 @@ func ghost_transform_at(tick: float) -> Transform3D:
 
 ## Beste gespeicherte Zeit dieser Etappe in Ticks (inkl. Strafe), -1 = keine.
 func best_ticks() -> int:
-	if Rally.driving:
-		var ms := Rally.best_leg_ms(Rally.leg)
+	if Rally.off_board():
+		var ms := Rally.test_best if Rally.testing else Rally.best_leg_ms(Rally.leg)
 		return -1 if ms < 0 else roundi(ms * Engine.physics_ticks_per_second / 1000.0)
 	var e: Array = leaderboard.get_entries(stage_id)
 	if e.is_empty():
@@ -321,7 +321,7 @@ func _on_run_started() -> void:
 	if _recording:
 		_append_sample()   # Sample 0 = Tick 0
 	_play_tick = 0.0
-	_play_active = not Rally.driving
+	_play_active = not Rally.off_board()
 	_end_fade = 1.0
 	_panel.visible = false
 	rivals.start()
@@ -332,7 +332,7 @@ func _on_run_finished(time_sec: float, _best: float, _delta: float, _had_prev: b
 	if not _recording:
 		return
 	_recording = false
-	if Rally.driving:
+	if Rally.off_board():
 		return
 	var run_ticks := int(_timer.get("ticks"))
 	if is_instance_valid(_car):

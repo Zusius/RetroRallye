@@ -1024,6 +1024,7 @@ func _static_body(n: String, surface: String) -> StaticBody3D:
 	body.name = n
 	body.collision_layer = 1
 	body.collision_mask = 0
+	body.set_meta("thing", n)   # der Name kann doppelt sein, dann benennt Godot um
 	if surface != "":
 		body.set_meta("surface", _real_surface(surface, n.begins_with("Road")))
 	_gen.add_child(body)
