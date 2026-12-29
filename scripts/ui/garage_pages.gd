@@ -100,7 +100,7 @@ func steer(page: String, dir: Vector2i) -> void:
 			if menu.sel == 8 and dir.x != 0:
 				_next_car(dir.x)
 				return
-			pages.jump(page, dir)
+			menu._move(_garage_step(menu.sel, dir) - menu.sel)
 			if menu.sel != 8 and _car != Career.car:   # nur angesehen
 				_car = Career.car
 				_show(Career.kit())
@@ -120,6 +120,21 @@ func steer(page: String, dir: Vector2i) -> void:
 					menu._move(4 - menu.sel)
 			elif dir.y < 0 or dir.x != 0:
 				menu._move(Kit.TIRES.keys().find(_tires) - 4)
+
+
+## Zwei Spalten mit vier Schildern (0-3, 4-7), oben das Auto (8), unten rechts die Knöpfe (9-11)
+static func _garage_step(sel: int, dir: Vector2i) -> int:
+	if sel == 8:
+		return 0 if dir.y > 0 else 8
+	if sel > 8:
+		if dir.x < 0:
+			return 3
+		return 7 if sel == 9 and dir.y < 0 else clampi(sel + dir.y, 9, 11)
+	if dir.x != 0:
+		return sel % 4 + (4 if dir.x > 0 else 0)
+	if sel % 4 == 0 and dir.y < 0:
+		return 8
+	return 9 if sel % 4 == 3 and dir.y > 0 else sel + dir.y
 
 
 func _next_car(step: int) -> void:
@@ -480,8 +495,14 @@ func _paint_tires(p: PixelCanvas) -> void:
 	for i in 4:
 		_tire(p, i)
 	pages._button(p, "TIRES", 4)
-	p.text("REIFEN FÜR WP%d" % (from + 1) + (" BIS WP%d" % to if to > from + 1 else ""), 40, 243, 1, p.WHITE, true)
-	p.text(Kit.TIRES[Kit.TIRES.keys()[pages.menu.sel]].text if pages.menu.sel < 4 else "", 240, 261, 1, p.GREY, true, 1)
+	# Urteil über den angewählten Reifen für die Etappen bis zum nächsten Service
+	var sort: String = Kit.TIRES.keys()[pages.menu.sel] if pages.menu.sel < 4 else _tires
+	for i in range(from, to):
+		var f := _fit(p, sort, def.legs[i])
+		var at := 236 + (i - from) * 12 + (6 if to - from == 1 else 0)
+		p.text("WP%d" % (i + 1), 40, at, 1, p.WHITE, true)
+		p.text(f[0], 66, at, 1, f[1], true)
+	p.text(Kit.TIRES[sort].text, 240, 261, 1, p.WHITE, true, 1)
 
 
 func _leg(p: PixelCanvas, i: int, l: Array, y: int, done: bool, now: bool) -> void:
@@ -531,17 +552,44 @@ func _tire(p: PixelCanvas, i: int) -> void:
 	var mine := sort == _tires
 	p.box(r.position.x - 2, r.position.y - 2, r.size.x + 4, r.size.y + 4, p.YELLOW if on else (p.WHITE if mine else p.INK))
 	p.box(r.position.x, r.position.y, r.size.x, r.size.y, PANEL)
-	_tread(p, int(r.position.x) + 8, int(r.position.y) + 6, sort)
-	# Grip je Untergrund, trocken und nass
-	for k in 3:
-		var ground: String = ["asphalt", "gravel", "mud"][k]
-		var y := int(r.position.y) + 9 + k * 15
-		p.box(r.position.x + 42, y, 5, 9, GROUND[ground])
-		for wet in 2:
-			var g := float(Kit.TIRES[sort].grip.get(ground + ("_wet" if wet else ""), 1.0))
-			for q in 5:
-				p.box(r.position.x + 50 + q * 9, y + wet * 5, 7, 4, (p.BLUE if wet else p.WHITE) if q < clampi(roundi((g - 0.74) / 0.075), 1, 5) else pages.menu_off())
-	p.text(Kit.TIRES[sort].title, int(r.get_center().x), int(r.end.y) - 13, 1, p.YELLOW if on or mine else p.WHITE, false, 1)
+	p.text(Kit.TIRES[sort].title, int(r.get_center().x), int(r.position.y) + 4, 1, p.YELLOW if on or mine else p.WHITE, false, 1)
+	_tread(p, int(r.position.x) + 7, int(r.position.y) + 19, sort)
+	# Untergrund beim Namen, Balken grün, gelb oder rot
+	for k in 4:
+		var ground: String = ["asphalt", "gravel", "mud", "snow"][k]
+		var y := int(r.position.y) + 15 + k * 15
+		var n := _stars(sort, ground)
+		var c: Color = p.RED if n <= 2 else (p.YELLOW if n == 3 else p.GREEN)
+		p.text(GROUND_NAMES.get(ground, "SCHNEE"), int(r.position.x) + 41, y, 1, p.WHITE)
+		for q in 5:
+			p.box(r.position.x + 41 + q * 10, y + 8, 9, 4, c if q < n else pages.menu_off())
+
+
+## 1 bis 5, trocken und nass gemittelt
+static func _stars(sort: String, ground: String) -> int:
+	var grip: Dictionary = Kit.TIRES[sort].grip
+	var g := (float(grip.get(ground, 1.0)) + float(grip.get(ground + "_wet", grip.get(ground, 1.0)))) * 0.5
+	if ground == "snow":   # ohne Spikes geht dort wenig
+		return 5 if sort == "spikes" else (1 if sort == "asphalt" else 2)
+	return clampi(roundi((g - 0.74) / 0.075), 1, 5)
+
+
+## Wie gut passt der Reifen zur Etappe laut Vorhersage: [Wort, Farbe]
+static func _fit(p: PixelCanvas, sort: String, l: Array) -> Array:
+	var s := shares(l[0])
+	var wet := "" if l[1] == "sommer" else "_wet"
+	var mine := 0.0
+	var best := 0.0
+	for t: String in Kit.TIRES:
+		var g := 0.0
+		for k: String in GROUND:
+			g += s[k] * float(Kit.TIRES[t].grip.get(k + wet, 1.0))
+		best = maxf(best, g)
+		if t == sort:
+			mine = g
+	if mine > best - 0.012:
+		return ["PASST SUPER", p.GREEN]
+	return ["PASST GUT", p.GREEN] if mine > best - 0.035 else (["GEHT SO", p.YELLOW] if mine > best - 0.1 else ["PASST NICHT", p.RED])
 
 
 ## Reifen von vorn mit Profil, 26x44

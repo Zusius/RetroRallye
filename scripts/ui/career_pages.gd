@@ -56,7 +56,7 @@ func items(page: String) -> Array:
 		"REGION":
 			return PINS.map(func(q: Array) -> String: return q[0]) + ["GARAGE", "KARTE"]
 		"ENTRY":
-			return ["AUTO", "SPONSOR", "REIFEN", "ZURÜCK"]
+			return ["AUTO", "SPONSOR", "REIFEN WÄHLEN", "ZURÜCK"]
 	return ["WEITER"]
 
 
@@ -73,7 +73,7 @@ func rect(page: String, i: int) -> Rect2:
 				return Rect2(_places[i].x - 32, _places[i].y - 21, 64, 34)
 			return Rect2(400, 249, 72, 18)
 		"ENTRY":
-			return [Rect2(8, 196, 146, 70), Rect2(160, 196, 190, 70), Rect2(356, 200, 116, 21), Rect2(356, 236, 116, 21)][i]
+			return [Rect2(6, 194, 468, 23), Rect2(6, 218, 468, 23), Rect2(298, 245, 176, 21), Rect2(6, 245, 100, 21)][i]
 	return Rect2(340, 239, 124, 21)
 
 
@@ -130,8 +130,13 @@ func steer(page: String, dir: Vector2i) -> void:
 		garage.steer(page, dir)
 		return
 	if page == "ENTRY":
-		if dir.x == 0:
-			menu._move(dir.y)
+		# Zeilen untereinander: hoch/runter wechselt die Zeile, links/rechts ändert sie
+		if dir.y > 0:
+			menu._move(mini(menu.sel + 1, 2) - menu.sel if menu.sel < 3 else 0)
+		elif dir.y < 0:
+			menu._move((1 if menu.sel >= 2 else 0) - menu.sel)
+		elif menu.sel >= 2:
+			menu._move((2 if dir.x > 0 else 3) - menu.sel)
 		elif menu.sel == 0:
 			_next_car(dir.x)
 		elif menu.sel == 1:
@@ -162,6 +167,10 @@ func jump(page: String, dir: Vector2i) -> void:
 
 ## Mausklick, den die Seite selbst auswertet
 func click(page: String, m: Vector2) -> bool:
+	if page == "ENTRY" and rect(page, 0).merge(rect(page, 1)).has_point(m):
+		menu.sel = int(rect(page, 1).has_point(m))
+		steer(page, Vector2i(-1 if m.x < 150.0 else 1, 0))
+		return true
 	return page in GaragePages.PAGES and garage.click(page, m)
 
 
@@ -196,9 +205,9 @@ func activate(page: String, item: String) -> void:
 				menu._go(menu.Page.ENTRY)
 		"ENTRY":
 			match item:
-				"REIFEN": menu._go(menu.Page.TIRES)
+				"REIFEN WÄHLEN": menu._go(menu.Page.TIRES)
 				"ZURÜCK": back(page)
-				_: steer(page, Vector2i(1, 0))
+				_: steer(page, Vector2i(0, 1))   # weiter zur nächsten Zeile
 		"RECEIPT":
 			menu._go(menu.Page.GARAGE if Career.repair_total() > 0 else menu.Page.REGION)
 
@@ -402,22 +411,21 @@ func _paint_entry(p: PixelCanvas) -> void:
 			var r := rect("ENTRY", i)
 			p.box(r.position.x, r.position.y, r.size.x, r.size.y, p.YELLOW)
 			p.box(r.position.x + 1, r.position.y + 1, r.size.x - 2, r.size.y - 2, p.INK)
-	p.text("AUTO", 14, 201, 1, p.GREY)
-	p.text("< %s >" % ("LEIHWAGEN" if loaner else Kit.CARS[Career.car].title), 14, 212, 2, p.WHITE)
+	p.text("AUTO", 14, 202, 1, p.GREY)
+	_choice(p, "LEIHWAGEN" if loaner else Kit.CARS[Career.car].title, 199, menu.sel == 0, p.WHITE)
 	if loaner:
-		p.text("KOSTET NICHTS", 14, 234, 1, p.GREEN)
-		p.text("HALBES PREISGELD", 14, 246, 1, p.ORANGE)
+		p.text("KOSTET NICHTS", 236, 202, 1, p.GREEN)
+		p.text("HALBES PREISGELD", 466, 202, 1, p.ORANGE, false, 2)
 	else:
-		p.text("STARTGELD %s" % Career.money_text(def.fee), 14, 234, 1, p.WHITE)
+		p.text("STARTGELD %s" % Career.money_text(def.fee), 236, 202, 1, p.WHITE)
 		var cost := Career.repair_total()
-		p.text("AUTO IST HEIL" if cost == 0 else "SCHADEN: %s" % Career.money_text(cost), 14, 246, 1, p.GREEN if cost == 0 else p.ORANGE)
+		p.text("AUTO IST HEIL" if cost == 0 else "SCHADEN: %s" % Career.money_text(cost), 466, 202, 1, p.GREEN if cost == 0 else p.ORANGE, false, 2)
 	var s: Dictionary = Career.SPONSORS[sponsor]
 	var c: Color = [p.GREEN, p.YELLOW, p.RED][sponsor]
-	p.text("SPONSOR", 168, 201, 1, p.GREY)
-	p.text("< " + s.name + " >", 168, 212, 2, c)
-	p.text(s.goal, 168, 234, 1, p.WHITE)
-	money(p, Career.money_text(s.money, true), 168, 246, 1, p.YELLOW, false)
-	p.text(["SICHER", "MITTEL", "SCHWER"][sponsor], 342, 246, 1, c, false, 2)
+	p.text("SPONSOR", 14, 226, 1, p.GREY)
+	_choice(p, s.name, 223, menu.sel == 1, c)
+	p.text(s.goal, 236, 226, 1, p.WHITE)
+	money(p, Career.money_text(s.money, true), 466, 226, 1, p.YELLOW)
 	# Aufkleber
 	p.box(334, 60, 104, 22, p.INK)
 	p.box(336, 62, 100, 18, c)
@@ -429,7 +437,15 @@ func _paint_entry(p: PixelCanvas) -> void:
 		p.box(110, 168, 260, 17, p.INK)
 		p.text(note, 240, 173, 1, p.ORANGE, false, 1)
 	else:
-		p.text("LINKS/RECHTS: ÄNDERN" if menu.sel < 2 else "", 240, 176, 1, p.WHITE, true, 1)
+		p.text("LINKS/RECHTS: ÄNDERN" if menu.sel < 2 else "", 202, 252, 1, p.GREY, false, 1)
+
+
+## Wert zum Durchblättern; Pfeile nur in der gewählten Zeile
+func _choice(p: PixelCanvas, t: String, y: int, on: bool, c: Color) -> void:
+	p.text(t, 146, y, 2, c, false, 1)
+	if on:
+		p.text("<", 66, y, 2, p.YELLOW)
+		p.text(">", 220, y, 2, p.YELLOW)
 
 
 ## Zwischenstand neben dem Auto, dazu das Duell mit dem Rivalen

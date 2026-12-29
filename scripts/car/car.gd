@@ -1122,13 +1122,12 @@ func set_damage_state(s: Dictionary) -> void:
 	var dents: Dictionary = s.get("dents", {})
 	for n: String in dents:
 		var v: Array = dents[n]
-		if not _body_parts.has(n) or v.size() != 6:
+		if v.size() != 6 or not (_body_parts.has(n) or _DENT_GROUPS.has(n)) or _in_group(n):
 			continue
 		var off := Vector3(v[0], v[1], v[2])
 		var rot := Vector3(v[3], v[4], v[5])
 		_dents[n] = {"off": off, "rot": rot}
-		var base: Transform3D = _body_parts[n]["xform"]
-		(_body_parts[n]["node"] as Node3D).transform = Transform3D(base.basis * Basis.from_euler(rot), base.origin + off)
+		_place_dent(n)
 	for l: String in s.get("lamps", []):
 		if _body_parts.has(l):
 			_lamps_out.append(l)
@@ -1270,6 +1269,16 @@ const _DENT_SKIP := ["Hull", "Underbody", "Cabin", "WindowsL", "WindowsR", "Wind
 	"WindshieldCrack", "Wipers", "RoofVent", "RoofVentSlot", "RoofStripe", "HoodStripe", "HoodSeam",
 	"HoodVentL", "HoodVentR", "SideStripeL", "SideStripeR", "DoorSeamL", "DoorSeamR", "DoorPanelL",
 	"DoorPanelR", "NumberL", "NumberR", "DoorHandleL", "DoorHandleR"]
+## Was zusammen verschraubt ist, verrutscht auch zusammen: Name -> [Drehpunkt, größter Versatz nach
+## innen, größte Schräglage, Teile]. Der Versatz bleibt klein, sonst verschwinden die Teile im Blech.
+const _DENT_GROUPS := {
+	"@front": [Vector3(0, -0.06, -1.0), 0.012, 0.11, ["Grille", "GrilleSlats", "HeadlightL", "HeadlightR", "IndicatorL", "IndicatorR",
+		"LightPod", "PodHousing", "PodLamp1", "PodLamp2", "PodLamp3", "PodLamp4"]],
+	"@bumper": [Vector3(0, -0.25, -1.0), 0.02, 0.15, ["BumperFront", "BumperStrip", "Intake", "Splitter"]],
+	"@tail": [Vector3(0, -0.05, 1.0), 0.012, 0.09, ["RearPanel", "TaillightL", "TaillightR", "ReverseLightL", "ReverseLightR", "Plate",
+		"BumperRear", "BumperRearStrip", "Diffuser", "Exhaust"]],
+	"@wing": [Vector3(0, 0.3, 1.0), 0.05, 0.16, ["Wing", "WingPostL", "WingPostR", "WingEndL", "WingEndR"]],
+}
 const _POD_LAMPS := ["PodLamp1", "PodLamp2", "PodLamp3", "PodLamp4"]
 
 
@@ -1326,7 +1335,7 @@ func _make_crack_texture() -> ImageTexture:
 func _dent_body(local_p: Vector3, sev: float) -> void:
 	var inward := Vector3(-local_p.x, 0.0, -local_p.z).normalized()
 	for n in _body_parts:
-		if n in _DENT_SKIP:
+		if n in _DENT_SKIP or _in_group(n):
 			continue
 		var rec: Dictionary = _body_parts[n]
 		var origin: Vector3 = (rec["xform"] as Transform3D).origin
@@ -1341,9 +1350,23 @@ func _dent_body(local_p: Vector3, sev: float) -> void:
 		var rot: Vector3 = dent["rot"] + Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.14 * f
 		rot = rot.clamp(Vector3(-0.3, -0.3, -0.3), Vector3(0.3, 0.3, 0.3))
 		_dents[n] = {"off": off, "rot": rot}
-		var base: Transform3D = rec["xform"]
-		var node := rec["node"] as Node3D
-		node.transform = Transform3D(base.basis * Basis.from_euler(rot), base.origin + off)
+		_place_dent(n)
+	for g: String in _DENT_GROUPS:
+		var def: Array = _DENT_GROUPS[g]
+		var at := _group_pivot(g)
+		var d := Vector3(clampf(local_p.x, -0.7, 0.7), at.y, at.z).distance_to(Vector3(local_p.x, at.y, local_p.z))
+		if d > 1.0:
+			continue
+		var f := (1.0 - d) * sev
+		var dent: Dictionary = _dents.get(g, {"off": Vector3.ZERO, "rot": Vector3.ZERO})
+		var off: Vector3 = dent["off"] + Vector3(-signf(local_p.x) * 0.03, -0.04, -signf(at.z) * 0.02) * f
+		off = off.clamp(Vector3(-0.03, -0.035, -def[1]), Vector3(0.03, 0.0, def[1]))
+		# Die getroffene Seite hängt; mittig getroffen entscheidet der Zufall
+		var side := clampf(local_p.x * 2.0, -1.0, 1.0) + _rng.randf_range(-0.5, 0.5)
+		var rot: Vector3 = dent["rot"] + Vector3(0, 0, -side * 0.16 * f)
+		rot.z = clampf(rot.z, -def[2], def[2])
+		_dents[g] = {"off": off, "rot": rot}
+		_place_dent(g)
 	# Vorne erwischt: eine Lampe im Pod faellt aus (hoechstens zwei)
 	if local_p.z < -1.0 and sev > 0.12 and _lamps_out.size() < 2 and float(damage["body"]) >= 0.2:
 		var best := ""
@@ -1358,6 +1381,34 @@ func _dent_body(local_p: Vector3, sev: float) -> void:
 		if best != "":
 			_lamps_out.append(best)
 			(_body_parts[best]["node"] as MeshInstance3D).material_override = _lamp_off_mat
+
+
+static func _in_group(n: String) -> bool:
+	return _DENT_GROUPS.values().any(func(g: Array) -> bool: return n in g[3])
+
+
+## Drehpunkt einer Gruppe; vorn und hinten sitzt er dort, wo ihre Teile sitzen (je Modell anders)
+func _group_pivot(g: String) -> Vector3:
+	var at: Vector3 = _DENT_GROUPS[g][0]
+	var first: String = _DENT_GROUPS[g][3][0]
+	if _body_parts.has(first):
+		at.z = (_body_parts[first]["xform"] as Transform3D).origin.z
+	return at
+
+
+## Teil oder Gruppe nach _dents hinstellen
+func _place_dent(n: String) -> void:
+	var move := Basis.from_euler(_dents[n]["rot"])
+	var off: Vector3 = _dents[n]["off"]
+	if _body_parts.has(n):
+		var base: Transform3D = _body_parts[n]["xform"]
+		(_body_parts[n]["node"] as Node3D).transform = Transform3D(base.basis * move, base.origin + off)
+		return
+	var pivot := _group_pivot(n)
+	for part: String in _DENT_GROUPS[n][3]:
+		if _body_parts.has(part):
+			var base: Transform3D = _body_parts[part]["xform"]
+			(_body_parts[part]["node"] as Node3D).transform = Transform3D(move * base.basis, pivot + off + move * (base.origin - pivot))
 
 
 func _restore_body_visuals() -> void:

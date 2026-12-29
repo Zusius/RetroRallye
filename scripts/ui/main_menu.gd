@@ -239,7 +239,7 @@ func _process(delta: float) -> void:
 		return
 	if CAREER.has(page):
 		for a: Array in [["ui_down", Vector2i(0, 1)], ["ui_up", Vector2i(0, -1)], ["ui_right", Vector2i(1, 0)], ["ui_left", Vector2i(-1, 0)]]:
-			if Input.is_action_just_pressed(a[0]):
+			if Input.is_action_just_pressed(a[0]) and _main_axis(a[1]):
 				career.steer(CAREER[page], a[1])
 				return
 	if page == Page.BOARD and Input.is_action_just_pressed("ui_down"):
@@ -275,6 +275,13 @@ func _process(delta: float) -> void:
 	elif page == Page.ASSISTS and Input.is_action_just_pressed("ui_left"):
 		_assist_step(-1)
 	_slide_input(delta)
+
+
+## Stick schräg gehalten: nur die stärkere Richtung zählt
+static func _main_axis(dir: Vector2i) -> bool:
+	var x := absf(Input.get_axis("ui_left", "ui_right"))
+	var y := absf(Input.get_axis("ui_up", "ui_down"))
+	return x >= y if dir.x != 0 else y >= x
 
 
 # --- Name -----------------------------------------------------------------------

@@ -30,7 +30,7 @@ const TIRES := {
 	"schotter": {"title": "SCHOTTER", "text": "KANN ALLES EIN BISSCHEN",
 		"grip": {"gravel": 1.03, "gravel_wet": 1.02, "mud": 0.97, "mud_wet": 0.96, "asphalt": 0.97, "asphalt_wet": 0.97}},
 	"matsch": {"title": "MATSCH", "text": "GROBE STOLLEN FÜR MATSCH UND NÄSSE",
-		"grip": {"gravel": 0.97, "gravel_wet": 1.04, "mud": 1.09, "mud_wet": 1.12, "asphalt": 0.91, "asphalt_wet": 0.95,
+		"grip": {"gravel": 0.96, "gravel_wet": 1.0, "mud": 1.09, "mud_wet": 1.12, "asphalt": 0.91, "asphalt_wet": 0.95,
 			"gravel_snow": 1.03, "mud_snow": 1.06}},
 	"asphalt": {"title": "ASPHALT", "text": "KLEBT AUF DER STRASSE, SCHWIMMT IM MATSCH",
 		"grip": {"gravel": 0.93, "gravel_wet": 0.90, "mud": 0.82, "mud_wet": 0.78, "asphalt": 1.09, "asphalt_wet": 1.08,

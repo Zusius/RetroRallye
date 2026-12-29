@@ -21,7 +21,7 @@ const REGIONS := ["HEIMAT", "KÜSTE", "GEBIRGE", "NORDEN", "WÜSTE"]
 const BUILT_REGIONS := 1
 
 ## legs: [Etappe, Vorhersage, anderes Wetter, Wahrscheinlichkeit dafür]. Gewürfelt wird beim Losfahren.
-## service = nach so vielen Etappen, final = erst nach FINAL_NEEDS Podestplätzen in der Region
+## service = nach so vielen Etappen, pace = Faktor auf die Zeiten aller Gegner (unter 1 = schneller), final = erst nach FINAL_NEEDS Podestplätzen in der Region
 const RALLIES := {
 	"birkental": {"title": "BIRKENTAL", "km": 15, "fee": 400, "prize": 4500,
 		"ground": "SCHOTTER, MATSCH, KEHREN", "text": "VON ALLEM ETWAS, AM ENDE BERGAUF",
@@ -31,7 +31,7 @@ const RALLIES := {
 		"legs": [["k_fuchsbau", "sommer", "regen", 0.25], ["k_dachsgraben", "nebel", "sommer", 0.25], ["k_eichenhain", "sommer", "regen", 0.0]], "service": [2]},
 	"muehlbach": {"title": "MÜHLBACH", "km": 15, "fee": 350, "prize": 4000,
 		"ground": "STRASSE, SCHOTTER, KEHREN", "text": "SCHNELL AM BACH ENTLANG, DANN BERGAB",
-		"legs": [["k_muehlbach", "sommer", "regen", 0.25], ["k_wehrbruecke", "regen", "sommer", 0.25], ["k_steinmuehle", "sommer", "regen", 0.25]], "service": [1]},
+		"legs": [["k_muehlbach", "sommer", "regen", 0.25], ["k_wehrbruecke", "regen", "sommer", 0.25], ["k_steinmuehle", "sommer", "regen", 0.25]], "service": [2], "pace": 0.9},
 	"hirschberg": {"title": "HIRSCHBERG", "km": 15, "fee": 500, "prize": 5200,
 		"ground": "KEHREN, SCHOTTER, NEBEL", "text": "BERGAUF, BERGAB, KAUM AUSLAUF",
 		"legs": [["k_hochwald", "sommer", "regen", 0.25], ["k_hirschkehren", "sommer", "regen", 0.25], ["k_gratweg", "nebel", "sommer", 0.5]], "service": [2]},
@@ -188,7 +188,7 @@ static func start(id: String, loaner: bool, sponsor: int, tires: String) -> void
 	for l: Array in RALLIES[id].legs:
 		weather.append(l[2] if randf() < float(l[3]) else l[1])
 	event = {"rally": id, "loaner": loaner, "sponsor": sponsor, "worst": 0.0, "weather": weather, "tires": tires, "tires_for": 0,
-		"times": _roll_times(RALLIES[id].legs, weather)}
+		"times": _roll_times(RALLIES[id].legs, weather, RALLIES[id].get("pace", 1.0))}
 	_use_event()
 	Rally.start_new()
 	if not loaner:
@@ -198,7 +198,7 @@ static func start(id: String, loaner: bool, sponsor: int, tires: String) -> void
 
 
 ## Alle Zeiten der Gegner stehen vor dem Start fest. -1 = ausgefallen, dann auch für den Rest.
-static func _roll_times(legs: Array, weather: Array) -> Array:
+static func _roll_times(legs: Array, weather: Array, pace := 1.0) -> Array:
 	var r := RandomNumberGenerator.new()
 	r.randomize()
 	var all := []
@@ -206,7 +206,7 @@ static func _roll_times(legs: Array, weather: Array) -> Array:
 		var list := []
 		var out := false
 		for k in legs.size():
-			var s: float = PAR[legs[k][0] + ":" + weather[k]] * FIELD * DRIVERS[i][1] * maxf(r.randfn(1.0, SPREAD), 0.96)
+			var s: float = PAR[legs[k][0] + ":" + weather[k]] * FIELD * pace * DRIVERS[i][1] * maxf(r.randfn(1.0, SPREAD), 0.96)
 			if r.randf() < TROUBLE:
 				s += r.randf_range(8.0, 35.0)
 			out = out or (i > 0 and r.randf() < DROP_OUT)
