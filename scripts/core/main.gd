@@ -30,6 +30,7 @@ const Press := preload("res://scripts/core/press.gd")
 const ServiceShow := preload("res://scripts/track/service_show.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
+const SEA_TIME := 0.9              ## so lange schwimmt das Auto, bevor es zurückgesetzt wird (s)
 ## Nach der Probefahrt etwas länger, damit man noch einen Neustart halten kann
 const TEST_FINISH_VIEW := 5.0
 
@@ -58,6 +59,8 @@ var restart_hold_progress: float = 0.0
 ## Letzte gueltige Lauflaenge auf der Strecke (m), -1 = keine.
 var checkpoints: Checkpoints           ## Fahnentore an den Kehren
 var last_valid_dist: float = -1.0
+var sunk_t := 0.0                  ## Restzeit der Meldung im HUD
+var _in_sea := 0.0
 
 var _hold_time := 0.0
 var _hold_active := false
@@ -81,7 +84,7 @@ func _ready() -> void:
 	haptics.name = "Haptics"
 	add_child(haptics)
 	_add_optional_scene(CODRIVER_SCENE, "CoDriver")
-	if Stages.condition in Stages.HARD and has_node("CoDriver"):
+	if (Stages.condition in Stages.HARD or Stages.condition == "nacht") and has_node("CoDriver"):
 		# Wenig Sicht: Kurven früher ansagen
 		var cd := get_node("CoDriver")
 		cd.lead_time *= 1.35
@@ -92,7 +95,7 @@ func _ready() -> void:
 		var splash: Node3D = preload("res://scripts/car/splash.gd").new()
 		splash.name = "Splash"
 		_car().add_child(splash)
-		_car().set_lights(Stages.condition in ["regen", "nebel", "sturm"],
+		_car().set_lights(Stages.condition in ["regen", "nebel", "sturm", "nacht"],
 			1.0 if Stages.condition == "sturm" else 1.9)   # nasser Asphalt schluckt Licht
 	if _car() and Rally.career and Rally.driving:
 		_car().set_kit(Career.event_kit())
@@ -180,6 +183,7 @@ func _physics_process(delta: float) -> void:
 	if park and not _in_main_menu and Rally.driving and Rally.service_due and park.holds(_car()):
 		_arrive_at_service(park)
 		return
+	_check_sea(delta)
 	_sample_accum += delta
 	if _sample_accum >= sample_interval:
 		_sample_accum = 0.0
@@ -244,6 +248,21 @@ func reset_to_track() -> void:
 	if timer_state == StageTimer.State.RUNNING and timer.has_method("add_penalty"):
 		timer.add_penalty(reset_penalty_sec)
 	_sample_accum = 0.0
+
+
+## Küste: Im Meer geht es nach einem Moment zurück auf die Strecke, mit Strafe.
+func _check_sea(delta: float) -> void:
+	sunk_t = maxf(sunk_t - delta, 0.0)
+	var t := _track()
+	var car := _car()
+	if _in_main_menu or car == null or t == null or not t.has_method("sunk") or not t.sunk(car.global_position):
+		_in_sea = 0.0
+		return
+	_in_sea += delta
+	if _in_sea > SEA_TIME:
+		_in_sea = 0.0
+		sunk_t = 2.5
+		reset_to_track()
 
 
 ## Kehre abgekürzt: wie Zurücksetzen (mit Strafe), aber bis vor das Tor.
@@ -571,7 +590,7 @@ func _update_podium() -> void:
 	var fwd := Vector3(-b.z.x, 0, -b.z.z).normalized()
 	_podium.global_transform = Transform3D(Basis.looking_at(fwd), car.global_position - Vector3.UP * reset_height)
 	_podium.build(Career.RALLIES[Career.last.rally].title, Career.last.board.slice(0, 3).filter(func(e: Dictionary) -> bool: return not e.out),
-		Career.DRIVER_CARS, car.get_node("Visual"))
+		Career.driver_cars(Career.region_of(Career.last.rally)), car.get_node("Visual"))
 
 
 ## Schraeg von vorn, Auto rechts im Bild, langsam schwebend.

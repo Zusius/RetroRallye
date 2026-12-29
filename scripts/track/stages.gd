@@ -33,6 +33,8 @@ const ORDER := ["forstweg", "talrunde", "moorpfad", "seestrasse", "passstrasse",
 ## Schwer: Nebel = kaum Sicht, Straße feucht; Sturm = Winter mit Böen, Verwehungen und wenig Sicht.
 const CONDITIONS := ["winter", "sommer", "regen", "nebel", "sturm"]
 const HARD := ["nebel", "sturm"]
+## Nur in der Karriere: "wind" = trocken mit Seitenböen, "nacht" = Regen im Dunkeln
+const WET := ["regen", "nebel", "nacht"]
 
 const Daily := preload("res://scripts/track/daily.gd")
 const CareerStages := preload("res://scripts/track/career_stages.gd")

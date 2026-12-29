@@ -8,6 +8,8 @@ shader_type spatial;
 
 uniform bool road = false;
 uniform float snow_cover = 0.0;   // Schneesturm: so viel ist zusätzlich zugeweht
+uniform bool own_edge = false;    // Sand, Pflaster, Bohlen: keine Wiese am Fahrbahnrand
+uniform float tint_grain = 0.0;   // Küste: so körnig ist eingefärbter Boden
 uniform float wet = 0.0;   // 1 = Regen: dunkler, glänzend, mit Pfützen auf der Fahrbahn
 uniform sampler2D tex_gravel : source_color, filter_nearest, repeat_enable;
 uniform sampler2D tex_mud : source_color, filter_nearest, repeat_enable;
@@ -65,7 +67,7 @@ void fragment() {
 		if (COLOR.r > t) {
 			vec2 uv = vec2(UV.x, UV2.x / 9.5);
 			c = COLOR.b > hash(cell + 91.0) ? texture(tex_dirty, uv).rgb : texture(tex_snow, uv).rgb;
-		} else if (edge < 3.0 && hash(cell + 37.0) > 0.25 + 0.25 * floor(edge)) {
+		} else if (!own_edge && edge < 3.0 && hash(cell + 37.0) > 0.25 + 0.25 * floor(edge)) {
 			c = ground(pos.xz, max(COLOR.rg, vec2(snow_cover * 3.0, 0.0)), mix(grain, patches, 0.45));   // ausgefranster Rand
 		} else {
 			vec2 uv = vec2(UV.x, UV2.x / 8.5);
@@ -77,7 +79,7 @@ void fragment() {
 	} else {
 		vec3 s = texture(splat, (pos.xz - splat_rect.xy) / splat_rect.zw).rgb;
 		c = ground(pos.xz, max(s.rg / max(s.b, 0.01), vec2(snow_cover * 1.1, 0.0)), mix(grain, patches, 0.45)) * UV2.x;
-		c = mix(c, to_linear(COLOR.rgb) * texture(far_grain, pos.xz / 12.0).rgb, COLOR.a);
+		c = mix(c, to_linear(COLOR.rgb) * texture(far_grain, pos.xz / 12.0).rgb * (1.0 + tint_grain * (hash(floor(pos.xz * 8.0)) * 2.0 - 1.0)), COLOR.a);
 	}
 	// In der Ferne werden die Pixel der Fahrbahn zu Rauschen: dort ruhiger und auf Schnee
 	// dunkler als das Feld daneben, damit man sieht, wo die Straße hinführt

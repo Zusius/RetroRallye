@@ -195,6 +195,13 @@ var assists_used := Vector2.ZERO
 	"gravel_snow": {"grip": 1.08, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.88, "rolling": 0.02, "drag": 0.001, "power_slide": 0.32},
 	"mud_snow": {"grip": 0.9, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.045, "drag": 0.004},
 	"mud_wet": {"grip": 0.88, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.045, "drag": 0.004},
+	# Küste. Nasser Sand ist fester als trockener, nasse Bohlen sind glatt.
+	"sand": {"grip": 1.06, "peak_slip": 8.0, "peak_slip_rear": 7.5, "tail": 0.92, "rolling": 0.035, "drag": 0.003, "power_slide": 0.30},
+	"sand_wet": {"grip": 1.10, "peak_slip": 7.5, "peak_slip_rear": 7.0, "tail": 0.9, "rolling": 0.03, "drag": 0.002, "power_slide": 0.32},
+	"cobble": {"grip": 1.34, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.86, "rolling": 0.014, "drag": 0.0, "power_slide": 0.32},
+	"cobble_wet": {"grip": 1.06, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.016, "drag": 0.0, "power_slide": 0.32},
+	"planks": {"grip": 1.20, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.85, "rolling": 0.016, "drag": 0.0, "power_slide": 0.30},
+	"planks_wet": {"grip": 0.97, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.018, "drag": 0.0, "power_slide": 0.30},
 }
 
 @export_group("Lenkung")

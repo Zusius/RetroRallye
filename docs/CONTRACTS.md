@@ -241,6 +241,7 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - Probefahrt: `Career.test` hält Auto, Reifen und Zeiten nur im Speicher, `Rally.testing` ist währenddessen wahr (`Rally.driving` nicht). `Rally.off_board()` = keine Bestenliste, keine Ghosts, kein Netz. Strecke `k_probe`; `main.gd` führt über `_end_test()` zurück zur Reifenwahl.
 - Nach der letzten Etappe: `STANDING` → `PODIUM` → `PAPER` → `RECEIPT`. `settle()` legt alles dafür in `Career.last` ab, `event` ist ab dem Podest schon leer. `track/podium.gd` steht nur, solange die Seite offen ist (`main._update_podium()`), das echte Auto ist dann unsichtbar.
 - Pressefotos: `core/press.gd` rendert je Art (`crash`, `jump`, `drift`, `finish`) ein Einzelbild und legt es in `Career.moments` (nur im Speicher). `ui/newspaper.gd` wählt die Schlagzeile in `write()` und rastert das Foto. Getroffene Dinge erkennt er am Meta `thing` der festen Körper aus `track_builder.gd`; Sichtbares, das nicht aufs Foto soll, kommt auf Ebene 2.
+- Regionen: `RALLIES[..].region` (0 Heimat, 1 Küste), `BUILT_REGIONS`, `region_open()`, `FIELD` je Region. Karten und Orte stehen in `career_map.gd` (`home`, `coast`) und `career_pages.gd` (`REGION_PINS`, `REGION_PLACES`, `MAPS`).
 - Karrierezeiten gehen nicht in Bestenlisten und nicht ins Netz.
 
 ## Gelände auf mehreren Kernen
@@ -290,3 +291,12 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `GhostSystem.mode`: 0 aus, 1 eigener, 2 Gegner (`Settings.video.ghosts`). `name_tags()` liefert dem HUD Name, Farbe, Auto und Spur. `hud.gd` zeichnet daraus Pfeile, einen Namen und die Liste (`_paint_rivals()`) auf einer feineren `PixelCanvas` (`grid` 640x360).
 - `GhostRun.build_split()` rechnet die Zeit je Streckenmeter über mehrere Ticks verteilt aus, `ticks_at(dist)` liefert -1, solange die Stelle noch fehlt.
 - `Online.load_ghost(stage, entry, done)`: `GET /v1/ghost`, gemerkt bis zum Beenden, ausgepackt im Nebenthread. Kennt der Server den Aufruf noch nicht, fährt nur der eigene Ghost.
+
+## Küste
+
+- Etappen am Meer haben in den Etappendaten `sea` {side, level} und `zones` [[von m, bis m, Art]]. `scripts/track/coast.gd` macht daraus Uferlinie, Höhe, Bodenfarbe und Bewuchs (Werte je Art in `ZONES`); `Landscape` fragt nur an wenigen Stellen `coast` ab. Ohne `sea` ändert sich nichts, alte Strecken bleiben bitgleich.
+- Kulissen: `coast_props.gd` baut je Zone aus Klötzen (`coast_batch.gd` fasst sie zu wenigen Netzen zusammen), Bewegtes steht in `coast_life.gd` (Möwen, Leuchtfeuer, Wellen, Sperren am Rundkurs). Wasser: `sea.gdshader`.
+- Erzeugt werden die Etappen in `coast_stages.gd`. Die Art (`KINDS`) teilt sich den Namensraum mit den Arten in `career_stages.gd`: keinen Namen doppelt vergeben, sonst wird eine alte Strecke neu gewürfelt. Die Strecke läuft höchstens `MAX_HEADING` Grad quer zur Küste.
+- Eigene Fahrbahnen: fünfter Wert im `layout` (`sand`, `cobble`, `planks`), Physik in `Car.surfaces`. Untergrund an einer Stelle: `track.road_at(d)`. `junction = -1` = kein Abzweig.
+- Rundkurs: `lap` (Länge), `laps`, `lap_end` (Weiche zum Ziel). Die Lauflänge zählt über alle Runden weiter, gebaut wird nur einmal (`passed_twice()`); welche Runde gemeint ist, entscheidet `_this_lap()` nach dem bisherigen Weg des Autos.
+- Wetter nur für die Karriere: `wind` (trocken, Böen wie im Sturm) und `nacht` (Regen im Dunkeln). Nasse Zustände stehen in `Stages.WET`.

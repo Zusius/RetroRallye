@@ -10,11 +10,18 @@ const LOOK := {
 		"density": 0.88, "far": 1300.0, "sun": Color(0.80, 0.86, 0.95), "energy": 0.40, "ambient": 1.05},
 	"nebel": {"top": Color(0.25, 0.28, 0.31), "horizon": Color(0.25, 0.28, 0.31), "fog": Color(0.25, 0.28, 0.31),
 		"density": 1.0, "near": 4.0, "far": 58.0, "sun": Color(0.90, 0.93, 0.95), "energy": 0.10, "ambient": 0.9},
+	"wind": {"top": Color(0.33, 0.43, 0.55), "horizon": Color(0.66, 0.72, 0.76), "fog": Color(0.60, 0.67, 0.72),
+		"density": 0.62, "far": 2200.0, "sun": Color(0.96, 0.95, 0.92), "energy": 0.85, "ambient": 1.0},
+	"nacht": {"top": Color(0.05, 0.07, 0.13), "horizon": Color(0.13, 0.16, 0.22), "fog": Color(0.11, 0.14, 0.20),
+		"density": 0.92, "far": 900.0, "sun": Color(0.55, 0.65, 0.90), "energy": 0.16, "ambient": 0.75},
+	"moor": {"top": Color(0.40, 0.45, 0.43), "horizon": Color(0.40, 0.45, 0.43), "fog": Color(0.40, 0.45, 0.43),
+		"density": 1.0, "near": 6.0, "far": 76.0, "sun": Color(0.90, 0.95, 0.90), "energy": 0.22, "ambient": 1.1},
 	"sturm": {"top": Color(0.24, 0.28, 0.36), "horizon": Color(0.24, 0.28, 0.36), "fog": Color(0.24, 0.28, 0.36),
 		"density": 1.0, "near": 3.0, "far": 66.0, "sun": Color(0.86, 0.90, 1.0), "energy": 0.10, "ambient": 0.8},
 }
 
 var condition := "winter"
+var moor := false                  ## Nebel an der Küste: heller, grünlich, etwas mehr Sicht
 const WIND := 4.2                  ## stärkste Böe: seitliche Beschleunigung (m/s²)
 
 var track: Node3D
@@ -29,9 +36,12 @@ var _car: RigidBody3D
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if LOOK.has(condition):
-		_apply_look.call_deferred(LOOK[condition])
-	if condition == "regen":
+		_apply_look.call_deferred(LOOK["moor" if moor and condition == "nebel" else condition])
+	if condition in ["regen", "nacht"]:
 		_build_rain()
+	elif condition == "wind":
+		_build_gusts()
+		_build_wind_sound()
 	elif condition == "sturm":
 		_build_storm()
 
@@ -102,6 +112,9 @@ func _build_rain() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _wind_sound:
+		_wind_sound.volume_db = lerpf(-15.0, -2.0, _gust.length())
+		_wind_sound.pitch_scale = 0.9 + 0.35 * _gust.length()
 	if _rain == null:
 		return
 	var cam := get_viewport().get_camera_3d()
@@ -114,8 +127,6 @@ func _process(_delta: float) -> void:
 		_flakes.direction = blow.normalized()
 		_flakes.initial_velocity_min = 10.0 + 9.0 * _gust.length()
 		_flakes.initial_velocity_max = 16.0 + 12.0 * _gust.length()
-		_wind_sound.volume_db = lerpf(-15.0, -2.0, _gust.length())
-		_wind_sound.pitch_scale = 0.9 + 0.35 * _gust.length()
 
 
 ## Böen drücken das Auto zur Seite, abhängig nur vom Ort auf der Strecke.
@@ -136,7 +147,8 @@ func _physics_process(delta: float) -> void:
 	_car.apply_central_force(g * WIND * _car.mass * smoothstep(4.0, 16.0, speed))
 
 
-func _build_storm() -> void:
+## Seitenböen an festen Stellen, oben am Berg stärker
+func _build_gusts() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(track.def.seed) + 606
 	var d := 130.0
@@ -149,6 +161,19 @@ func _build_storm() -> void:
 			"power": rng.randf_range(0.55, 0.8) + 0.2 * smoothstep(20.0, 80.0, track.points[i].y)})
 		d += length + rng.randf_range(70.0, 160.0)
 
+
+func _build_wind_sound() -> void:
+	_wind_sound = AudioStreamPlayer.new()
+	_wind_sound.name = "WindSound"
+	_wind_sound.stream = _wind_loop()
+	_wind_sound.bus = &"Surface"
+	_wind_sound.volume_db = -15.0
+	_wind_sound.autoplay = true
+	add_child(_wind_sound)
+
+
+func _build_storm() -> void:
+	_build_gusts()
 	var flake := BoxMesh.new()          # kurze Striche in Flugrichtung
 	flake.size = Vector3(0.05, 0.30, 0.05)
 	var m := StandardMaterial3D.new()
@@ -176,13 +201,7 @@ func _build_storm() -> void:
 	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rain.visibility_aabb = AABB(Vector3(-60, -30, -60), Vector3(120, 60, 120))
 	add_child(_rain)
-	_wind_sound = AudioStreamPlayer.new()
-	_wind_sound.name = "WindSound"
-	_wind_sound.stream = _wind_loop()
-	_wind_sound.bus = &"Surface"
-	_wind_sound.volume_db = -15.0
-	_wind_sound.autoplay = true
-	add_child(_wind_sound)
+	_build_wind_sound()
 
 
 ## 4 s Windheulen: tiefes Rauschen plus ein wandernder, weicher Pfeifton. Nahtlos.

@@ -1,5 +1,5 @@
 extends Node
-## Die Karten der Karriere als kleines 3D-Modell: Weltkarte und Region Heimat.
+## Die Karten der Karriere als kleines 3D-Modell: Weltkarte, Region Heimat und Region Küste.
 ## Höhen, Farben und Bäume rechnet Land einmal im Hintergrund aus (prepare()), das Modell wird
 ## daraus gebaut und einmal in einen SubViewport gezeichnet. spots() sagt, wo ein Ort im Bild liegt.
 
@@ -9,8 +9,14 @@ const CELL := 3                      ## Kantenlänge der Dreiecke
 const VIEW := {
 	"world": {"tall": 40.0, "eye": Vector3(243, 455, 505), "aim": Vector3(243, 0, 137), "fov": 26.5},
 	"home": {"tall": 50.0, "eye": Vector3(240, 420, 480), "aim": Vector3(240, 0, 137), "fov": 25.5},
+	"coast": {"tall": 48.0, "eye": Vector3(240, 420, 512), "aim": Vector3(240, 0, 169), "fov": 24.5},   # weiter vorn: oben kein Kartenrand
 }
-const TOWNS := [[70, 108], [152, 86], [250, 88], [344, 186], [246, 176], [120, 176], [396, 94], [308, 110]]
+const TOWNS := {
+	"home": [[70, 108], [152, 86], [250, 88], [344, 186], [246, 176], [120, 176], [396, 94], [308, 110]],
+	"coast": [[78, 152], [138, 104], [238, 96], [252, 108], [340, 110], [406, 152], [240, 62], [150, 66]],
+}
+const LIGHTHOUSE := Vector2i(64, 214)   ## auf dem Kap der Küste
+const HARBOUR := Vector2i(248, 122)
 
 static var _lands := {}              ## Name -> Land, bleibt über Szenenwechsel erhalten
 static var _task := -1
@@ -18,10 +24,10 @@ static var _task := -1
 var _views := {}                     ## Name -> SubViewport
 
 
-## Rechnet beide Karten im Hintergrund; mehrfach aufrufen schadet nicht.
+## Rechnet alle Karten im Hintergrund; mehrfach aufrufen schadet nicht.
 static func prepare() -> void:
 	if _task < 0 and _lands.is_empty():
-		_lands = {"world": Land.new("world"), "home": Land.new("home")}
+		_lands = {"world": Land.new("world"), "home": Land.new("home"), "coast": Land.new("coast")}
 		_task = WorkerThreadPool.add_task(func() -> void:
 			for l: Land in _lands.values():
 				l.make(), false, "Karrierekarten")
@@ -80,18 +86,20 @@ func _model(l: Land) -> SubViewport:
 		_mesh(vp, _from_arrays(r[0]), m, Vector3.ZERO).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for leafy: bool in [false, true]:
 		_forest(vp, l, leafy)
-	if l.key == "home":
+	if TOWNS.has(l.key):
 		var wall := BoxMesh.new()
 		wall.size = Vector3(4, 3, 3.4)
 		var roof := PrismMesh.new()
 		roof.size = Vector3(4.6, 2.2, 4)
-		for t: Array in TOWNS:
+		for t: Array in TOWNS[l.key]:
 			for o: Vector2 in [Vector2(0, 0), Vector2(7, 2), Vector2(-6, 4), Vector2(2, 7)]:
 				var p := l.ground(t[0] + o.x, t[1] + o.y)
 				if p.y > 0.0:
 					_mesh(vp, wall, _mat(Color("e8e6e0")), p + Vector3.UP * 1.5)
 					_mesh(vp, roof, _mat(Color("b8402e")), p + Vector3.UP * 4.0)
 
+	if l.key == "coast":
+		_shore_marks(vp, l)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -58, 0)
 	sun.light_energy = 1.25
@@ -115,6 +123,29 @@ func _model(l: Land) -> SubViewport:
 	cam.look_at_from_position(VIEW[l.key].eye, VIEW[l.key].aim)
 	cam.make_current()
 	return vp
+
+
+## Leuchtturm am Kap und Boote im Hafen
+func _shore_marks(vp: SubViewport, l: Land) -> void:
+	var foot := l.ground(LIGHTHOUSE.x, LIGHTHOUSE.y)
+	foot.y = maxf(foot.y, 0.0)
+	for k in 3:
+		var c := CylinderMesh.new()
+		c.top_radius = 2.8 - k * 0.4
+		c.bottom_radius = 3.2 - k * 0.4
+		c.height = 6.5
+		_mesh(vp, c, _mat(Color("e8291c") if k % 2 else Color("f4f5f7")), foot + Vector3.UP * (3.0 + k * 6.5))
+	var lamp := BoxMesh.new()
+	lamp.size = Vector3(4.2, 3.6, 4.2)
+	_mesh(vp, lamp, _mat(Color("ffe27a")), foot + Vector3.UP * 21.5)
+	var hull := BoxMesh.new()
+	hull.size = Vector3(5, 1.6, 2)
+	var sail := PrismMesh.new()
+	sail.size = Vector3(0.4, 5, 3)
+	for k in 5:
+		var at := Vector3(HARBOUR.x - 16 + k * 8, 0.4, HARBOUR.y + 8 + (k % 2) * 7)
+		_mesh(vp, hull, _mat([Color("f4f5f7"), Color("e8291c"), Color("ffc81e")][k % 3]), at)
+		_mesh(vp, sail, _mat(Color("f4f5f7")), at + Vector3.UP * 3.4)
 
 
 static func _from_arrays(a: Array) -> ArrayMesh:
@@ -186,6 +217,10 @@ class Land:
 			[[92, 152], [150, 150], [222, 172]], [[150, 150], [186, 118], [240, 88]],
 			[[240, 88], [318, 82], [392, 64]], [[318, 82], [322, 124], [376, 164]],
 		],
+		"coast": [
+			[[72, 196], [68, 172], [78, 152], [104, 122], [138, 104], [186, 94], [238, 95], [288, 94], [340, 110], [380, 126], [406, 152], [418, 190]],
+			[[138, 104], [150, 66], [240, 60], [330, 68], [340, 110]], [[238, 95], [240, 60]], [[150, 66], [128, 34], [150, 14]], [[330, 68], [372, 44], [390, 16]],
+		],
 		"home": [
 			[[62, 100], [146, 78], [240, 80], [330, 78], [404, 84]],
 			[[404, 84], [418, 130], [398, 166], [350, 178], [236, 166], [112, 168], [58, 140], [62, 100]],
@@ -194,6 +229,7 @@ class Land:
 	}
 	const RIVERS := {
 		"world": [[[238, 92], [196, 118], [176, 150], [168, 206]], [[262, 92], [292, 140], [282, 178]], [[110, 110], [70, 140], [20, 170]]],
+		"coast": [[[196, 14], [208, 60], [262, 108], [262, 160]], [[96, 30], [112, 84], [66, 118]], [[420, 20], [404, 78], [366, 120]]],
 		"home": [
 			[[402, 40], [330, 62], [268, 66], [238, 92], [262, 118], [318, 126]], [[366, 148], [402, 172], [420, 200], [430, 236]],
 			[[20, 30], [90, 52], [120, 112], [178, 128], [186, 176], [150, 236]],
@@ -222,7 +258,7 @@ class Land:
 		_tall = VIEW[k].tall
 
 	func make() -> void:
-		_coast = _noise(5 if _world else 21, 0.018, 4)
+		_coast = _noise({"world": 5, "home": 21, "coast": 71}[key], 0.018, 4)
 		_hill = _noise(8, 0.02, 4)
 		_ridge = _noise(11, 0.022 if _world else 0.016, 4)
 		_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
@@ -232,7 +268,7 @@ class Land:
 		_wet.resize(W * H)
 		for y in H:
 			for x in W:
-				_h[y * W + x] = _world_height(x, y) if _world else _home_height(x, y)
+				_h[y * W + x] = _world_height(x, y) if _world else (_home_height(x, y) if key == "home" else _coast_height(x, y))
 		for r: Array in ROADS[key]:
 			roads.append(_curve(r, 7.0))
 		_clear_roads()
@@ -295,6 +331,30 @@ class Land:
 		if lake < 1.0:
 			return -0.12 * (1.0 - lake) - 0.01
 		return lerpf(v, 0.05, 1.0 - smoothstep(1.0, 1.9, lake))
+
+	## Große Bucht: links Klippen, in der Mitte Hafen und Strand, rechts Dünen, dahinter Moor und Berge
+	func _coast_height(x: int, y: int) -> float:
+		var n := _coast.get_noise_2d(x, y)
+		var f := _fine.get_noise_2d(x * 1.3, y * 1.3)
+		var bay := Vector2((x - 246) / 152.0, (y - 262) / 134.0).length()
+		var m := clampf((bay - 1.0) * 1.8 + n * 0.30 + f * 0.06, -1.0, 1.0)
+		for c: Array in [[304, 172, 17, 9], [326, 179, 6, 4], [186, 186, 8, 5]]:   # Inseln
+			m = maxf(m, (1.0 - Vector2((x - c[0]) / float(c[2]), (y - c[1]) / float(c[3])).length()) * 0.4 + f * 0.12)
+		if m <= 0.0:
+			return m
+		var cliff := smoothstep(200, 95, x) * smoothstep(60, 110, y)
+		var back := smoothstep(78, 12, y)          # nach oben hin Gebirge bis an den Rand
+		var ridge := pow(_ridge.get_noise_2d(x, y) * 0.5 + 0.5, 1.5)
+		var v := 0.035 + m * 0.09 + cliff * (0.15 * smoothstep(0.0, 0.05, m) + ridge * 0.22) + maxf(0.0, _hill.get_noise_2d(x, y)) * 0.17 \
+			+ back * (0.10 + ridge * 0.62) + ridge * 0.25 * smoothstep(440, 478, x) + ridge * 0.25 * smoothstep(40, 4, x)
+		if x > 340:
+			v += maxf(0.0, sin((x * 0.5 + y * 0.9) * 0.32 + f * 6.0)) * 0.05 * smoothstep(340, 390, x) * smoothstep(126, 156, y)
+		var bog := bog_at(x, y)
+		v = lerpf(0.05 + maxf(0.0, f) * 0.02, v, smoothstep(0.7, 1.2, bog))
+		return -0.05 if bog < 0.85 and f < -0.16 else v
+
+	func bog_at(x: int, y: int) -> float:
+		return Vector2((x - 238) / 66.0, (y - 62) / 19.0).length() + _coast.get_noise_2d(x, y) * 0.5
 
 	## Geschwungene Linie durch die Punkte, etwa alle 0,7 Bildpunkte ein Punkt
 	func _curve(c: Array, wobble: float) -> PackedVector2Array:
@@ -366,7 +426,7 @@ class Land:
 				var v := _h[y * W + x]
 				var dither: float = (BAYER[(y % 4) * 4 + x % 4] + 0.5) / 16.0 - 0.5
 				colors.set_pixel(x, y, _sea_color(x, y, v, dither) if v <= 0.0 else _ground_color(x, y, v, dither))
-		if not _world:
+		if key == "home":
 			_paint_fields()
 		for c: Array in RIVERS[key]:
 			for q in _curve(c, 9.0):
@@ -387,6 +447,8 @@ class Land:
 	func _ground_color(x: int, y: int, v: float, dither: float) -> Color:
 		var r := _region[y * W + x]
 		var n := _hill.get_noise_2d(x * 2.4 + 300.0, y * 2.4) * 0.5 + 0.5
+		if key == "coast":
+			return _coast_color(x, y, v, n, dither)
 		if r == 4:   # Wüste mit Dünen
 			if v < 0.055:
 				return Color("eac684")
@@ -399,6 +461,25 @@ class Land:
 		if v > 0.40 + dither * 0.1 and r != 3:
 			return _pick(["70747e", "7f838d", "9297a0"], n + dither * 0.3)
 		return _pick(GROUND[r], n * 0.9 + dither * 0.22 + v * 0.4)
+
+	func _coast_color(x: int, y: int, v: float, n: float, dither: float) -> Color:
+		if bog_at(x, y) < 0.95:
+			return _pick(["4f5a34", "5f6638", "74703e", "6a5a3a"], n + dither * 0.3)
+		if x > 345 + n * 30.0 and y > 126 and v < 0.17:
+			return _pick(["d8c284", "e4d096", "c8b476", "a8a860"], n * 0.8 + dither * 0.4)
+		var sea := INF
+		for o: Vector2i in [Vector2i(0, 5), Vector2i(4, 3), Vector2i(-4, 3), Vector2i(5, 0), Vector2i(-5, 0), Vector2i(0, 2), Vector2i(2, 0), Vector2i(-2, 0)]:
+			if _at(x + o.x, y + o.y) <= 0.0:
+				sea = minf(sea, Vector2(o).length())
+		if sea < 3.2 + n * 2.0 and v < 0.12:
+			return Color("e4d3a0") if n > 0.3 else Color("d6c28c")
+		if absf(_at(x, y + 2) - _at(x, y - 2)) + absf(_at(x + 2, y) - _at(x - 2, y)) > 0.10 or sea < 6.0 and v > 0.13:
+			return _pick(["54575f", "666a72", "7c8087", "93969b"], n * 0.7 + dither * 0.5 + 0.1)
+		if v > 0.62 + dither * 0.12:
+			return Color("eef2f6")
+		if v > 0.42 + dither * 0.1:
+			return _pick(["70747e", "7f838d", "9297a0"], n + dither * 0.3)
+		return _pick(["4a7a50", "5a8c56", "70a060", "88b068"], n * 0.9 + dither * 0.22 + v * 0.3)
 
 	func _paint_fields() -> void:
 		for y in range(128, 206):
@@ -443,8 +524,10 @@ class Land:
 					continue
 				if _fine.get_noise_2d(x * 1.1 + 40.0, y * 1.1) < [0.02, 0.10, -0.06, 0.06][r] - (0.0 if _world else 0.06):
 					continue
-				if not _world and Vector2((x - 240) / 74.0, (y - 166) / 40.0).length() < 1.0 and keep < 0.93:
+				if key == "home" and Vector2((x - 240) / 74.0, (y - 166) / 40.0).length() < 1.0 and keep < 0.93:
 					continue
+				if key == "coast" and keep < 0.88 and x > 340 and y > 122:
+					continue   # Dünen
 				var leafy := roll > 0.75 and r < 2
 				trees.append({"x": x, "y": y, "leafy": leafy, "size": (0.75 if _world else 1.15) * (0.8 + roll * 0.4),
 					"color": Color("6f9a3c") if leafy else Color(["2f6034", "33705a", "33583c", "c8d6de"][r]).lightened(roll * 0.1)})

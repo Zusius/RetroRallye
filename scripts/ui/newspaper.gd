@@ -14,7 +14,8 @@ const BAYER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 const CRASHES := {
 	"tree": ["%s UMARMT", "EINEN BAUM"], "hay": ["%s LANDET", "IM HEUBALLEN"], "rail": ["%s KÜSST", "DIE LEITPLANKE"],
 	"sign": ["%s RÄUMT", "SCHILDER AB"], "house": ["%s KLOPFT", "AN DIE TÜR"], "rock": ["%s GEGEN", "FELS: 0 ZU 1"],
-	"fence": ["%s SUCHT", "EINE ABKÜRZUNG"],
+	"fence": ["%s SUCHT", "EINE ABKÜRZUNG"], "crate": ["%s PACKT", "KISTEN AUS"], "box": ["%s ÖFFNET", "CONTAINER"],
+	"boat": ["%s WILL", "IN SEE STECHEN"], "hut": ["%s BUCHT", "STRANDHÜTTE"],
 }
 const HARD_CRASH := 11.0             ## m/s, ab da ist ein Einschlag eine Meldung wert
 const FAST_JUMP := 27.0              ## m/s beim Abheben
@@ -24,15 +25,15 @@ static var _source: Image            ## Foto, aus dem _photo gerastert ist
 static var _photo: ImageTexture
 
 
-## l = Career.last samt board, moments = Career.moments. Ergebnis: {lines, photo = Art des Bildes}
-static func write(l: Dictionary, moments: Dictionary, car: String, rally: String, is_final: bool) -> Dictionary:
+## l = Career.last samt board, moments = Career.moments, king_of = Region, wenn es das Finale war. Ergebnis: {lines, photo = Art des Bildes}
+static func write(l: Dictionary, moments: Dictionary, car: String, rally: String, king_of: String) -> Dictionary:
 	var place := int(l.place)
 	var crash: Dictionary = moments.get("crash", {})
 	var hard := float(crash.get("score", 0.0)) >= HARD_CRASH and CRASHES.has(crash.get("what", ""))
 	var list := []   # [Gewicht, Zeilen, Bild]
 	if place == 1:
-		if is_final:
-			list.append([120, ["KÖNIG DER", "HEIMAT: %s"], "finish"])
+		if king_of != "":
+			list.append([120, ["KÖNIG DER", king_of + ": %s"], "finish"])
 		if hard and float(l.worst) >= 0.6:
 			list.append([95, ["SCHROTTREIF", "ZUM SIEG"], "crash"])
 		if hard:

@@ -19,7 +19,7 @@ const START_MONEY := 1500
 ## Ruf-Punkte, ab denen das nächste Level beginnt
 const LEVELS := [0, 8, 20, 34, 50]
 const REGIONS := ["HEIMAT", "KÜSTE", "GEBIRGE", "NORDEN", "WÜSTE"]
-const BUILT_REGIONS := 1
+const BUILT_REGIONS := 2
 
 ## legs: [Etappe, Vorhersage, anderes Wetter, Wahrscheinlichkeit dafür]. Gewürfelt wird beim Losfahren.
 ## service = nach so vielen Etappen, pace = Faktor auf die Zeiten aller Gegner (unter 1 = schneller), final = erst nach FINAL_NEEDS Podestplätzen in der Region
@@ -45,6 +45,27 @@ const RALLIES := {
 	"heimatpokal": {"title": "HEIMATPOKAL", "km": 15, "fee": 800, "prize": 9000, "final": true,
 		"ground": "MATSCH, KEHREN, STRASSE", "text": "DAS FINALE: SCHLOSSBERG UND HEIMATRING",
 		"legs": [["k_teufelsgraben", "regen", "sommer", 0.25], ["k_schlossberg", "sommer", "regen", 0.25], ["k_heimatring", "sommer", "regen", 0.25]], "service": [1, 2]},
+	"kapfinster": {"title": "KAP FINSTER", "region": 1, "km": 14, "fee": 700, "prize": 7200,
+		"ground": "STRASSE, SCHOTTER, SEITENWIND", "text": "AN DER KLIPPE ENTLANG, BÖEN VON DER SEITE",
+		"legs": [["k_kapstrasse", "wind", "sommer", 0.25], ["k_windgrat", "wind", "regen", 0.25], ["k_moewenfels", "sommer", "wind", 0.5]], "service": [2]},
+	"klippenweg": {"title": "KLIPPENWEG", "region": 1, "km": 14, "fee": 800, "prize": 7800,
+		"ground": "SCHOTTER, KEHREN, ABGRUND", "text": "ENGE KEHREN, DANEBEN GEHT ES RUNTER",
+		"legs": [["k_steilufer", "sommer", "regen", 0.25], ["k_abbruchkante", "regen", "sommer", 0.25], ["k_schafweide", "wind", "sommer", 0.25]], "service": [1]},
+	"hafennacht": {"title": "HAFENNACHT", "region": 1, "km": 14, "fee": 800, "prize": 8000,
+		"ground": "PFLASTER, STRASSE, NACHT", "text": "NASSES PFLASTER ZWISCHEN KISTEN UND KRÄNEN",
+		"legs": [["k_fischmarkt", "nacht", "nacht", 0.0], ["k_containerkai", "nacht", "nacht", 0.0], ["k_werftstrasse", "nacht", "nacht", 0.0]], "service": [2]},
+	"teufelsmoor": {"title": "TEUFELSMOOR", "region": 1, "km": 15, "fee": 700, "prize": 7400,
+		"ground": "BOHLEN, MATSCH, NEBEL", "text": "GLATTE BRETTER, DANEBEN SUMPF",
+		"legs": [["k_nebelpfad", "nebel", "regen", 0.25], ["k_irrlicht", "nebel", "sommer", 0.0], ["k_torfstich", "regen", "nebel", 0.25]], "service": [2]},
+	"strandlauf": {"title": "STRANDLAUF", "region": 1, "km": 15, "fee": 600, "prize": 6500,
+		"ground": "SAND, STRASSE, DAMM", "text": "SCHNELL AM WASSER, GUT ZUM ANFANGEN",
+		"legs": [["k_badestrand", "sommer", "wind", 0.25], ["k_wellenweg", "wind", "sommer", 0.25], ["k_promenade", "sommer", "regen", 0.25]], "service": [2]},
+	"duenenjagd": {"title": "DÜNENJAGD", "region": 1, "km": 15, "fee": 700, "prize": 7000,
+		"ground": "SAND, KUPPEN, SPRÜNGE", "text": "WEICHER SAND UND VIEL LUFT UNTER DEN RÄDERN",
+		"legs": [["k_wanderduene", "sommer", "wind", 0.25], ["k_sandkuhle", "wind", "sommer", 0.25], ["k_strandhafer", "sommer", "regen", 0.25]], "service": [1]},
+	"kuestenpokal": {"title": "KÜSTENPOKAL", "region": 1, "km": 14, "fee": 1500, "prize": 15000, "final": true,
+		"ground": "ALLES, WAS DIE KÜSTE HAT", "text": "DAS FINALE: DAMM BEI FLUT, ZWEI RUNDEN IM HAFEN",
+		"legs": [["k_kuestenweg", "wind", "regen", 0.25], ["k_dammflut", "regen", "wind", 0.25], ["k_hafenrunde", "nacht", "nacht", 0.0]], "service": [1, 2]},
 }
 const FINAL_NEEDS := 3
 
@@ -72,13 +93,42 @@ const PAR := {
 	"k_hirschkehren:sommer": 194.3, "k_hirschkehren:regen": 209.5,
 	"k_gratweg:nebel": 217.8, "k_gratweg:sommer": 190.2,
 	"k_heimatring:sommer": 181.2, "k_heimatring:regen": 194.0,
+	# Küste: Rechnung aus pace.gd, am Bot geeicht
+	"k_kapstrasse:wind": 155.1, "k_kapstrasse:sommer": 155.1,
+	"k_windgrat:wind": 176.5, "k_windgrat:regen": 188.4,
+	"k_moewenfels:sommer": 158.8, "k_moewenfels:wind": 158.8,
+	"k_steilufer:sommer": 171.5, "k_steilufer:regen": 183.2,
+	"k_abbruchkante:regen": 188.0, "k_abbruchkante:sommer": 175.8,
+	"k_schafweide:wind": 156.4, "k_schafweide:sommer": 156.4,
+	"k_fischmarkt:nacht": 182.4,
+	"k_containerkai:nacht": 181.7,
+	"k_werftstrasse:nacht": 178.2,
+	"k_nebelpfad:nebel": 229.1, "k_nebelpfad:regen": 220.9,
+	"k_irrlicht:nebel": 231.2, "k_irrlicht:sommer": 208.1,
+	"k_torfstich:regen": 215.5, "k_torfstich:nebel": 223.0,
+	"k_badestrand:sommer": 148.0, "k_badestrand:wind": 148.0,
+	"k_wellenweg:wind": 143.9, "k_wellenweg:sommer": 143.9,
+	"k_promenade:sommer": 148.1, "k_promenade:regen": 158.3,
+	"k_wanderduene:sommer": 177.9, "k_wanderduene:wind": 177.9,
+	"k_sandkuhle:wind": 169.0, "k_sandkuhle:sommer": 169.0,
+	"k_strandhafer:sommer": 169.0, "k_strandhafer:regen": 169.5,
+	"k_kuestenweg:wind": 153.7, "k_kuestenweg:regen": 164.0,
+	"k_dammflut:regen": 181.1, "k_dammflut:wind": 168.1,
+	"k_hafenrunde:nacht": 195.5,
 }
-## Die Fahrer der Heimat sitzen selbst in Kleinwagen (pace.gd mit den Werten des Wiesels).
-const FIELD := 1.03
+## So schnell ist das Feld je Region: In der Heimat sitzen alle in Kleinwagen (pace.gd mit den Werten
+## des Wiesels), an der Küste in Autos wie dem Dachs mit etwas Tuning.
+const FIELD := [1.03, 1.005]
 
 ## Name und Können (Vielfaches der PAR-Zeit). Der erste ist der Rivale.
 const DRIVERS := [["M. KRANZ", 1.03], ["J. HOLM", 1.0], ["A. VETTER", 1.05], ["R. STAHL", 1.07], ["T. LINDE", 1.09],
 	["K. OTTER", 1.11], ["E. MOOR", 1.13], ["L. BERG", 1.16], ["S. BRANDT", 1.19], ["H. NAGEL", 1.23], ["P. RABE", 1.28]]
+## An der Küste fahren die Schnellsten etwas anderes
+const COAST_CARS := {
+	"M. KRANZ": ["luchs", {"body": "schwarz", "stripe": "gelb", "rim": "gold"}],
+	"J. HOLM": ["dachs", {"body": "weiss", "stripe": "blau", "rim": "weiss"}],
+	"A. VETTER": ["luchs", {"body": "grün", "stripe": "weiss", "rim": "weiss"}],
+}
 ## Ihre Autos auf dem Podest: [Modell, Optik]
 const DRIVER_CARS := {
 	"M. KRANZ": ["dachs", {"body": "schwarz", "stripe": "gelb", "rim": "gold"}],
@@ -154,9 +204,29 @@ static func missing(id: String) -> int:
 		return 0
 	var n := 0
 	for r: String in RALLIES:
-		if r != id and done(r) and int(results[r].place) <= 3:
+		if r != id and region_of(r) == region_of(id) and done(r) and int(results[r].place) <= 3:
 			n += 1
 	return maxi(FINAL_NEEDS - n, 0)
+
+
+static func region_of(id: String) -> int:
+	return int(RALLIES[id].get("region", 0))
+
+
+static func rallies_in(region: int) -> Array:
+	return RALLIES.keys().filter(func(id: String) -> bool: return region_of(id) == region)
+
+
+static func region_open(region: int) -> bool:
+	return region < BUILT_REGIONS and level() > region
+
+
+## Autos der Gegner auf dem Podest
+static func driver_cars(region: int) -> Dictionary:
+	var out := DRIVER_CARS.duplicate()
+	if region > 0:
+		out.merge(COAST_CARS, true)
+	return out
 
 
 static func done(id: String) -> bool:
@@ -207,7 +277,7 @@ static func start(id: String, loaner: bool, sponsor: int, tires: String) -> void
 		weather.append(l[2] if randf() < float(l[3]) else l[1])
 	moments = {}
 	event = {"rally": id, "loaner": loaner, "sponsor": sponsor, "worst": 0.0, "weather": weather, "tires": tires, "tires_for": 0,
-		"times": _roll_times(RALLIES[id].legs, weather, RALLIES[id].get("pace", 1.0))}
+		"times": _roll_times(RALLIES[id].legs, weather, float(RALLIES[id].get("pace", 1.0)) * FIELD[region_of(id)])}
 	_use_event()
 	Rally.start_new()
 	if not loaner:
@@ -262,7 +332,7 @@ static func _roll_times(legs: Array, weather: Array, pace := 1.0) -> Array:
 		var list := []
 		var out := false
 		for k in legs.size():
-			var s: float = PAR[legs[k][0] + ":" + weather[k]] * FIELD * pace * DRIVERS[i][1] * maxf(r.randfn(1.0, SPREAD), 0.96)
+			var s: float = PAR[legs[k][0] + ":" + weather[k]] * pace * DRIVERS[i][1] * maxf(r.randfn(1.0, SPREAD), 0.96)
 			if r.randf() < TROUBLE:
 				s += r.randf_range(8.0, 35.0)
 			out = out or (i > 0 and r.randf() < DROP_OUT)
@@ -285,7 +355,7 @@ static func choose_tires(sort: String) -> void:
 
 ## Vorhersage für eine Etappe: [Wort, Symbol]
 static func forecast(l: Array) -> Array:
-	var word: String = {"sommer": "TROCKEN", "regen": "REGEN", "nebel": "NEBEL"}[l[1]]
+	var word: String = {"sommer": "TROCKEN", "regen": "REGEN", "nebel": "NEBEL", "wind": "WIND", "nacht": "NACHT"}[l[1]]
 	if float(l[3]) >= 0.5:
 		return ["UNSICHER", "wechsel"]
 	return ["WOHL " + word if float(l[3]) > 0.0 else word, l[1]]
@@ -372,7 +442,7 @@ static func settle() -> void:
 		"power": power, "power_money": extra, "fee": 0 if event.loaner else int(def.fee), "loaner": event.loaner,
 		"points": points() - before, "level_up": level() > old_level, "money": money,
 		"board": list, "worst": event.worst, "duel": _duel()}
-	last["news"] = Newspaper.write(last, moments, "LEIHWAGEN" if event.loaner else String(Kit.CARS[car].title).get_slice(" ", 0), def.title, def.get("final", false))
+	last["news"] = Newspaper.write(last, moments, "LEIHWAGEN" if event.loaner else String(Kit.CARS[car].title).get_slice(" ", 0), def.title, REGIONS[region_of(event.rally)] if def.get("final", false) else "")
 	Rally.active = false
 	DirAccess.remove_absolute(rally_path)
 	save()

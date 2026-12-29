@@ -42,16 +42,19 @@ const PARTS := {
 ## Reifensorten: Grip gegenüber dem Serienreifen je Untergrund
 const TIRES := {
 	"schotter": {"title": "SCHOTTER", "text": "KANN ALLES EIN BISSCHEN",
-		"grip": {"gravel": 1.03, "gravel_wet": 1.02, "mud": 0.97, "mud_wet": 0.96, "asphalt": 0.97, "asphalt_wet": 0.97}},
+		"grip": {"gravel": 1.03, "gravel_wet": 1.02, "mud": 0.97, "mud_wet": 0.96, "asphalt": 0.97, "asphalt_wet": 0.97,
+			"cobble": 0.97, "cobble_wet": 0.97, "planks": 0.98, "planks_wet": 0.98}},
 	"matsch": {"title": "MATSCH", "text": "GROBE STOLLEN FÜR MATSCH UND NÄSSE",
 		"grip": {"gravel": 0.96, "gravel_wet": 1.0, "mud": 1.09, "mud_wet": 1.12, "asphalt": 0.91, "asphalt_wet": 0.95,
-			"gravel_snow": 1.03, "mud_snow": 1.06}},
+			"gravel_snow": 1.03, "mud_snow": 1.06, "sand": 1.05, "sand_wet": 1.05, "cobble": 0.92, "cobble_wet": 0.95, "planks": 0.95, "planks_wet": 1.0}},
 	"asphalt": {"title": "ASPHALT", "text": "KLEBT AUF DER STRASSE, SCHWIMMT IM MATSCH",
 		"grip": {"gravel": 0.93, "gravel_wet": 0.90, "mud": 0.82, "mud_wet": 0.78, "asphalt": 1.09, "asphalt_wet": 1.08,
-			"snow": 0.82, "snow_storm": 0.8, "snow_deep": 0.8, "gravel_snow": 0.85, "mud_snow": 0.8}},
+			"snow": 0.82, "snow_storm": 0.8, "snow_deep": 0.8, "gravel_snow": 0.85, "mud_snow": 0.8,
+			"sand": 0.86, "sand_wet": 0.86, "cobble": 1.07, "cobble_wet": 1.06, "planks": 1.03, "planks_wet": 1.01}},
 	"spikes": {"title": "SPIKES", "text": "NUR FÜR SCHNEE UND EIS",
 		"grip": {"gravel": 0.93, "gravel_wet": 0.95, "mud": 0.95, "mud_wet": 0.95, "asphalt": 0.84, "asphalt_wet": 0.86,
-			"snow": 1.16, "snow_storm": 1.18, "snow_deep": 1.12, "gravel_snow": 1.08, "mud_snow": 1.05}},
+			"snow": 1.16, "snow_storm": 1.18, "snow_deep": 1.12, "gravel_snow": 1.08, "mud_snow": 1.05,
+			"sand": 0.93, "sand_wet": 0.93, "cobble": 0.82, "cobble_wet": 0.84, "planks": 0.90, "planks_wet": 0.92}},
 }
 
 ## Werte, die mit dem Gewicht wachsen: So federt und bremst ein leichtes Auto wie ein schweres.

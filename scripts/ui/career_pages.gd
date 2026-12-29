@@ -19,17 +19,28 @@ const PAPER := Color("f4f5f7")
 
 ## Orte auf den Karten, in Kartenpunkten von career_map.gd
 const LANDS: Array[Vector2i] = [Vector2i(92, 150), Vector2i(222, 172), Vector2i(240, 88), Vector2i(392, 64), Vector2i(376, 164)]
-## Region Heimat: Name und Kennung in career.gd
-const PINS := [
+## Je Region Name und Kennung in career.gd
+const REGION_PINS := [[
+
 	["BIRKENTAL", "birkental"], ["FUCHSWALD", "fuchswald"], ["MÜHLBACH", "muehlbach"], ["HIRSCHBERG", "hirschberg"],
 	["SEEUFER", "seeufer"], ["ACKERSPRINT", "ackersprint"], ["HEIMATPOKAL", "heimatpokal"],
-]
+], [
+	["KAP FINSTER", "kapfinster"], ["KLIPPENWEG", "klippenweg"], ["TEUFELSMOOR", "teufelsmoor"], ["HAFENNACHT", "hafennacht"],
+	["STRANDLAUF", "strandlauf"], ["DÜNENJAGD", "duenenjagd"], ["KÜSTENPOKAL", "kuestenpokal"],
+]]
 ## Dieselbe Reihenfolge, am Ende die Garage
-const PLACES: Array[Vector2i] = [Vector2i(62, 100), Vector2i(146, 78), Vector2i(240, 80), Vector2i(404, 84),
-	Vector2i(350, 178), Vector2i(236, 166), Vector2i(112, 168), Vector2i(300, 104)]
+const REGION_PLACES: Array = [
+	[Vector2i(62, 100), Vector2i(146, 78), Vector2i(240, 80), Vector2i(404, 84), Vector2i(350, 178), Vector2i(236, 166), Vector2i(112, 168), Vector2i(300, 104)],
+	[Vector2i(78, 152), Vector2i(138, 104), Vector2i(212, 58), Vector2i(254, 112), Vector2i(340, 110), Vector2i(406, 152), Vector2i(72, 196), Vector2i(352, 64)],
+]
+const MAPS := ["home", "coast"]
 
 var menu: Node                       ## main_menu.gd
 var rally := "ackersprint"           ## auf der Karte gewählt
+var region := 0                      ## offene Region
+var pins: Array:
+	get:
+		return REGION_PINS[region]
 var loaner := false
 var sponsor := 0
 var note := ""                       ## kurze Meldung, z. B. zu wenig Geld
@@ -37,7 +48,7 @@ var garage := GaragePages.new()
 
 var _map := CareerMap.new()
 var _lands: Array[Vector2i] = []     ## Bildpunkte zu LANDS
-var _places: Array[Vector2i] = []    ## und zu PLACES
+var _places: Array[Vector2i] = []    ## und zu REGION_PLACES
 
 
 # --- Bedienen -----------------------------------------------------------------
@@ -55,7 +66,7 @@ func items(page: String) -> Array:
 		"WORLD":
 			return Career.REGIONS + ["NEU ANFANGEN", "ZURÜCK"]
 		"REGION":
-			return PINS.map(func(q: Array) -> String: return q[0]) + ["GARAGE", "KARTE"]
+			return pins.map(func(q: Array) -> String: return q[0]) + ["GARAGE", "KARTE"]
 		"ENTRY":
 			return ["AUTO", "SPONSOR", "REIFEN WÄHLEN", "ZURÜCK"]
 	return ["WEITER"]
@@ -70,7 +81,7 @@ func rect(page: String, i: int) -> Rect2:
 				return Rect2(_lands[i].x - 50, _lands[i].y - 25, 100, 40)
 			return Rect2(306 if i == 5 else 412, 245, 92 if i == 5 else 60, 17)
 		"REGION":
-			if i <= PINS.size():
+			if i <= pins.size():
 				return Rect2(_places[i].x - 32, _places[i].y - 21, 64, 34)
 			return Rect2(400, 249, 72, 18)
 		"ENTRY":
@@ -92,15 +103,18 @@ func opened(page: String) -> void:
 			_map.build("world")
 			_lands = _map.spots("world", LANDS)
 		"REGION":
-			_map.build("home")
-			_places = _map.spots("home", PLACES)
-			var i := PINS.map(func(q: Array) -> String: return q[1]).find(rally)
+			_map.build(MAPS[region])
+			_places = _map.spots(MAPS[region], REGION_PLACES[region])
+			var i := pins.map(func(q: Array) -> String: return q[1]).find(rally)
 			menu.sel = maxi(i, 0)
 			preview_requested.emit(Career.car_state, Career.kit())
 		"ENTRY":
 			if menu.sel == 0:   # sonst zurück von der Reifenwahl
 				loaner = not Career.can_pay(rally)
 			_show_car()
+		"PODIUM":
+			rally = Career.last.rally
+			region = Career.region_of(rally)
 		"PAPER", "RECEIPT":
 			garage.show_own()
 
@@ -112,6 +126,7 @@ func _show_car() -> void:
 ## Nach der Probefahrt zurück zur Reifenwahl, mit allem, was schon gewählt war
 func resume_test() -> void:
 	rally = Career.test.rally
+	region = Career.region_of(rally)
 	loaner = Career.test.loaner
 	sponsor = Career.test.sponsor
 	_show_car()
@@ -206,15 +221,16 @@ func activate(page: String, item: String) -> void:
 				Career.save()
 				menu._confirm = ""
 				menu._go(menu.Page.WORLD)
-			elif menu.sel < Career.BUILT_REGIONS:
+			elif Career.region_open(menu.sel):
+				region = menu.sel
 				menu._go(menu.Page.REGION)
 		"REGION":
 			if item == "KARTE":
 				back(page)
 			elif item == "GARAGE":
 				menu._go(menu.Page.GARAGE)
-			elif Career.missing(PINS[menu.sel][1]) == 0:
-				rally = PINS[menu.sel][1]
+			elif Career.missing(pins[menu.sel][1]) == 0:
+				rally = pins[menu.sel][1]
 				menu._go(menu.Page.ENTRY)
 		"ENTRY":
 			match item:
@@ -233,7 +249,7 @@ func back(page: String) -> void:
 		return
 	match page:
 		"WORLD": menu.menu_requested.emit()
-		"REGION": menu._go(menu.Page.WORLD)
+		"REGION": menu._go(menu.Page.WORLD, region)
 		"PODIUM", "PAPER", "RECEIPT": activate(page, "WEITER")
 		_: menu._go(menu.Page.REGION)
 
@@ -310,11 +326,12 @@ func _top(p: PixelCanvas, title: String, extra := "") -> void:
 func _paint_world(p: PixelCanvas) -> void:
 	p.g.draw_texture(_map.texture("world"), Vector2.ZERO)
 	var level := Career.level()
-	var finished := Career.RALLIES.keys().filter(func(id: String) -> bool: return Career.done(id)).size()
 	for i in LANDS.size():
 		var at := _lands[i]
 		var on: bool = i == menu.sel
-		var open := i < Career.BUILT_REGIONS
+		var open := Career.region_open(i)
+		var all := Career.rallies_in(i)
+		var finished := all.filter(func(id: String) -> bool: return Career.done(id)).size()
 		var title: String = Career.REGIONS[i]
 		var w := PixelCanvas.text_width(title, 2) + 12
 		p.box(at.x - 1, at.y - 6, 3, 8, p.INK)
@@ -322,7 +339,7 @@ func _paint_world(p: PixelCanvas) -> void:
 		p.box(at.x - w / 2, at.y - 24, w, 18, p.YELLOW if on else Color("26272e"))
 		p.text(title, at.x + 1, at.y - 21, 2, p.INK if on else (p.WHITE if open else p.GREY), false, 1)
 		p.box(at.x - 2, at.y + 1, 5, 2, p.YELLOW if on else p.WHITE)
-		var t := "%d/%d GEFAHREN" % [finished, Career.RALLIES.size()] if open else ("KOMMT BALD" if level > i else "AB RUF %d" % (i + 1))
+		var t := "%d/%d GEFAHREN" % [finished, all.size()] if open else ("KOMMT BALD" if level > i else "AB RUF %d" % (i + 1))
 		p.text(t, at.x + (0 if open else 5), at.y + 6, 1, p.WHITE, true, 1)
 		if not open:
 			var x := at.x - PixelCanvas.text_width(t, 1) / 2 - 3
@@ -342,15 +359,16 @@ func _paint_world(p: PixelCanvas) -> void:
 
 
 func _paint_region(p: PixelCanvas) -> void:
-	p.g.draw_texture(_map.texture("home"), Vector2.ZERO)
-	for i in PINS.size():
+	p.g.draw_texture(_map.texture(MAPS[region]), Vector2.ZERO)
+	for i in pins.size():
 		_pin(p, i)
 	_shop(p)
-	_top(p, "HEIMAT", "%d VON %d GEFAHREN" % [Career.RALLIES.keys().filter(func(id: String) -> bool: return Career.done(id)).size(), Career.RALLIES.size()])
+	var all := Career.rallies_in(region)
+	_top(p, Career.REGIONS[region], "%d VON %d GEFAHREN" % [all.filter(func(id: String) -> bool: return Career.done(id)).size(), all.size()])
 	p.box(0, 212, 480, 58, p.INK)
 	p.box(0, 212, 480, 2, p.YELLOW)
-	if menu.sel < PINS.size():
-		var id: String = PINS[menu.sel][1]
+	if menu.sel < pins.size():
+		var id: String = pins[menu.sel][1]
 		var def: Dictionary = Career.RALLIES[id]
 		p.text(def.title, 12, 219, 2, p.YELLOW)
 		p.text("%d ETAPPEN, %d KM" % [def.legs.size(), def.km], 24 + PixelCanvas.text_width(def.title, 2), 224, 1, p.WHITE)
@@ -363,22 +381,22 @@ func _paint_region(p: PixelCanvas) -> void:
 		var left := 4 - int(Career.results.get(id, {}).get("points", 0))
 		var need := Career.missing(id)
 		if need > 0:
-			p.text("ERST NOCH %d MAL AUFS PODEST IN DER HEIMAT" % need, 12, 260, 1, p.ORANGE)
+			p.text("ERST NOCH %d MAL AUFS PODEST IN DIESER REGION" % need, 12, 260, 1, p.ORANGE)
 		else:
 			p.text("BRINGT NOCH BIS ZU %d RUF" % left if left > 0 else "ALLES GEHOLT, ABER GELD GIBT ES", 12, 260, 1, p.GREEN if left > 0 else p.GREY)
-	elif menu.sel == PINS.size():
+	elif menu.sel == pins.size():
 		p.text("GARAGE", 12, 219, 2, p.YELLOW)
 		var cost := Career.repair_total()
 		p.text(Kit.CARS[Career.car].title + " IST HEIL" if cost == 0 else "SCHADEN FÜR %s REPARIEREN" % Career.money_text(cost), 12, 239, 1, p.GREEN if cost == 0 else p.ORANGE)
 	else:
 		p.text("WELTKARTE", 12, 219, 2, p.YELLOW)
 		p.text("ZURÜCK ZU DEN REGIONEN", 12, 239, 1, p.WHITE)
-	_button(p, "REGION", PINS.size() + 1)
+	_button(p, "REGION", pins.size() + 1)
 
 
 ## Fähnchen am Ort
 func _pin(p: PixelCanvas, i: int) -> void:
-	var id: String = PINS[i][1]
+	var id: String = pins[i][1]
 	var on: bool = i == menu.sel
 	var done := Career.done(id)
 	var open := Career.missing(id) == 0
@@ -390,7 +408,7 @@ func _pin(p: PixelCanvas, i: int) -> void:
 		p.text(str(Career.results[id].place), at.x + 8, at.y - 18, 1, p.INK, false, 1)
 	elif not open:
 		_lock(p, at.x + 7, at.y - 15, p.INK if on else p.GREY)
-	p.text(PINS[i][0], at.x, at.y + 4, 1, p.YELLOW if on else (p.WHITE if open else p.GREY), true, 1)
+	p.text(pins[i][0], at.x, at.y + 4, 1, p.YELLOW if on else (p.WHITE if open else p.GREY), true, 1)
 
 
 static func _lock(p: PixelCanvas, x: int, y: int, c: Color) -> void:
@@ -401,9 +419,9 @@ static func _lock(p: PixelCanvas, x: int, y: int, c: Color) -> void:
 
 
 func _shop(p: PixelCanvas) -> void:
-	var on: bool = menu.sel == PINS.size()
-	var x := _places[PINS.size()].x
-	var y := _places[PINS.size()].y
+	var on: bool = menu.sel == pins.size()
+	var x := _places[pins.size()].x
+	var y := _places[pins.size()].y
 	p.box(x - 12, y - 14, 25, 16, p.INK)
 	p.box(x - 11, y - 9, 23, 10, p.YELLOW if on else p.WHITE)
 	p.box(x - 11, y - 13, 23, 4, p.RED)
@@ -572,6 +590,8 @@ func _paint_paper(p: PixelCanvas) -> void:
 	if to > from:
 		var of := to - from
 		bar(p, 330, 122, pts - from, of, p.YELLOW, 13 if of <= 8 else 126 / of - 2)
+	if l.level_up and Career.region_open(level - 1):
+		p.text("%s IST JETZT OFFEN" % Career.REGIONS[level - 1], 330, 136, 1, p.GREEN)
 	p.text("BISHER BESSER GEFAHREN" if l.points == 0 and Career.results[l.rally].runs > 1 and Career.points_for(l.place) > 0 else "", 330, 136, 1, p.GREY)
 	_button(p, "PAPER", 0)
 

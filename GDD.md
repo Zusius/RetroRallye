@@ -170,7 +170,7 @@ Einstellbar in den Optionen:
 - Zeiten hängen an der Version des Generators, damit ein Update keine alten Zeiten verfälscht
 - Wer online mitmacht, steht auch dort in der Tagesliste: Alle fahren dieselbe Strecke
 
-### 5.4 Karriere (Kern, Garage und Region Heimat gebaut)
+### 5.4 Karriere (Kern, Garage, Heimat und Küste gebaut)
 
 Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regionen, Geld hält das Auto am Laufen und macht es besser. Ein Unfall soll wehtun, aber nie die Karriere beenden.
 
@@ -179,7 +179,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 | Ruf | Region | Rallyes | Etappen je Rallye | Bedingungen |
 |---|---|---|---|---|
 | 1 | Heimat (lokal) | 7 | 3 | Wald, Schotter, Landstraße |
-| 2 | Küste (regional) | 7 | 3 bis 4 | Regen, Matsch, Moor, Nebel |
+| 2 | Küste (regional, gebaut) | 7 | 3 | Klippen, Sand, Pflaster, Bohlen, Damm; Seitenwind, Nebel, Nacht im Hafen |
 | 3 | Gebirge (national) | 6 | 4 bis 5 | Pässe, Abhänge, anderes Wetter je Etappe |
 | 4 | Norden (international) | 5 | 5 bis 6 | Schnee, Eis, Sturm, Nacht |
 | 5 | Wüste (Marathon) | 5 | 6 bis 8 | Dünen, Geröll, Salzsee, Mittagshitze, Nacht, Sandsturm als schwere Variante. Kein Schnee |
@@ -246,7 +246,11 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 **Bauschritte**
 1. **Kern (gebaut):** Ruf, Geld, Gegnerzeiten, Leihwagen-Regel und drei kleine Rallyes (Birkental, Seeufer, Ackersprint), vorerst mit dem Falken, die Werkstatt als einfache Liste. Danach prüfen, ob es Spaß macht
 2. **Garage (gebaut):** Reparatur am Auto, Tuning, Optik, Startauto, Reifenwahl, Probefahrt, Podest, Zeitung, alle sieben Rallyes der Heimat. Der Heimatpokal öffnet nach drei Podestplätzen; Schlossberg und Heimatring sind eigens entworfen
-3. **Regionen und Wüste:** Küste, Gebirge, Norden, Wüstenlandschaft; neue Strecken auch in der Zeitjagd
+3. **Regionen und Wüste:** Küste (gebaut), Gebirge, Norden, Wüstenlandschaft; neue Strecken auch in der Zeitjagd (offen)
+   - **Küste**, ab Ruf 2: Kap Finster (Klippe, Seitenwind), Klippenweg (Kehren am Abgrund), Hafennacht (nasses Pflaster im Dunkeln), Teufelsmoor (Bohlen, Matsch, Nebel), Strandlauf (Sand, Damm), Dünenjagd (Sand, Sprünge) und das Finale Küstenpokal mit dem Damm bei Flut und zwei Runden im Hafen
+   - Neue Untergründe: Sand (weich, bremst), Kopfsteinpflaster (trocken griffig, nass glatt), Holzbohlen (nass sehr glatt)
+   - Wer ins Meer fällt, wird nach einem Moment zurückgesetzt und bekommt 5 s Strafe. Am Damm schlagen an festen Stellen Wellen über die Straße, dort sind die Reifen danach nass
+   - Preise 6.500 bis 15.000, das Feld fährt etwas schneller als in der Heimat
 4. **Finale:** Wüstenauto und Wüstenmarathon
 
 **Größte Risiken:** Das Gelände ist bisher um eine feste Straße gebaut, offene Wüste braucht neue Technik. Jedes neue Auto braucht eigenen Feinschliff am Fahrverhalten. Der Generator kennt bisher nur Wald, See und Berge. Neue Zeitjagd-Strecken muss auch der Server der Bestenliste kennen.

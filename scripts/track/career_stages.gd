@@ -6,6 +6,7 @@ extends RefCounted
 ## (career.gd). Dasselbe gilt für Änderungen am Generator in daily.gd.
 
 const Daily := preload("res://scripts/track/daily.gd")
+const CoastStages := preload("res://scripts/track/coast_stages.gd")
 
 const MIN_LENGTH := 4700.0
 const MAX_LENGTH := 5400.0
@@ -36,6 +37,28 @@ const LIST := {
 	"k_teufelsgraben": {"title": "TEUFELSGRABEN", "kind": "moor", "seed": 527},
 	"k_heimatring": {"title": "HEIMATRING", "kind": "ring", "seed": 100006},
 	"k_schlossberg": {"title": "SCHLOSSBERG", "kind": "schloss", "seed": 47},
+	# Küste, siehe coast_stages.gd
+	"k_kapstrasse": {"title": "KAPSTRASSE", "kind": "klippe", "seed": 4},
+	"k_windgrat": {"title": "WINDGRAT", "kind": "kehren", "seed": 26},
+	"k_moewenfels": {"title": "MÖWENFELS", "kind": "klippe", "seed": 14},
+	"k_steilufer": {"title": "STEILUFER", "kind": "kehren", "seed": 37},
+	"k_abbruchkante": {"title": "ABBRUCHKANTE", "kind": "kehren", "seed": 64},
+	"k_schafweide": {"title": "SCHAFWEIDE", "kind": "klippe", "seed": 24},
+	"k_fischmarkt": {"title": "FISCHMARKT", "kind": "hafen", "seed": 45},
+	"k_containerkai": {"title": "CONTAINERKAI", "kind": "hafen", "seed": 57},
+	"k_werftstrasse": {"title": "WERFTSTRASSE", "kind": "hafen", "seed": 92},
+	"k_nebelpfad": {"title": "NEBELPFAD", "kind": "sumpf", "seed": 3},
+	"k_irrlicht": {"title": "IRRLICHT", "kind": "sumpf", "seed": 6},
+	"k_torfstich": {"title": "TORFSTICH", "kind": "sumpf", "seed": 12},
+	"k_badestrand": {"title": "BADESTRAND", "kind": "strand", "seed": 2},
+	"k_wellenweg": {"title": "WELLENWEG", "kind": "strand", "seed": 6},
+	"k_promenade": {"title": "PROMENADE", "kind": "bucht", "seed": 28},
+	"k_wanderduene": {"title": "WANDERDÜNE", "kind": "duenen", "seed": 5},
+	"k_sandkuhle": {"title": "SANDKUHLE", "kind": "duenen", "seed": 9},
+	"k_strandhafer": {"title": "STRANDHAFER", "kind": "duenen", "seed": 14},
+	"k_kuestenweg": {"title": "KÜSTENWEG", "kind": "bucht", "seed": 45},
+	"k_dammflut": {"title": "DAMM BEI FLUT", "kind": "damm", "seed": 1},
+	"k_hafenrunde": {"title": "HAFENRUNDE", "kind": "runde", "seed": 1},
 	"k_probe": {"title": "PROBEFAHRT", "kind": "probe", "seed": 8},
 }
 
@@ -59,6 +82,8 @@ static func data(id: String) -> Dictionary:
 
 ## Ein Versuch; leer, wenn der Verlauf nicht passt. Die Startwerte in LIST passen beim ersten Mal.
 static func make(kind: String, start: int) -> Dictionary:
+	if kind in CoastStages.KINDS:
+		return CoastStages.make(kind, start)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(kind) + start
 	var g := _Long.new(r)

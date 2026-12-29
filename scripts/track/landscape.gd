@@ -8,6 +8,8 @@ extends RefCounted
 ##   bis Rand   grobes Raster, 50 m, mit Bergen (nur Kulisse)
 ## Eigener Zufallsgenerator: verändert nichts an der Strecke selbst.
 
+const Coast := preload("res://scripts/track/coast.gd")
+const CoastProps := preload("res://scripts/track/coast_props.gd")
 const MID := 10.0
 const MID_REACH := 290.0
 const FAR := 50.0
@@ -18,8 +20,8 @@ const SLOPE_REACH := 110.0        ## Bergstrecke: so weit wirken Straßenteile a
 const SLOPE_CELL := 40.0
 const SOLID_TREES := 24.0         ## Bäume bis zu diesem Abstand sind fest
 
-const C_FOREST := Color(0.27, 0.38, 0.19)
-const C_MEADOW := Color(0.40, 0.48, 0.24)
+var C_FOREST := Color(0.27, 0.38, 0.19)
+var C_MEADOW := Color(0.40, 0.48, 0.24)
 const C_SNOW := Color(0.90, 0.92, 0.97)
 const C_ROCK := Color(0.42, 0.42, 0.45)
 
@@ -46,6 +48,7 @@ var _samples := {}                ## Kachel -> [x, z, Höhe, rechts x, rechts z,
 var _tree_line := TREE_LINE
 var _lake := {}
 var _stream := {}
+var coast: Coast = null            ## nur Etappen am Meer (def.sea)
 
 
 func _init(builder: TrackBuilder) -> void:
@@ -58,6 +61,10 @@ func _init(builder: TrackBuilder) -> void:
 		e[0].frequency = e[1]
 		e[0].fractal_octaves = e[2]
 	_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	if tb.def.has("sea"):
+		coast = Coast.new(tb)
+		C_FOREST = Color(0.34, 0.44, 0.22)
+		C_MEADOW = Color(0.46, 0.53, 0.28)
 	_make_peaks()
 	_snow = tb._snow_ranges()
 	if tb.def.get("loop", false):
@@ -288,7 +295,7 @@ func open_height(px: float, pz: float, q: Dictionary) -> float:
 			if s.y > 0.0:
 				y -= 0.22 * near * (1.0 - smoothstep(8.0, 30.0, absf(s.x))) * out
 			y -= 1.0 * (1.0 - smoothstep(1.5, 5.0, absf(s.x))) * smoothstep(0.0, 8.0, x) * out
-	return y
+	return coast.shape(Vector2(px, pz), q, y, x) if coast else y
 
 
 ## Hügel und Berge, beginnen erst weit neben der Strecke.
@@ -309,11 +316,16 @@ func _distant(p: Vector2, d: float) -> float:
 
 
 func _height(px: float, pz: float, q: Dictionary) -> float:
-	return tb._terrain_height(px, pz, q) + _distant(Vector2(px, pz), q.dist)
+	var far := _distant(Vector2(px, pz), q.dist)
+	if coast:
+		far *= coast.inland(Vector2(px, pz), q)
+	return tb._terrain_height(px, pz, q) + far
 
 
 ## Bach (auch der Film auf der Fahrbahn) oder See
 func water_at(p: Vector3) -> bool:
+	if coast and coast.water_at(p):
+		return true
 	var p2 := _v2(p)
 	if not _stream.is_empty():
 		var s := _stream_pos(p2)
@@ -395,6 +407,8 @@ func ground_color(p: Vector2, q: Dictionary, h: float) -> Color:
 	meadow = lerpf(meadow, 0.85, _meadow_mix(q.along) * (1.0 - smoothstep(110.0, 200.0, q.dist)))
 	var c := C_FOREST.lerp(C_MEADOW, meadow)
 	c = c.lerp(C_ROCK, smoothstep(_tree_line - 30.0, _tree_line + 40.0, h + n * (25.0 if _slope else 60.0)))
+	if coast:
+		c = coast.ground(p, q, h, c)
 	c = c.lerp(C_SNOW, snow)
 	c.a = snow
 	return c
@@ -534,9 +548,15 @@ func _far_forest() -> void:
 					s.x = tb._terrain_height(p.x, p.y, q)
 			if _slope:
 				dens -= 0.9 * smoothstep(_tree_line - 35.0, _tree_line + 10.0, s.x)
-			if dens < 0.0 and rng.randf() > 0.05 or not _spot_ok(p):
+			if dens < 0.0 and rng.randf() > 0.05:
 				continue
-			_tree("far", Vector3(p.x, s.x - 0.8, p.y), rng.randf_range(0.75, 1.35), _snow_tree(p, s.y))
+			if coast:
+				var qc := tb.nearest(p.x, p.y)
+				if coast.sea_dist(p, qc) > -9.0 or rng.randf() > lerpf(coast.get_v("trees", qc.along), 0.7, smoothstep(90.0, 220.0, qc.dist)):
+					continue
+			elif not _spot_ok(p):
+				continue
+			_tree("snag" if coast and s.z < 90.0 and coast.get_v("snag", tb.nearest(p.x, p.y).along) > 0.5 else "far", Vector3(p.x, s.x - 0.8, p.y), rng.randf_range(0.75, 1.35), _snow_tree(p, s.y))
 		y += step
 	# Dahinter bis zur Baumgrenze: Baumgruppen
 	box = (_far.box as Rect2).grow(-650.0)
@@ -548,6 +568,8 @@ func _far_forest() -> void:
 			var p := Vector2(x + rng.randf_range(-17, 17), y + rng.randf_range(-17, 17))
 			x += step
 			var s := _sample(_far, p)
+			if coast and coast.sea_dist(p, tb.nearest(p.x, p.y)) > -25.0:
+				continue
 			if s.z < MID_REACH + 45.0 or s.x > _tree_line + rng.randf_range(-35, 25) or _dens.get_noise_2dv(p * 0.45) < -0.10:
 				continue
 			_tree("clump", Vector3(p.x, s.x - 2.5, p.y), rng.randf_range(0.9, 1.5), _snow_tree(p, s.y))
@@ -560,7 +582,7 @@ func _snow_tree(p: Vector2, snow: float) -> bool:
 
 
 func _spot_ok(p: Vector2) -> bool:
-	if _lake_dist(p) < 1.12:
+	if _lake_dist(p) < 1.12 or coast and coast.is_wet(p):
 		return false
 	for b: Array in _blocked:
 		if p.distance_to(b[0]) < float(b[1]):
@@ -582,6 +604,9 @@ func build_near() -> void:
 		_build_stream()
 	for e: Array in tb.def.houses:
 		_house(e)
+	if coast:
+		coast.build_water()
+		CoastProps.new(tb, coast, _meshes).build()
 	for e: Array in tb.def.props:
 		_prop(e)
 	for e: Array in tb.def.fences:
@@ -621,6 +646,8 @@ func _near_forest() -> void:
 					chance *= 0.45 if float(r[0]) < 20.0 else 0.22
 				if _slope:
 					chance *= 1.0 - 0.85 * smoothstep(_tree_line - 35.0, _tree_line - 10.0, tb.points[i].y)
+				if coast:
+					chance *= 0.0 if tb.passed_twice(d) else coast.get_v("trees", d) * 1.4
 				if rng.randf() > chance:
 					continue
 				var p := tb._point_at(d) + tb._right_at(i) * side * (tb.half_widths[i] + room + rng.randf_range(r[0], r[1])) \
@@ -643,6 +670,8 @@ func _near_forest() -> void:
 				elif roll < 0.50 + birch:
 					kind = "small"
 				elif roll < 0.53 + birch:
+					kind = "snag"
+				if coast and coast.get_v("snag", d) > rng.randf():
 					kind = "snag"
 				var solid := float(q.dist) < SOLID_TREES
 				_tree(kind, p, rng.randf_range(0.8, 1.25), _snow_tree(p2, 1.0 if q.get("stub", false) else tb.surface_mix(q.along, 45.0).r), solid)
@@ -847,6 +876,8 @@ func _verge() -> void:
 			for k in (1 if surf == "snow" else 3):
 				if surf == "snow" and rng.randf() > 0.35:
 					continue
+				if coast and (tb.passed_twice(d) or rng.randf() > coast.get_v("tufts", d)):
+					continue
 				var lat := tb.half_widths[i] + 1.15 + 9.0 * pow(rng.randf(), 1.8)
 				var p := tb._point_at(d) + tb._right_at(i) * side * lat + tb.forwards[i] * rng.randf_range(-1.0, 1.0)
 				var q := tb.nearest_any(p.x, p.z)
@@ -856,7 +887,11 @@ func _verge() -> void:
 				var kind := "tuft_dry" if surf == "snow" or rng.randf() < 0.12 else ("tuft_fern" if rng.randf() < 0.35 and not _is_meadow(d) else "tuft")
 				var s := rng.randf_range(0.65, 1.35)
 				var v := rng.randf_range(0.8, 1.1)
-				_add(kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), p), Color(v, v, v))
+				var tall := s
+				if coast and rng.randf() < coast.get_v("dry", d):
+					kind = "tuft_dry"
+					tall = s * (1.0 + coast.get_v("snag", d) * rng.randf())   # Schilf im Moor
+				_add(kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, tall, s)), p), Color(v, v, v))
 		d += 2.0
 
 

@@ -350,6 +350,9 @@ func _paint_time(p: PixelCanvas) -> void:
 	elif timer.penalty_ticks > 0:
 		p.text("STRAFE %s S" % _fmt_sec(timer.penalty_seconds()), 9, y, 1, p.RED, true)
 	_time_bottom = y + (19 if timer.penalty_ticks > 0 else 0)
+	if is_instance_valid(_track) and int(_track.get("laps")) > 1:
+		p.text("RUNDE %d/%d" % [_track.lap_at(_track._lap_hint), _track.laps], 9, _time_bottom + 2, 2, p.YELLOW, true)
+		_time_bottom += 18
 
 
 func _paint_progress(p: PixelCanvas) -> void:
@@ -454,6 +457,8 @@ func _paint_center(p: PixelCanvas) -> void:
 	elif is_instance_valid(_main) and _main.checkpoints and _main.checkpoints.missed_t > 0.0:
 		p.text("TOR VERPASST!", 240, 74, 2, p.RED, true, 1)
 		p.text("DURCH DIE FAHNEN FAHREN", 240, 93, 1, p.WHITE, true, 1)
+	elif is_instance_valid(_main) and "sunk_t" in _main and _main.sunk_t > 0.0:
+		p.text("INS WASSER GEFALLEN!", 240, 74, 2, p.RED, true, 1)
 	elif timer.state == StageTimer.State.READY and Rally.testing:
 		p.text("PROBEFAHRT", 200, 230, 2, p.YELLOW, true, 1)
 		p.text("ZÄHLT NICHT, SCHADEN KOSTET NICHTS", 200, 250, 1, p.WHITE, true, 1)

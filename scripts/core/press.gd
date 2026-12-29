@@ -16,7 +16,7 @@ const DRIFT_MIN := 28.0              ## Grad
 const DRIFT_TIME := 0.35
 ## Art des getroffenen Körpers (track_builder.gd) -> was in der Zeitung steht
 const THINGS := {"Trees": "tree", "HayBales": "hay", "Guardrail": "rail", "Signs": "sign", "Masts": "sign", "Building": "house",
-	"Boulders": "rock", "Rocks": "rock", "Fence": "fence"}
+	"Boulders": "rock", "Rocks": "rock", "Fence": "fence", "Crates": "crate", "Container": "box", "Crane": "sign", "Boat": "boat", "Hut": "hut"}
 
 var _car: RigidBody3D
 var _track: Node3D

@@ -24,6 +24,8 @@ const GRID := 2.5                 ## Rasterweite des Geländes
 const TERRAIN_REACH := 55.0       ## Gelände reicht so weit neben die Mittellinie
 const MAX_TREES := 290
 const SEED := 1986
+const FORK := 32.0                ## Rundkurs: so weit hinter der Weiche sind beide Wege kaum zu unterscheiden (m)
+const SPECIAL := ["sand", "cobble", "planks"]   ## Untergründe der Küste
 const TREE_MIN_EDGE_DIST := SHOULDER + 0.6   ## Mindestabstand Hindernis <-> Fahrbahnrand
 const HANG_SIDE := -1.0           ## Hangseite (links) im Schnee-Abschnitt, dort Leitplanke
 
@@ -57,6 +59,7 @@ var forwards := PackedVector3Array()    ## Tangente je Punkt (3D, normiert)
 var dists := PackedFloat32Array()       ## Lauflänge je Punkt
 var curvature := PackedFloat32Array()   ## Krümmung je Punkt (+ = links)
 var sample_surface := PackedStringArray()
+var sample_special := PackedStringArray()   ## "sand", "cobble", "planks" oder leer; steht als fünfter Wert im layout
 var segment_start := PackedFloat32Array()
 var sections: Array[Dictionary] = []    ## {surface, start_index, end_index, start_dist, end_dist}
 var tree_positions := PackedVector3Array()
@@ -98,6 +101,10 @@ var _noise: FastNoiseLite
 var _rng: RandomNumberGenerator
 var _gen: Node3D
 var _mats := {}
+var lap := 0.0                           ## Länge einer Runde, 0 = keine Runden
+var laps := 1
+var lap_end := 0.0                       ## ab hier verlässt die Strecke den Rundkurs zum Ziel
+var _lap_hint := 0.0                     ## Lauflänge des Autos im letzten Tick
 var _reserved: Array[Vector3] = []
 
 # --- Laufzeit: umfahrbare Pfosten/Hütchen und nachgebende Bäume/Masten/Schilder ---
@@ -131,9 +138,16 @@ func water_at(p: Vector3) -> bool:
 	return _land != null and _land.water_at(to_local(p))
 
 
+## Küste: Ist das Auto ins Meer gefallen?
+func sunk(p: Vector3) -> bool:
+	return _land != null and _land.coast != null and _land.coast.sunk(to_local(p))
+
+
 ## Tatsächlicher Untergrund für die Physik je nach Zustand. Fahrbahnen der
 ## Landstraße heißen im Layout immer "snow".
 func _real_surface(surface: String, road: bool) -> String:
+	if surface in SPECIAL:
+		return surface + "_wet" if condition in Stages.WET else surface
 	if condition == "sturm":
 		return {"snow": "snow_storm", "gravel": "gravel_snow", "mud": "mud_snow"}.get(surface, surface)
 	if snowy or surface == "":
@@ -141,7 +155,24 @@ func _real_surface(surface: String, road: bool) -> String:
 	var s := surface
 	if s == "snow":
 		s = "asphalt" if road else "mud"
-	return s + "_wet" if condition in ["regen", "nebel"] else s
+	return s + "_wet" if condition in Stages.WET else s
+
+
+## Untergrund der Fahrbahn bei Lauflänge d, so wie ihn das Auto spürt
+func road_at(d: float) -> String:
+	var i := _index_at(d)
+	return _real_surface(sample_special[i] if sample_special[i] != "" else sample_surface[i], true)
+
+
+## Rundkurs (def.lap = Länge einer Runde): Die Lauflänge zählt über alle Runden weiter, gebaut wird
+## die Straße nur einmal. true = dieser Teil liegt auf einem schon gebauten.
+func passed_twice(d: float) -> bool:
+	return lap > 0.0 and d >= lap - 0.01 and d < lap_end
+
+
+## Runde ab 1, auf der sich der Fahrer gerade befindet
+func lap_at(d: float) -> int:
+	return 1 if lap <= 0.0 else mini(int(maxf(d - start_dist, 0.0) / lap) + 1, laps)
 
 
 func get_length() -> float:
@@ -151,7 +182,21 @@ func get_length() -> float:
 ## Lauflänge (m) des nächstgelegenen Punktes der Mittellinie zu einer Weltposition.
 func project_distance(world_pos: Vector3) -> float:
 	var p := to_local(world_pos)
-	return _flat_curve.get_closest_offset(Vector3(p.x, 0.0, p.z))
+	return _this_lap(_flat_curve.get_closest_offset(Vector3(p.x, 0.0, p.z)))
+
+
+## Von den gleichwertigen Stellen aller Runden die, die zum bisherigen Weg des Autos passt
+func _this_lap(d: float) -> float:
+	# An der Weiche liegen Kurve und Zielgerade anfangs aufeinander: auch dort entscheidet der bisherige Weg
+	if lap <= 0.0 or d >= lap_end + FORK:
+		return d
+	var best := fposmod(d, lap)
+	var out := best
+	while best + lap < lap_end + FORK:
+		best += lap
+		if absf(best - _lap_hint) < absf(out - _lap_hint):
+			out = best
+	return out
 
 
 ## Transform auf der Mittellinie bei Lauflänge d (lokal, -Z = Fahrtrichtung, waagerecht).
@@ -170,6 +215,8 @@ func surface_at(d: float) -> String:
 func nearest(px: float, pz: float) -> Dictionary:
 	var q := Vector3(px, 0.0, pz)
 	var off := _flat_curve.get_closest_offset(q)
+	if lap > 0.0:
+		off = _this_lap(off)
 	var cp := _flat_curve.sample_baked(off)
 	var i := _index_at(off)
 	var f := forwards[i]
@@ -302,6 +349,7 @@ func build() -> void:
 		var weather := Weather.new()
 		weather.name = "Weather"
 		weather.condition = condition
+		weather.moor = def.has("zones") and def.zones.any(func(z: Array) -> bool: return z[2] == "moor")
 		weather.track = self
 		_gen.add_child(weather)
 	if not Engine.is_editor_hint():
@@ -319,6 +367,7 @@ func _compute_centerline() -> void:
 	dists.clear()
 	curvature.clear()
 	sample_surface.clear()
+	sample_special.clear()
 	segment_start.clear()
 	sections.clear()
 
@@ -327,6 +376,7 @@ func _compute_centerline() -> void:
 	var kd := PackedFloat32Array([0.0])
 	var kh := PackedFloat32Array([float(def.get("start_height", 0.0))])
 	sample_surface.append(layout[0][2])
+	sample_special.append(layout[0][4] if layout[0].size() > 4 else "")
 	curvature.append(0.0)
 	var x := 0.0
 	var z := 0.0
@@ -348,12 +398,17 @@ func _compute_centerline() -> void:
 			flat.append(Vector2(x, z))
 			dl.append(d)
 			sample_surface.append(seg[2])
+			sample_special.append(seg[4] if seg.size() > 4 else "")
 			curvature.append(kappa)
 		kd.append(d)
 		kh.append(seg[3])
 	total_length = d
 	finish_dist = float(def.get("finish_at", total_length - FINISH_BEFORE_END))
 
+	lap = float(def.get("lap", 0.0))
+	laps = int(def.get("laps", 1))
+	lap_end = float(def.get("lap_end", 0.0))
+	_lap_hint = 0.0
 	for i in flat.size():
 		dists.append(dl[i])
 		points.append(Vector3(flat[i].x, _hermite(dl[i], kd, kh), flat[i].y))
@@ -364,6 +419,8 @@ func _compute_centerline() -> void:
 
 	_heights_kd = kd
 	_heights_kh = kh
+	if lap > 0.0:
+		_close_lap()
 
 	# Flache Kurve für schnelle Nächster-Punkt-Abfragen (C++-seitig).
 	_flat_curve = Curve3D.new()
@@ -412,7 +469,8 @@ func _compute_centerline() -> void:
 	# Gesperrte Straßenfortsetzung geradeaus hinter dem Abzweig (ohne Wölbung,
 	# 3 mm unter der Etappenfahrbahn, damit diese im Überlappungsbereich oben liegt)
 	_stubs.clear()
-	_add_stub(segment_start[junction_segment], 1.0, junction_segment)
+	if junction_segment >= 0:
+		_add_stub(segment_start[junction_segment], 1.0, junction_segment)
 	# Einmündung: die Straße kommt von hinten, gespiegelter Abzweig am Kurvenende
 	if def.has("merge"):
 		_add_stub(segment_start[int(def.merge) + 1], -1.0, int(def.merge))
@@ -430,6 +488,22 @@ func _compute_centerline() -> void:
 
 var _heights_kd := PackedFloat32Array()
 var _heights_kh := PackedFloat32Array()
+
+
+## Alle Runden liegen exakt auf der ersten. Die Zielgerade taucht an der Weiche ein wenig unter die
+## Kurve, sonst flimmern die beiden Fahrbahnen ineinander.
+func _close_lap() -> void:
+	var n := 0
+	while dists[n] < lap - 0.01:
+		n += 1
+	var off := Vector3.ZERO
+	for i in range(n, points.size()):
+		if dists[i] < lap_end + 0.01:
+			off = points[i - n] - points[i]
+			points[i] = points[i - n]
+			forwards[i] = forwards[i - n]
+		else:
+			points[i] += off + Vector3.DOWN * 0.04 * (1.0 - smoothstep(30.0, 60.0, dists[i] - lap_end)) * smoothstep(0.0, 1.0, dists[i] - lap_end)
 
 
 ## Bereiche aus den Etappendaten in Lauflängen umgerechnet.
@@ -473,6 +547,8 @@ func _add_stub(along: float, dir: float, segment: int) -> void:
 
 
 func _use_stub(k: int) -> void:
+	if _stubs.is_empty():
+		return
 	stub_points = _stubs[k].points
 	_stub_curve = _stubs[k].curve
 	_stub_forward = _stubs[k].forward
@@ -649,11 +725,16 @@ func _build_materials() -> void:
 		"ground_forest": _tex_ground("forest"), "ground_mud": _tex_ground("mud"),
 		"ground_snow": _tex_ground("snow" if snowy else "forest"), "far_grain": Landscape.grain(self)}
 	for n: String in ["road", "ground"]:
-		_mats[n].set_shader_parameter("wet", {"regen": 1.0, "nebel": 0.55}.get(condition, 0.0))
+		_mats[n].set_shader_parameter("wet", {"regen": 1.0, "nebel": 0.55, "nacht": 1.0}.get(condition, 0.0))
 		_mats[n].set_shader_parameter("snow_cover", 0.0 if condition != "sturm" else (0.42 if n == "road" else 1.0))
 	for n: String in tex:
 		_mats.road.set_shader_parameter(n, tex[n])
 		_mats.ground.set_shader_parameter(n, tex[n])
+	if def.has("sea"):
+		_mats.ground.set_shader_parameter("tint_grain", 0.16)
+	for s: String in SPECIAL:
+		if s in sample_special:
+			_mats["road_" + s] = _special_road(s)
 	_mats["trunk"] = _mat(_tex_noise(16, Color(0.36, 0.25, 0.16), 0.10, 7))
 	_mats["crown"] = _mat(_tex_crown(false))
 	_mats["crown_snow"] = _mat(_tex_crown(snowy))
@@ -680,6 +761,55 @@ func _build_materials() -> void:
 	var under := _mat(_tex_ground("forest"))
 	under.albedo_color = Color(0.55, 0.6, 0.5)
 	_mats["under"] = under
+
+
+## Fahrbahn aus Sand, Pflaster oder Bohlen: überall dieselbe Textur, am Rand nicht ausgefranst
+func _special_road(kind: String) -> ShaderMaterial:
+	var m := (_mats.road as ShaderMaterial).duplicate() as ShaderMaterial
+	var tex := _tex_special(kind)
+	for n in ["tex_gravel", "tex_mud", "tex_snow", "tex_dirty"]:
+		m.set_shader_parameter(n, tex)
+	m.set_shader_parameter("own_edge", true)
+	return m
+
+
+func _tex_special(kind: String) -> ImageTexture:
+	var r := _px_rng(kind.length() * 7 + 3)
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var c: Color
+			match kind:
+				"cobble":
+					var row := y / 4
+					var xx := x + (row % 2) * 3
+					c = Color(0.36, 0.35, 0.36).lerp(Color(0.55, 0.52, 0.49), float((row * 37 + (xx / 6) * 91) % 17) / 17.0)
+					if y % 4 == 0 or xx % 6 == 0:
+						c = Color(0.20, 0.20, 0.21)
+					if x < 5 or x > 58:   # Bordstein
+						c = Color(0.50, 0.49, 0.47) if y % 8 else Color(0.25, 0.25, 0.25)
+				"planks":
+					var row := y / 5
+					c = Color(0.33, 0.26, 0.19).lerp(Color(0.50, 0.42, 0.32), float((row * 53) % 13) / 13.0)
+					if y % 5 == 0 and y < 64:
+						c = Color(0.10, 0.09, 0.08)
+					if x < 6 + (row * 7) % 4 or x > 57 - (row * 5) % 4:
+						c = Color(0.20, 0.22, 0.13)
+					elif x in [16, 17, 46, 47] and y % 5 == 2:   # Nägel
+						c = Color(0.18, 0.17, 0.17)
+				_:
+					c = Color(0.80, 0.69, 0.47)
+					if x in [17, 18, 19, 20, 43, 44, 45, 46]:
+						c = Color(0.66, 0.55, 0.36)
+					elif x < 6 or x > 57:
+						c = Color(0.84, 0.74, 0.52)
+					var roll := r.randf()
+					if roll < 0.12:
+						c = Color(0.88, 0.79, 0.58)
+					elif roll < 0.22:
+						c = Color(0.70, 0.60, 0.40)
+			img.set_pixel(x, y, _vary(c, r, 0.02))
+	return _img_tex(img)
 
 
 func _mat(tex: Texture2D, vertex_color := false) -> StandardMaterial3D:
@@ -887,8 +1017,10 @@ func _tex_ground(kind: String) -> ImageTexture:
 			base = Color(0.90, 0.92, 0.97)
 			spots = [Color(0.78, 0.83, 0.93), Color(1.0, 1.0, 1.0), Color(0.84, 0.88, 0.95)]
 		_:
-			base = Color(0.26, 0.38, 0.19)
+			base = Color(0.26, 0.38, 0.19) if not def.has("sea") else Color(0.33, 0.44, 0.21)
 			spots = [Color(0.34, 0.45, 0.22), Color(0.19, 0.28, 0.14), Color(0.38, 0.31, 0.18)]
+			if def.has("sea"):
+				spots = [Color(0.38, 0.49, 0.25), Color(0.29, 0.39, 0.19), Color(0.42, 0.47, 0.27)]
 	for y in 32:
 		for x in 32:
 			var c := base
@@ -945,7 +1077,9 @@ func _build_road() -> void:
 		var k := sample_surface[i]
 		if k == "snow" and dists[i] > _snow_b - DIRTY_LENGTH and dists[i] <= _snow_b:
 			k = "snow_dirty"
-		keys.append(k)
+		if sample_special[i] != "":
+			k = sample_special[i]
+		keys.append("" if passed_twice(dists[i]) else k)
 	var counter := {}
 	var s := 0
 	for i in range(1, points.size() + 1):
@@ -953,7 +1087,10 @@ func _build_road() -> void:
 			continue
 		var e := mini(i, points.size() - 1)
 		var key := keys[s]
-		var surf := sample_surface[s]
+		if key == "":
+			s = i
+			continue
+		var surf := sample_special[s] if key in SPECIAL else sample_surface[s]
 		var rights := PackedVector3Array()
 		for r in range(s, e + 1):
 			rights.append(_right_at(r))
@@ -962,7 +1099,7 @@ func _build_road() -> void:
 			mixes.append(surface_mix(dists[r]))
 		var mesh := _ribbon(points.slice(s, e + 1), rights, half_widths.slice(s, e + 1),
 			dists.slice(s, e + 1), mixes, CROWN)
-		mesh.surface_set_material(0, _mats.road)
+		mesh.surface_set_material(0, _mats.get("road_" + key, _mats.road))
 		counter[key] = int(counter.get(key, 0)) + 1
 		var body := _static_body("Road_%s_%d" % [key, counter[key]], surf)
 		body.set_meta("road", true)   # Grip gleicht sich hier beim Wechsel an (car.gd)
@@ -1186,6 +1323,10 @@ func _build_terrain() -> void:
 				tint[ix].a = to_far
 			if def.get("slope", false):
 				_land.bank_look(ix, px, pz, q, hgt, tint)
+			if _land.coast and to_far < 1.0:
+				var own := _land.coast.ground(Vector2(px, pz), q, hgt[ix], _land.C_FOREST.lerp(_land.C_MEADOW, 0.35))
+				if own.a > to_far:
+					tint[ix] = own
 		return [hgt, grp, tint, splat])
 	var hgt := PackedFloat32Array()
 	var grp := PackedByteArray()
@@ -1398,6 +1539,8 @@ func _build_gates() -> void:
 		var t := transform_at(s[0])
 		var span := half_widths[i] + SHOULDER + 1.0
 		gates.append({"dist": s[0], "xf": t, "span": span, "outer": 1.0 if s[1] > 0.0 else -1.0})
+		if passed_twice(s[0]):
+			continue   # die Fahnen stehen schon
 		for side: float in [-1.0, 1.0]:
 			var p := t * Vector3(side * span, 0.0, 0.0)
 			p.y = terrain_height_at(p.x, p.z)
@@ -1876,7 +2019,7 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 	while d < sr.y - DIRTY_LENGTH:
 		var i := _index_at(d)
 		for side: float in [-1.0, 1.0]:
-			if _in_park(d) or (side == HANG_SIDE and d > rail_a - 4.0 and d < rail_b + 4.0):
+			if passed_twice(d) or _in_park(d) or (side == HANG_SIDE and d > rail_a - 4.0 and d < rail_b + 4.0):
 				continue   # dort steht die Leitplanke
 			if _on_rail(d, side):
 				continue
@@ -1918,7 +2061,7 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 		if absf(seg[1]) < 30.0:
 			continue
 		var sd := segment_start[k] - 40.0
-		if sd < sr.x + 30.0 or sd > sr.y:
+		if sd < sr.x + 30.0 or sd > sr.y or passed_twice(sd):
 			continue
 		var i := _index_at(sd)
 		var side := 1.0
@@ -2647,6 +2790,8 @@ func _physics_process(delta: float) -> void:
 			_active_bend.remove_at(k)
 	if _car == null:
 		return
+	if lap > 0.0:
+		_lap_hint = 0.0 if _timer_node and _timer_node.state == StageTimer.State.READY else project_distance(_car.global_position)
 	for rec in _flags:
 		if float(rec.cool) <= 0.0:
 			var off := _flat(rec.pos - to_local(_car.global_position))
