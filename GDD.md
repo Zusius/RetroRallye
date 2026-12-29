@@ -59,7 +59,7 @@ Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
 - **Echtes Gewicht:** Das Auto hat spürbare Masse, Schwung und Gewichtsverlagerung beim Bremsen, Beschleunigen und Einlenken.
 - **Vereinfachte Physik:** Reifen und Fahrwerk sind nicht vollständig simuliert. Kleine Fehler werden verziehen, große nicht.
 - **Gas zieht um die Kurve:** Wer quer steht und Gas gibt, wird zur Fahrzeugnase hin gezogen, statt geradeaus weiterzurutschen.
-- **Driften ist der schnellere Weg (gebaut):** Wer eine Kurve sauber quer fährt, ist schneller durch als ohne Drift: Das Auto zieht mit Gas um die Kurve, und der Turbo bleibt unter Druck und schiebt am Kurvenausgang bis zu 1,8 s nach. Wer aneckt, verliert den Schub. Punkte gibt es dafür nicht, der Lohn ist die Zeit. Schlangenlinien auf der Geraden bringen nichts.
+- **Driften ist der schnellere Weg (gebaut):** Wer eine Kurve sauber quer fährt, ist schneller durch als ohne Drift: Das Auto zieht mit Gas um die Kurve, und der Turbo bleibt unter Druck und schiebt am Kurvenausgang bis zu 1,8 s leicht nach. Der Gewinn kommt aus dem Drehen, nicht aus Extra-Tempo: Quer stehende Räder bringen weniger Antrieb auf die Straße, in langsamen Kehren deutlich weniger. Wer aneckt, verliert den Schub. Punkte gibt es dafür nicht, der Lohn ist die Zeit. Schlangenlinien auf der Geraden bringen nichts.
 - **Drift muss gehalten werden:** Ein Drift entsteht durch Einlenken, Gewichtsverlagerung oder Handbremse und wird mit Gas und Gegenlenken kontrolliert.
 - **Untergründe fühlen sich unterschiedlich an:**
   - *Matsch:* träge, rutscht weit, das Auto „schwimmt“

@@ -153,11 +153,18 @@ var assists_used := Vector2.ZERO
 @export var power_slide_countersteer_deg: float = -4.0
 ## Quer mit Gas: Der Antrieb zieht das Auto zur Nase hin um die Kurve (m/s² bei Grip 1).
 ## slide_push beschleunigt entlang der Nase, slide_turn dreht nur die Flugrichtung mit.
-@export var slide_push: float = 1.5
+@export var slide_push: float = 0.8
 @export var slide_turn: float = 7.5
+## Quer stehende Räder bringen weniger Antrieb auf die Straße: Anteil, der bei langsamer Fahrt
+## (unter slide_slow_kmh) und bei schneller (über slide_fast_kmh) fehlt. slide_push und der Schub
+## danach wachsen im selben Bereich an, sonst schießt das Auto aus engen Kehren.
+@export_range(0.0, 0.8) var slide_loss_slow: float = 0.6
+@export_range(0.0, 0.8) var slide_loss_fast: float = 0.12
+@export var slide_slow_kmh: float = 45.0
+@export var slide_fast_kmh: float = 100.0
 ## Schub am Kurvenausgang: Quer mit Gas hält den Turbo unter Druck. Danach gibt es so viel mehr
 ## Drehmoment, je Sekunde Drift drift_kick_gain Sekunden lang, höchstens drift_kick_max.
-@export var drift_kick_torque: float = 0.22
+@export var drift_kick_torque: float = 0.15
 @export var drift_kick_gain: float = 0.7
 @export var drift_kick_max: float = 1.8
 ## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.
@@ -767,7 +774,7 @@ func _physics_process(delta: float) -> void:
 		var nose := (fwd_body - Vector3.UP * fwd_body.y).normalized()
 		var way := Vector3(vel.x, 0.0, vel.z).normalized()
 		var across := (nose - way * nose.dot(way)).normalized()
-		apply_central_force((nose * slide_push + across * slide_turn) * pull_w)
+		apply_central_force((nose * slide_push * _slide_speed() + across * slide_turn) * pull_w)
 
 	# --- Lenkhilfe: Uebersteuern daempfen ----------------------------------
 	# Mit gezogener Handbremse will der Fahrer das Heck bewusst rumwerfen -> Hilfe aus.
@@ -793,10 +800,15 @@ func _physics_process(delta: float) -> void:
 	_update_wheel_visuals(delta)
 
 
+## 0 = langsame Kehre, 1 = schneller Drift
+func _slide_speed() -> float:
+	return smoothstep(slide_slow_kmh, slide_fast_kmh, speed_kmh)
+
+
 ## Baut den Schub auf, solange das Auto mit Gas sauber quer steht, und gibt ihn danach frei.
 func _update_drift_kick(delta: float) -> void:
 	if is_drifting and is_grounded and absf(slip_angle_deg) < 75.0:
-		_drift_charge += input_throttle * delta
+		_drift_charge += input_throttle * _slide_speed() * delta
 		return
 	drift_kick = maxf(drift_kick - delta, 0.0)
 	if not is_drifting and _drift_charge > 0.0:
@@ -1484,6 +1496,8 @@ func _update_drivetrain(delta: float, fwd_speed: float, drive_input: float) -> f
 	var torque := max_torque * _sample_torque(engine_rpm) * lerpf(1.0 - turbo_share, 1.0, boost) * drive_input
 	if drift_kick > 0.0:
 		torque *= 1.0 + drift_kick_torque
+	if is_grounded and not _reversing:
+		torque *= 1.0 - lerpf(slide_loss_slow, slide_loss_fast, _slide_speed()) * smoothstep(8.0, 20.0, absf(slip_angle_deg))
 	# Motorschaden: weniger Leistung, unter Last kurze Zuendaussetzer
 	torque *= 1.0 - engine_power_loss * eng_dmg
 	is_misfiring = false

@@ -245,7 +245,7 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 
 ## Drift, Licht, Bild und Ton
 
-- Drift = Zeitvorteil, keine Punkte: `slide_push`/`slide_turn` in `car.gd` ziehen das Auto quer mit Gas zur Nase, danach gibt `_update_drift_kick()` je Sekunde Drift `drift_kick_gain` Sekunden Schub (`drift_kick_torque`, höchstens `drift_kick_max`). Anecken und Zurücksetzen löschen ihn.
+- Drift = Zeitvorteil, keine Punkte: `slide_push`/`slide_turn` in `car.gd` ziehen das Auto quer mit Gas zur Nase, danach gibt `_update_drift_kick()` je Sekunde Drift `drift_kick_gain` Sekunden Schub (`drift_kick_torque`, höchstens `drift_kick_max`). `slide_loss_slow`/`slide_loss_fast` nehmen im Querstehen Antrieb weg; Verlust, `slide_push` und Schub hängen zwischen `slide_slow_kmh` und `slide_fast_kmh` vom Tempo ab. Anecken und Zurücksetzen löschen ihn.
 - `car.gd`: Schlüssel `brake` in `surfaces` = Anteil des Grips für die Fußbremse. `front_grip_factor` nicht über 1,05: ab 1,1 bricht das Heck beim Lupfen über 90 km/h aus.
 - Baum, Mast, Schild (`bendable`): `_slip_past_pole()` schiebt das langsame Auto mit Gas daran vorbei, `_is_rehit()` verhindert neuen Schaden an derselben Stelle.
 - `car.set_lights(on, strength)`: Scheinwerfer, eingeschaltet von `main.gd` bei Regen, Nebel und Sturm.
