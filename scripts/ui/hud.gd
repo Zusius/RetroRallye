@@ -3,7 +3,7 @@ extends Control
 ##
 ## Gezeichnet wird im 480x270-Raster (pixel_canvas.gd), angezeigt auf 960x540.
 ## Bildschirmaufteilung (960x540):
-##   oben links   Etappenzeit, darunter Live-Abstand zum Ghost bzw. Bestzeit, Strafe
+##   oben links   Etappenzeit, darunter Live-Abstand zum Ghost bzw. Bestzeit, Strafe, Gegner mit Abstand
 ##   oben mittig  y 10-126   Beifahrer-Symbole                     (frei lassen)
 ##   y 148-202               "ZIEL!" bzw. "NEUSTART"-Balken
 ##   Mitte        y 204-492  Klapptafel mit Bestenliste            (frei lassen)
@@ -33,7 +33,7 @@ const RPM_POS := Vector2(421, 210)
 const RPM_FULL := 8000.0       ## Skalenende (Zahl 8)
 const BOOST_POS := Vector2(349, 236)
 const BOOST_FULL := 0.8        ## Zeigerstellung bei vollem Ladedruck (Beginn des roten Felds)
-const TAG_RANGE := 160.0       ## so weit weg steht noch ein Name über dem Ghost (m) ...
+const TAG_RANGE := 160.0       ## so weit weg steht noch ein Pfeil über dem Ghost (m) ...
 const TAG_RANGE_FOG := 50.0    ## ... bei Nebel und Sturm, sonst verrät er die Strecke
 const DAMAGE_KEYS := ["steering", "engine", "suspension", "body"]
 const DAMAGE_MIN := 0.02       ## darunter bleibt die Schadensanzeige weg
@@ -63,7 +63,9 @@ var _has_live_delta := false
 var _car_frac := 0.0
 var _ghost_frac := -1.0
 var _rival_fracs := []         ## [Anteil der Strecke, Farbe] je Gegner
-var _tags: Array = []          ## Namen über den Ghosts
+var _tags: Array = []          ## Gegner, die gerade mitfahren, siehe _update_rivals()
+var _named := ""               ## wessen Name über dem Auto steht
+var _time_bottom := 40         ## untere Kante der Zeiten links oben
 var _boost_shown := 0.0
 var _damage := {}
 var _damage_prev := {}
@@ -77,6 +79,12 @@ func _ready() -> void:
 		timer = StageTimer.new()
 		timer.name = "StageTimer"
 		add_child(timer)
+	var fine := PixelCanvas.new()   # Drei Viertel der üblichen Schriftgröße
+	fine.name = "Rivals"
+	fine.grid = Vector2i(640, 360)
+	fine.edge = PixelCanvas.THIN
+	fine.painter = _paint_rivals
+	add_child(fine)
 	var canvas := PixelCanvas.new()
 	canvas.name = "Pixels"
 	canvas.painter = _paint
@@ -145,15 +153,28 @@ func _update_progress() -> void:
 	var gn: Node3D = _ghosts.call("get_ghost_node")
 	if bool(_ghosts.call("own_visible")) and is_instance_valid(gn):
 		_ghost_frac = clampf((float(_track.call("project_distance", gn.global_position)) - a) / (b - a), 0.0, 1.0)
-	_tags = _ghosts.call("name_tags") if timer.state != StageTimer.State.FINISHED else []
-	for t in _tags:
-		if t.car != gn:
-			_rival_fracs.append([clampf((float(_track.call("project_distance", t.car.global_position)) - a) / (b - a), 0.0, 1.0), t.color])
+	_update_rivals(d, a, b)
 	if timer.state == StageTimer.State.RUNNING:
 		var gt := float(_ghosts.call("ghost_ticks_at", d))
 		if gt >= 0.0:
 			_has_live_delta = true
 			_live_delta = timer.total_ticks() - gt
+
+
+## Abstand zu jedem Gegner an dieser Stelle der Strecke; der vorderste steht oben.
+func _update_rivals(d: float, a: float, b: float) -> void:
+	if timer.state == StageTimer.State.FINISHED:
+		return   # Platz für die Bestenliste
+	for r: Dictionary in _ghosts.call("name_tags"):
+		var at := float(_track.call("project_distance", r.car.global_position))
+		_rival_fracs.append([clampf((at - a) / (b - a), 0.0, 1.0), r.color])
+		var t := {"name": r.name, "color": r.color, "car": r.car, "at": at, "ahead": at > d}
+		var ticks: float = r.run.ticks_at(d)
+		if timer.state == StageTimer.State.RUNNING and ticks >= 0.0:
+			t["gap"] = (timer.total_ticks() - ticks) / Engine.physics_ticks_per_second
+		_tags.append(t)
+	_tags.sort_custom(func(m: Dictionary, n: Dictionary) -> bool:
+		return m.gap > n.gap if m.has("gap") and n.has("gap") else m.at > n.at)
 
 
 func _update_boost(delta: float) -> void:
@@ -195,7 +216,6 @@ func _paint(p: PixelCanvas) -> void:
 	var park: Node3D = _track.get("service_park") if is_instance_valid(_track) else null
 	if park and Rally.driving and timer.state == StageTimer.State.FINISHED:
 		_paint_service_way(p)
-	_paint_tags(p)
 	_paint_time(p)
 	_paint_progress(p)
 	if timer.state != StageTimer.State.FINISHED:   # Platz fuer die Bestenliste
@@ -220,34 +240,62 @@ func _paint_service_way(p: PixelCanvas) -> void:
 		p.text("ZURÜCKSETZEN BRINGT DICH VOR DIE BOX", 240, 56, 1, p.WHITE, true, 1)
 
 
-## Namen über den Ghosts. Stehen Autos hintereinander, rücken die Namen übereinander.
-func _paint_tags(p: PixelCanvas) -> void:
-	if _tags.is_empty() or not is_instance_valid(_tags[0].car):
+## Gegner: Pfeil über jedem Ghost, nur der nächste vor mir trägt seinen Namen. Links alle mit Abstand.
+func _paint_rivals(p: PixelCanvas) -> void:
+	if _tags.is_empty():
+		_named = ""
 		return
-	var cam: Camera3D = _tags[0].car.get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	var scale_to := Vector2(PixelCanvas.GRID) / Vector2(cam.get_viewport().get_visible_rect().size)
+	var cam: Camera3D = _tags[0].car.get_viewport().get_camera_3d() if is_instance_valid(_tags[0].car) else null
+	if cam:
+		_paint_arrows(p, cam)
+	var y := roundi(_time_bottom * p.grid.y / float(PixelCanvas.GRID.y)) + 4
+	for t: Dictionary in _tags:   # vorne liegende zuerst, siehe _update_rivals
+		p.box(12, y - 1, 9, 9, p.INK)
+		p.box(13, y, 7, 7, t.color)
+		p.text(t.name, 25, y, 1, p.WHITE, true)
+		if t.has("gap"):
+			p.text(_fmt_gap(t.gap), 116, y, 1, p.GREEN if t.gap <= 0.0 else p.RED, true, 2)
+		y += 12
+
+
+func _paint_arrows(p: PixelCanvas, cam: Camera3D) -> void:
+	var scale_to := Vector2(p.grid) / Vector2(cam.get_viewport().get_visible_rect().size)
 	var reach := TAG_RANGE_FOG if Stages.condition in ["nebel", "sturm"] else TAG_RANGE
-	var used: Array[Rect2] = []
+	var seen: Array[Dictionary] = []
 	for t: Dictionary in _tags:
 		if not is_instance_valid(t.car):
 			continue
-		var at: Vector3 = t.car.get_global_transform_interpolated().origin + Vector3.UP * 1.5
+		var at: Vector3 = t.car.get_global_transform_interpolated().origin + Vector3.UP * 1.3
 		var away := cam.global_position.distance_to(at)
-		if away > reach or away < 6.0 or cam.is_position_behind(at):
+		if away > reach or away < 8.5 or cam.is_position_behind(at):
 			continue
 		var pos := (cam.unproject_position(at) * scale_to).round()
-		var w := PixelCanvas.text_width(t.name, 1)
-		var box := Rect2(pos.x - w / 2.0 - 1, pos.y - 9, w + 2, 9)
-		for u in used:
-			if box.intersects(u):
-				box.position.y = u.position.y - 9
-		if box.position.y < 64 or box.position.x < 2 or box.end.x > 462:
-			continue   # oben stehen die Ansagen, rechts die Streckenlinie
-		used.append(box)
-		used.sort_custom(func(m: Rect2, n: Rect2) -> bool: return m.position.y > n.position.y)
-		p.text(t.name, int(pos.x), int(box.position.y), 1, t.color, true, 1)
+		if pos.y > 92 and pos.x > 4 and pos.x < 616:   # oben stehen die Ansagen, rechts die Streckenlinie
+			# Wer den Namen hat, behält ihn, bis ein anderer deutlich näher ist: sonst flackert es
+			seen.append({"tag": t, "pos": pos, "away": away - (1.5 if t.name == _named else 0.0), "real": away})
+	seen.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.real > b.real)
+	var next := {}
+	for s in seen:
+		_arrow(p, s.pos, s.tag.color)
+		if s.tag.ahead and (next.is_empty() or s.away < next.away):
+			next = s
+	_named = next.tag.name if not next.is_empty() else ""
+	if _named != "":
+		_arrow(p, next.pos, next.tag.color)   # obenauf, damit Name und Pfeil zusammenpassen
+		p.text(_named, int(next.pos.x), int(next.pos.y) - 14, 1, next.tag.color, true, 1)
+
+
+func _arrow(p: PixelCanvas, tip: Vector2, c: Color) -> void:
+	p.box(tip.x - 5, tip.y - 5, 11, 2, p.INK)
+	for d in 5:
+		p.box(tip.x - 5 + d, tip.y - 4 + d, 11 - d * 2, 2, p.INK)
+	for d in 4:
+		p.box(tip.x - 3 + d, tip.y - 4 + d, 7 - d * 2, 1, c)
+
+
+## Abstand auf Zehntel, ab einer Minute nur noch grob
+func _fmt_gap(sec: float) -> String:
+	return "%s%.1f" % ["-" if sec <= 0.0 else "+", absf(sec)] if absf(sec) < 60.0 else ("-1 MIN" if sec < 0.0 else "+1 MIN")
 
 
 func _paint_time(p: PixelCanvas) -> void:
@@ -275,6 +323,7 @@ func _paint_time(p: PixelCanvas) -> void:
 			p.text(_penalty_text, 9, y, 2, p.RED, true)
 	elif timer.penalty_ticks > 0:
 		p.text("STRAFE %s S" % _fmt_sec(timer.penalty_seconds()), 9, y, 1, p.RED, true)
+	_time_bottom = y + (19 if timer.penalty_ticks > 0 else 0)
 
 
 func _paint_progress(p: PixelCanvas) -> void:

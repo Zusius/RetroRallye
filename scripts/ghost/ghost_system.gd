@@ -31,6 +31,7 @@ const Rally := preload("res://scripts/core/rally.gd")   # In der Rallye: kein Gh
 const FIELDS := ["px", "py", "pz", "qx", "qy", "qz", "qw", "steer", "spin_f", "spin_r"]
 const STRIDE := GhostRun.STRIDE
 const SAMPLE_TICKS := GhostRun.SAMPLE_TICKS
+const SPLIT_STEPS := 6                ## je Physik-Tick, damit fertig nach rund 2 s
 const DEFAULT_CAR_SCENE := "res://scenes/car/car.tscn"
 
 ## Spielername fuer neue Eintraege (spaeter Eingabe).
@@ -67,7 +68,6 @@ var _rec_wheels: Array[Node3D] = []   # Steer FL, Spin FL, Spin RL des Autos
 
 var _play := GhostRun.new()           # aktuell wiedergegebener Ghost
 var _play_tick: float = 0.0
-var _split := PackedFloat32Array()    # Ghost-Zeit (Ticks inkl. Strafe) je Streckenmeter
 var _play_active := false
 var _end_fade := 1.0
 var _pending_play: Dictionary = {}    # neuer Bestzeit-Ghost, wird beim naechsten Reset/Start uebernommen
@@ -119,6 +119,9 @@ func _physics_process(delta: float) -> void:
 		while (_rec.size() / STRIDE) * SAMPLE_TICKS <= t:
 			_append_sample()
 	_update_ghost(st, t, delta)
+	if is_instance_valid(_track) and not Rally.driving:
+		_play.build_split(_track, SPLIT_STEPS)
+		rivals.build_splits(_track, SPLIT_STEPS)
 
 
 func _process(_delta: float) -> void:
@@ -161,12 +164,9 @@ func rivals_visible() -> bool:
 	return ghost_enabled and mode == 2 and not Rally.driving
 
 
-## Namen über den Autos für das HUD: {name, color, car}. Der eigene Ghost heißt DU, sobald andere mitfahren.
+## Sichtbare Gegner für das HUD: {name, color, car, run}
 func name_tags() -> Array[Dictionary]:
-	var out := rivals.tags()
-	if not out.is_empty() and own_visible() and is_instance_valid(_ghost) and _end_fade > 0.0:
-		out.append({"name": "DU", "color": GhostCar.TINT, "car": _ghost})
-	return out
+	return rivals.tags()
 
 
 func ghost_world() -> Node3D:
@@ -215,38 +215,7 @@ func best_ticks() -> int:
 func ghost_ticks_at(dist: float) -> float:
 	if not has_ghost() or not is_instance_valid(_track):
 		return -1.0
-	if _split.is_empty():
-		_build_split()
-	var i := int(dist)
-	if i < 0 or i + 1 >= _split.size():
-		return -1.0
-	return lerpf(_split[i], _split[i + 1], dist - i)
-
-
-func _build_split() -> void:
-	var n := _play.count()
-	# Zuruecksetzer des Ghosts erkennen (Sprung), Strafe dort anrechnen
-	var jumps: Array[int] = []
-	var prev := _play.pos(0)
-	for i in range(1, n):
-		var q := _play.pos(i)
-		if q.distance_to(prev) > 4.0:
-			jumps.append(i)
-		prev = q
-	var last_t := 0.0
-	var last_d := 0.0
-	_split.append(0.0)
-	for i in range(0, n, 4):
-		var d := float(_track.call("project_distance", _play.pos(i)))
-		var t := float(i * SAMPLE_TICKS)
-		if not jumps.is_empty():
-			t += _play.penalty * jumps.filter(func(j: int) -> bool: return j <= i).size() / jumps.size()
-		if d <= last_d:
-			continue
-		while _split.size() <= int(d):
-			_split.append(lerpf(last_t, t, clampf((_split.size() - last_d) / (d - last_d), 0.0, 1.0)))
-		last_d = d
-		last_t = t
+	return _play.ticks_at(dist)
 
 
 # --- Anbindung --------------------------------------------------------------
@@ -441,7 +410,6 @@ func _adopt_pending() -> void:
 
 func _set_play(g: Dictionary) -> void:
 	_play = GhostRun.new(g)
-	_split = PackedFloat32Array()
 
 
 func _update_ghost(st: int, t: int, delta: float) -> void:

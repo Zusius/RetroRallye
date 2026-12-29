@@ -148,6 +148,11 @@ func update(tick: float, delta: float, fade_time: float) -> void:
 		r.run.pose(r.car, minf(tick, last))
 
 
+func build_splits(track: Node, steps: int) -> void:
+	for r in _list:
+		r.run.build_split(track, steps)
+
+
 func update_fade(cam: Camera3D, player: Node3D) -> void:
 	for r in _list:
 		var close := 1.0
@@ -163,6 +168,6 @@ func apply_alpha() -> void:
 		r.car.set_alpha_scale(r.fade if on else 0.0)
 
 
-## Für das HUD: Name, Farbe und Auto aller sichtbaren Gegner
+## Für das HUD: alle Gegner, die gerade mitfahren
 func tags() -> Array[Dictionary]:
 	return _list.filter(func(r: Dictionary) -> bool: return r.fade > 0.0) if get_parent().rivals_visible() else ([] as Array[Dictionary])

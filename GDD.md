@@ -129,7 +129,7 @@ Einstellbar in den Optionen:
 - Eine Etappe, frisches Auto, beliebig viele Versuche
 - Sofortiger Neustart per Tastendruck
 - **Ghost-Auto** der eigenen Bestzeit (blau)
-- **Ghosts anderer Spieler (gebaut):** Wer online angemeldet ist, fährt gegen bis zu drei andere aus der Online-Bestenliste, jeder in eigener Farbe und mit Namen über dem Auto. Es sind die nächsten vor der eigenen Bestzeit, damit immer jemand in Reichweite ist. Unter Optionen, Bild wählbar: aus, nur der eigene, Gegner. Gilt auch fürs Daily
+- **Ghosts anderer Spieler (gebaut):** Wer online angemeldet ist, fährt gegen bis zu drei andere aus der Online-Bestenliste, jeder in eigener Farbe. Nur der nächste vor einem trägt seinen Namen über dem Auto, die anderen einen kleinen Pfeil; links unter der Zeit stehen alle mit ihrem Abstand in Sekunden. Es sind die nächsten vor der eigenen Bestzeit, damit immer jemand in Reichweite ist. Unter Optionen, Bild wählbar: aus, nur der eigene, Gegner. Gilt auch fürs Daily
 - Schaden zählt nur für den aktuellen Lauf
 - Ergebnis: Etappen-Bestzeit für die Bestenliste
 

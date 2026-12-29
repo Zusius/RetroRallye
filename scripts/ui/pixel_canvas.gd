@@ -48,9 +48,13 @@ const FONT := {
 const OUTLINE := [Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1), Vector2(-1, 0), Vector2(1, 0),
 	Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1), Vector2(2, 1), Vector2(1, 2), Vector2(2, 2)]
 
+const THIN := [Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]
+
 static var _glyphs := {}
 
 var painter: Callable
+var grid := GRID            ## feiner für kleine Schrift, vor dem Einhängen setzen
+var edge: Array = OUTLINE   ## Rand bei text(outline)
 var g: Node2D
 var _vp: SubViewport
 
@@ -59,7 +63,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var vp := SubViewport.new()
-	vp.size = GRID
+	vp.size = grid
 	vp.transparent_bg = true
 	vp.disable_3d = true
 	vp.gui_disable_input = true
@@ -127,7 +131,7 @@ func text(t: String, x: int, y: int, s: int, c: Color, outline := false, align :
 	elif align == 2:
 		x -= text_width(t, s)
 	if outline:
-		for o: Vector2 in OUTLINE:
+		for o: Vector2 in edge:
 			_glyph_run(t, Vector2(x, y) + o, s, INK)
 	_glyph_run(t, Vector2(x, y), s, c)
 
