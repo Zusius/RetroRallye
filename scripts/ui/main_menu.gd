@@ -27,7 +27,7 @@ const Career := preload("res://scripts/core/career.gd")
 const CareerPages := preload("res://scripts/ui/career_pages.gd")
 
 enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME, ONLINE, VIDEO, WORK,
-	WORLD, REGION, ENTRY, RECEIPT, WORKSHOP }
+	WORLD, REGION, ENTRY, RECEIPT, GARAGE, LOOK, TIRES }
 
 const ITEMS := {
 	Page.MAIN: ["KARRIERE", "ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
@@ -52,7 +52,8 @@ const PART_NAMES := {"steering": "LENKUNG", "engine": "MOTOR", "suspension": "FE
 const PART_EFFECTS := {"steering": "ZIEHT ZUR SEITE", "engine": "WENIGER LEISTUNG", "suspension": "SCHWAMMIG",
 	"body": "NUR OPTIK"}
 ## Seiten, die career_pages.gd übernimmt
-const CAREER := {Page.WORLD: "WORLD", Page.REGION: "REGION", Page.ENTRY: "ENTRY", Page.RECEIPT: "RECEIPT", Page.WORKSHOP: "WORKSHOP"}
+const CAREER := {Page.WORLD: "WORLD", Page.REGION: "REGION", Page.ENTRY: "ENTRY", Page.RECEIPT: "RECEIPT", Page.GARAGE: "GARAGE",
+	Page.LOOK: "LOOK", Page.TIRES: "TIRES"}
 const COL_OFF := Color("34353d")
 const SHOWN_STAGES := 4        ## so viele Strecken passen auf die Seite, der Rest scrollt
 const COND_RECT := Rect2(0, 42, 170, 20)
@@ -530,6 +531,9 @@ func _input(event: InputEvent) -> void:
 			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_move(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 		return
+	if CAREER.has(page) and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and career.click(CAREER[page], m):
+		return
 	var hit := -1
 	for i in _rects.size():
 		if _rects[i].has_point(m):
@@ -539,7 +543,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		if sel != hit:
 			_confirm = ""
-		sel = hit
+			sel = hit
+			if CAREER.has(page):
+				career.hovered(CAREER[page])
 		if page == Page.OPTIONS and hit < VOLUME_KEYS.size() and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			_volume_at(hit, m.x)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -634,7 +640,7 @@ func _activate() -> void:
 		career.activate(CAREER[page], item)
 		return
 	if page == Page.STANDING and item == _next_label():
-		rally_leg_requested.emit()
+		_next_leg()
 		return
 	if item in ["REPARIEREN", "SO WEITER", "FERTIG"]:
 		# Wer mit ungenutzten Minuten losfahren will, bestätigt das
@@ -662,6 +668,8 @@ func _activate() -> void:
 			_ask_server(online.remove, func() -> void: _go(Page.ONLINE))
 		"KARRIERE":
 			Career.enter()
+			if Rally.active:
+				career.show_event_car()
 			_go(Page.RALLY if Rally.active else Page.WORLD)
 		"KASSENBON":
 			Career.close_event()
@@ -674,7 +682,7 @@ func _activate() -> void:
 		"STARTEN", "NEUE RALLYE":
 			Rally.start_new()
 			rally_leg_requested.emit()
-		"WEITERFAHREN": rally_leg_requested.emit()
+		"WEITERFAHREN": _next_leg()
 		"AUFGEBEN":
 			if page == Page.RALLY:   # Karriere, zwischen zwei Etappen
 				Career.abandon()
@@ -692,6 +700,14 @@ func _activate() -> void:
 		"NEUSTART": restart_requested.emit()
 		"HAUPTMENÜ": menu_requested.emit()
 		"ZURÜCK": _back()
+
+
+## Nächste Etappe; in der Karriere nach dem Service erst die Reifenwahl
+func _next_leg() -> void:
+	if Rally.career and Career.tires_due():
+		_go(Page.TIRES)
+	else:
+		rally_leg_requested.emit()
 
 
 func _volume_at(i: int, x: float) -> void:
@@ -767,7 +783,7 @@ func _paint(p: PixelCanvas) -> void:
 	if page == Page.BOARD:
 		_paint_board(p)
 		return
-	if CAREER.has(page) and page != Page.WORKSHOP:
+	if CAREER.has(page):
 		career.paint(p, CAREER[page])
 		return
 	if page == Page.STANDING and not Rally.career:
@@ -783,9 +799,7 @@ func _paint(p: PixelCanvas) -> void:
 	_band(p, 300, 312, p.YELLOW)
 	_band(p, 312, 317, p.WHITE)
 	_band(p, 317, 320, p.INK)
-	if page == Page.WORKSHOP:
-		career.paint(p, CAREER[page])
-	elif page == Page.STANDING:
+	if page == Page.STANDING:
 		career.paint_standing(p)
 	elif page == Page.OPTIONS:
 		_paint_options(p)
@@ -1020,7 +1034,12 @@ func _paint_rally(p: PixelCanvas) -> void:
 		var next := Rally.active and not Rally.service_due and i == Rally.legs.size()
 		var c := p.YELLOW if next else (p.GREY if done else p.WHITE)
 		p.text(str(i + 1), 16, y, 1, c)
-		p.text(Rally.leg_title(i), 28, y, 1, c)
+		if Rally.career and not done:   # nur die Vorhersage verraten
+			var l: Array = Career.RALLIES[Career.event.rally].legs[i]
+			p.text(Stages.title(l[0]), 28, y, 1, c)
+			p.text(Career.forecast(l)[0], 190, y, 1, p.GREY, false, 2)
+		else:
+			p.text(Rally.leg_title(i), 28, y, 1, c)
 		if done:
 			p.text(Leaderboard.format_ms(int(Rally.legs[i].ms)), 190, y, 1, c, false, 2)
 		y += 12

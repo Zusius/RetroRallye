@@ -20,6 +20,8 @@ signal damage_changed(damage: Dictionary)
 
 const WHEEL_NAMES: Array[String] = ["FL", "FR", "RL", "RR"]
 const MS_TO_KMH := 3.6
+const Kit := preload("res://scripts/car/car_kit.gd")
+const Look := preload("res://scripts/car/car_look.gd")
 
 # ---------------------------------------------------------------------------
 # Oeffentliche API (Contract)
@@ -313,6 +315,10 @@ var assists_used := Vector2.ZERO
 ## Motor: Leistungsverlust bei 1.0, Aussetzer ab engine_misfire_start.
 @export var engine_power_loss: float = 0.35
 @export var engine_misfire_start: float = 0.5
+## So viel empfindlicher ist der Motor bei Treffern (getunte Motoren, siehe car_kit.gd).
+@export var engine_fragility: float = 1.0
+## Klang: über 1 dreht der Motor hörbar heller (kleiner Motor), ändert nichts am Fahren.
+@export var engine_tone: float = 1.0
 ## Federung: Daempfungsverlust bei 1.0, Absacken der betroffenen Ecke (m), Unruhe (N).
 @export var suspension_damping_loss: float = 0.4
 @export var suspension_sag_max: float = 0.12
@@ -440,18 +446,94 @@ var _lamp_off_mat: StandardMaterial3D
 var _crack_node: MeshInstance3D
 var _smoke: CPUParticles3D
 var _smoke_level: int = 0
+## Karriere: Auto, Tuning, Reifen und Lack; leer = Falke im Serienzustand. Setzen mit set_kit().
+var kit := {}
+var _model := "falke"
+var _stock := {}                  # Serienwerte aller Felder, die ein Kit ändern kann
 var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = center_of_mass_offset
+	for p: String in Kit.TOUCHED:
+		var v: Variant = get(p)
+		_stock[p] = v.duplicate(true) if v is Dictionary else v
 	if custom_inertia != Vector3.ZERO:
 		inertia = custom_inertia
 	can_sleep = false
 	max_rpm = redline_rpm
 	rpm = idle_rpm
 	_static_load = mass * 9.8 / 4.0
+	_setup_wheels()
+	_setup_damage_visuals()
+	_reset_grace = RESET_GRACE_TIME
+
+
+## Auto der Karriere umbauen, {} = Falke im Serienzustand. Der Schaden bleibt, wie er ist;
+## bei einem anderen Modell danach set_damage_state() aufrufen.
+func set_kit(k: Dictionary) -> void:
+	kit = k
+	var model: String = k.get("car", "falke")
+	if model != _model:
+		_set_model(model)
+	var v := Kit.values(_stock, k)
+	for p: String in v:
+		set(p, v[p])
+	inertia = custom_inertia
+	max_rpm = redline_rpm
+	_static_load = mass * 9.8 / 4.0
+	_repaint()
+
+
+func _set_model(model: String) -> void:
+	_model = model
+	var lit := _lights != null
+	if lit:
+		set_lights(false)
+	var old := get_node("Visual")
+	old.name = "OldVisual"
+	old.queue_free()
+	remove_child(old)
+	var visual := (load(Kit.CARS[model].scene) as PackedScene).instantiate()
+	visual.name = "Visual"
+	add_child(visual)
+	# Stoßkörper im selben Verhältnis kleiner wie die Karosserie
+	var small := model == "wiesel"
+	var hull := (load("res://scenes/car/car.tscn") as PackedScene).instantiate()
+	var pts := ((hull.get_node("ChassisShape") as CollisionShape3D).shape as ConvexPolygonShape3D).points
+	hull.free()
+	for i in pts.size():
+		pts[i] *= Vector3(0.905, 1.0, 0.86) if small else Vector3.ONE
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = pts
+	($ChassisShape as CollisionShape3D).shape = shape
+	var cabin := BoxShape3D.new()
+	cabin.size = Vector3(1.3, 0.5, 1.7) if small else Vector3(1.4, 0.45, 1.8)
+	($CabinShape as CollisionShape3D).shape = cabin
+	($CabinShape as Node3D).position = Vector3(0, 0.4, 0.35) if small else Vector3(0, 0.35, 0.3)
+	_wheels.clear()
+	_setup_wheels()
+	_body_parts.clear()
+	_dents.clear()
+	_lamps_out.clear()
+	_smoke_level = 0
+	_setup_damage_visuals()
+	_update_damage_visuals()
+	if lit:
+		set_lights(true, _light_strength)
+
+
+func _repaint() -> void:
+	if not kit.is_empty():
+		Look.apply(get_node("Visual"), _model, kit.get("look", {}))
+		for l in _lamps_out:
+			(_body_parts[l]["node"] as MeshInstance3D).material_override = _lamp_off_mat
+	elif _body_parts.has("Hull") and (_body_parts["Hull"]["node"] as MeshInstance3D).material_override != null:
+		_set_model(_model)   # frisches Modell: Lack und ausgeblendete Teile sind wieder wie gebaut
+
+
+func _setup_wheels() -> void:
 	for n in WHEEL_NAMES:
 		var node := get_node("Visual/Wheels/" + n) as Node3D
 		var w := Wheel.new()
@@ -464,8 +546,6 @@ func _ready() -> void:
 		w.spin_node = node.get_node("Steer/Spin") as Node3D
 		_wheels.append(w)
 	_wheelbase = absf(_wheels[0].mount.z - _wheels[2].mount.z)
-	_setup_damage_visuals()
-	_reset_grace = RESET_GRACE_TIME
 
 
 func _input(event: InputEvent) -> void:
@@ -1118,7 +1198,7 @@ func _damage_from_impact(local_p: Vector3, impact: float, factor := 1.0) -> void
 	if z < -1.0:
 		if absf(x) < 0.45:
 			# vorne mittig: Motor + etwas Lenkung
-			damage["engine"] = minf(float(damage["engine"]) + sev, 1.0)
+			damage["engine"] = minf(float(damage["engine"]) + sev * engine_fragility, 1.0)
 			_add_steering(sev * 0.4, side)
 		else:
 			# vorne links/rechts: Lenkung + etwas Federung der Ecke
@@ -1287,6 +1367,8 @@ func _restore_body_visuals() -> void:
 		(rec["node"] as MeshInstance3D).material_override = null if n != "WindshieldCrack" else (rec["node"] as MeshInstance3D).material_override
 	_dents.clear()
 	_lamps_out.clear()
+	if not kit.is_empty():
+		_repaint()
 
 
 ## Scheinwerfer für Regen, Nebel und Sturm. Kaputte Zusatzlampen kosten Licht.
@@ -1312,7 +1394,7 @@ func set_lights(on: bool, strength := 1.0) -> void:
 	for e: Array in [[Vector3(-0.45, 0.05, -2.0), 19.0, 110.0, 1.0], [Vector3(0.45, 0.05, -2.0), 19.0, 110.0, 1.0],
 			[Vector3(0.0, 0.3, -1.95), 58.0, 45.0, 0.45]]:
 		var s := SpotLight3D.new()
-		s.position = e[0]
+		s.position = e[0] * Vector3(1.0, 1.0, 0.87 if _model == "wiesel" else 1.0)
 		s.rotation_degrees = Vector3(0.5 if float(e[3]) == 1.0 else -4.0, -4.0 * signf(s.position.x), 0.0)
 		s.spot_angle = e[1]
 		s.spot_range = e[2]
@@ -1324,7 +1406,7 @@ func set_lights(on: bool, strength := 1.0) -> void:
 		_lights.add_child(s)
 		_beams.append(s)
 		if float(e[3]) == 1.0:
-			_lights.add_child(_light_cone(e[0]))
+			_lights.add_child(_light_cone(s.position))
 	var tail := OmniLight3D.new()
 	tail.position = Vector3(0.0, -0.1, 3.1)
 	tail.omni_range = 3.0

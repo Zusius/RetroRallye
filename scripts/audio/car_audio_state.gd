@@ -33,6 +33,9 @@ func read_from(car: Object) -> void:
 	if "speed_kmh" in car: speed_kmh = float(car.speed_kmh)
 	if "rpm" in car: rpm = float(car.rpm)
 	if "max_rpm" in car: max_rpm = maxf(float(car.max_rpm), 2000.0)
+	if "engine_tone" in car:   # kleiner Motor klingt heller
+		rpm *= float(car.engine_tone)
+		max_rpm *= float(car.engine_tone)
 	if "gear" in car: gear = int(car.gear)
 	if "boost" in car: boost = float(car.boost)
 	if "input_throttle" in car: throttle = float(car.input_throttle)

@@ -87,6 +87,8 @@ func _ready() -> void:
 		_car().add_child(splash)
 		_car().set_lights(Stages.condition in ["regen", "nebel", "sturm"],
 			1.0 if Stages.condition == "sturm" else 1.9)   # nasser Asphalt schluckt Licht
+	if _car() and Rally.career and Rally.driving:
+		_car().set_kit(Career.event_kit())
 	checkpoints = Checkpoints.new()
 	checkpoints.name = "Checkpoints"
 	checkpoints.missed.connect(_on_gate_missed)
@@ -242,6 +244,8 @@ func open_main_menu() -> void:
 			Rally.clear()
 	Rally.driving = false
 	_rally_view = -1.0
+	if _car():
+		_car().set_kit({})
 	restart_stage()
 	_set_driving(false)
 	_park_for_menu()
@@ -444,7 +448,9 @@ func _setup_menu() -> void:
 	_menu.restart_requested.connect(start_stage)
 	_menu.resume_requested.connect(_resume)
 	_menu.menu_requested.connect(open_main_menu)
-	_menu.career.preview_requested.connect(func(state: Dictionary) -> void: _car().set_damage_state(state))
+	_menu.career.preview_requested.connect(func(state: Dictionary, kit: Dictionary) -> void:
+		_car().set_kit(kit)
+		_car().set_damage_state(state))
 	_menu.quit_requested.connect(get_tree().quit)
 	_menu.volume_changed.connect(_on_volume_changed)
 	_menu.assists_changed.connect(_apply_assists)

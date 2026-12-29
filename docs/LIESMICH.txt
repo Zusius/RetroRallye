@@ -50,9 +50,12 @@ Daily      Jeden Tag eine neue Strecke, für alle dieselbe.
 Rallye     Sechs Etappen, der Schaden bleibt. Zweimal geht es hinter dem
            Ziel direkt in den Service: 12 Minuten, die du verteilst.
 
-Karriere   Der Anfang ist da: Fahr in der Region Heimat drei kleine
-           Rallyes gegen elf Fahrer. Geld bringt dich weiter, Schaden
-           kostet. Ist das Konto leer, fährst du mit dem Leihwagen.
+Karriere   Du startest mit dem kleinen Wiesel und fährst in der Region
+           Heimat sieben Rallyes gegen elf Fahrer. In der Garage
+           reparierst, verbesserst und lackierst du dein Auto oder sparst
+           auf den Falken. Vor der Rallye und nach jedem Service wählst
+           du die Reifen; der Wetterbericht kann danebenliegen. Ist das
+           Konto leer, fährst du mit dem Leihwagen.
 
 An engen Kehren stehen Fahnentore: Fahr zwischen den Fahnen durch. Wer innen
 abkürzt, steht mit 5 Sekunden Strafe wieder davor.

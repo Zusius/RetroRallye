@@ -224,13 +224,17 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 
 ## Karriere
 
-- `scripts/core/career.gd` hält Ruf, Geld, Ergebnisse, Schaden am eigenen Auto und die laufende Rallye (`event`), gespeichert in `user://career.json`. Die Etappen selbst fährt `rally.gd`: `Career.enter()` setzt `Rally.career`, `plan`, `services`, `path` (`user://career_rally.json`) und `rival_legs`, `Rally.use_normal()` stellt auf die normale Rallye zurück (Hauptmenü, Menüpunkt Rallye). Deshalb überall `Rally.plan` und `Rally.services` benutzen; `LEGS` und `SERVICE_AFTER` gelten nur für die normale Rallye.
-- Gegner sind nur Zeiten: `_roll_times()` legt sie beim Losfahren für alle Etappen fest (`PAR` mal Können, Tagesform, Pannen, Ausfälle). `DRIVERS[0]` ist der Rivale und fällt nie aus.
+- `scripts/core/career.gd` hält Ruf, Geld, Ergebnisse, die eigenen Autos (`cars`, gefahren wird `car`; `car_state` ist der Schaden daran) und die laufende Rallye (`event`), gespeichert in `user://career.json`. Die Etappen selbst fährt `rally.gd`: `Career.enter()` setzt `Rally.career`, `plan`, `services`, `path` (`user://career_rally.json`) und `rival_legs`, `Rally.use_normal()` stellt auf die normale Rallye zurück (Hauptmenü, Menüpunkt Rallye). Deshalb überall `Rally.plan` und `Rally.services` benutzen; `LEGS` und `SERVICE_AFTER` gelten nur für die normale Rallye.
+- Gegner sind nur Zeiten: `_roll_times()` legt sie beim Losfahren für alle Etappen fest (`PAR` je Etappe und Wetter, mal `FIELD`, Können, Tagesform, Pannen, Ausfälle). `DRIVERS[0]` ist der Rivale und fällt nie aus.
 - `PAR` kommt aus `scripts/core/pace.gd` (Kurventempo aus Krümmung und Untergrund, geeicht an echten Bestzeiten). Dieselbe Rechnung verteilt die Zeit des Rivalen auf die Strecke, daraus zeigt `hud.gd` jeden Kilometer den Abstand. Ändern sich Strecken oder Fahrverhalten: `PAR` neu messen.
 - `Career.settle()` bucht sofort nach der letzten Etappe, Kassenbon und Endstand zeigen nur noch an. `abandon()` beim Aufgeben: Startgeld weg, Schaden bleibt.
 - Karriere-Etappen (`k_…`) stehen in `scripts/track/career_stages.gd` und entstehen mit den Bausteinen aus `daily.gd` aus festen Startwerten. Änderungen am Generator ändern auch sie.
-- Seiten in `scripts/ui/career_pages.gd` (`WORLD`, `REGION`, `ENTRY`, `RECEIPT`, `WORKSHOP`, dazu `paint_standing()`); `main_menu.gd` reicht Eingaben und Zeichnen durch.
+- Seiten in `scripts/ui/career_pages.gd` (`WORLD`, `REGION`, `ENTRY`, `RECEIPT`, dazu `paint_standing()`); `main_menu.gd` reicht Eingaben und Zeichnen durch.
 - Karten: `scripts/ui/career_map.gd` rechnet Gelände, Farben und Wald aus festen Startwerten (`prepare()` im Hintergrund, sobald das Hauptmenü offen ist) und zeichnet das 3D-Modell einmal in einen SubViewport. Orte stehen als Kartenpunkte in `career_pages.gd` (`LANDS`, `PLACES`), `spots()` liefert die Bildpunkte. Neue Straßen nur in `Land.ROADS` eintragen: `_clear_roads()` trägt alles ab, was sie aus Sicht der Kamera verdecken würde.
+- Autos: `scripts/car/car_kit.gd` enthält Autos, Tuningstufen und Reifen als Daten, `Car.set_kit(kit)` baut das Auto um. Ein leeres Kit ist der Falke im Serienzustand; nur `main.gd` (in der Karriere) und das Karrieremenü setzen etwas anderes, `open_main_menu()` setzt zurück. Neue Fahrwerte, die ein Kit ändern soll, in `TOUCHED` eintragen, mit dem Gewicht wachsende in `BY_MASS`. `set_kit()` kann den Knoten `Visual` austauschen: Verweise auf Teile und Räder danach neu holen.
+- Optik: `scripts/car/car_look.gd` färbt nach den Grundfarben der Modelle und den Teilenamen aus `tools/build_falke.gd`; `tools/build_wiesel.gd` erbt davon.
+- Wetter: `RALLIES[..].legs` nennt Vorhersage, anderes Wetter und dessen Wahrscheinlichkeit. Gewürfelt wird in `start()`, das Ergebnis steht in `event.weather` und wird vor der Etappe nicht verraten. Reifen: `tires_due()` und `choose_tires()`, gültig bis zum nächsten Service.
+- Garage, Optik und Reifenwahl: `scripts/ui/garage_pages.gd`, der Raum dahinter `garage_room.gd` (eigene 3D-Welt mit einer Kopie des echten Autos).
 - Karrierezeiten gehen nicht in Bestenlisten und nicht ins Netz.
 
 ## Gelände auf mehreren Kernen

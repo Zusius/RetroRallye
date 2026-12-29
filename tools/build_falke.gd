@@ -4,27 +4,28 @@ extends SceneTree
 ## Vorwaerts = -Z, Masse in Metern, Ursprung wie Car. Jedes Teil hat genau ein
 ## Material (der Ghost faerbt pro Teil um) und seinen Ursprung in der Teilmitte
 ## (daraus berechnet car.gd die Dellen). Von car.gd benutzte Namen: PodLamp1-4,
-## WindshieldCrack, Smoke, Wheels/<FL|FR|RL|RR>/Steer/Spin.
+## WindshieldCrack, Smoke, Wheels/<FL|FR|RL|RR>/Steer/Spin. Was car_look.gd umfärbt oder ausblendet,
+## steht dort. build_wiesel.gd erbt von hier und ändert Maße und einzelne Teile.
 
-const OUT := "res://scenes/car/falke_b8.scn"
-const W := 0.84            ## halbe Breite der Karosserie
-const NOSE := -2.0
-const TAIL := 1.98
+var OUT := "res://scenes/car/falke_b8.scn"
+var W := 0.84            ## halbe Breite der Karosserie
+var NOSE := -2.0
+var TAIL := 1.98
 ## Oberkante (z, y) von der Nase bis zum Heck
-const TOP := [Vector2(-1.98, 0.06), Vector2(-0.86, 0.14), Vector2(1.40, 0.16), Vector2(1.98, 0.14)]
+var TOP: Array = [Vector2(-1.98, 0.06), Vector2(-0.86, 0.14), Vector2(1.40, 0.16), Vector2(1.98, 0.14)]
 const SHOULDER := 0.045    ## so weit liegt die Seitenkante unter der Oberkante
 const FLOOR := -0.34
-const AXLES := [-1.3, 1.25]
+var AXLES: Array = [-1.3, 1.25]
 ## Radlauf (dz, y): Ausschnitt, Aussenkante der Verbreiterung, Auslauf in die Seite
-const ARCH := [Vector2(-0.42, FLOOR), Vector2(-0.42, -0.19), Vector2(-0.25, 0.01), Vector2(0.25, 0.01), Vector2(0.42, -0.19), Vector2(0.42, FLOOR)]
-const LIP := [Vector2(-0.47, FLOOR), Vector2(-0.47, -0.17), Vector2(-0.28, 0.045), Vector2(0.28, 0.045), Vector2(0.47, -0.17), Vector2(0.47, FLOOR)]
-const BLEND := [Vector2(-0.62, FLOOR), Vector2(-0.60, -0.12), Vector2(-0.38, 0.0), Vector2(0.38, 0.0), Vector2(0.60, -0.12), Vector2(0.62, FLOOR)]
-const FLARE_X := 0.95
+var ARCH := [Vector2(-0.42, FLOOR), Vector2(-0.42, -0.19), Vector2(-0.25, 0.01), Vector2(0.25, 0.01), Vector2(0.42, -0.19), Vector2(0.42, FLOOR)]
+var LIP := [Vector2(-0.47, FLOOR), Vector2(-0.47, -0.17), Vector2(-0.28, 0.045), Vector2(0.28, 0.045), Vector2(0.47, -0.17), Vector2(0.47, FLOOR)]
+var BLEND := [Vector2(-0.62, FLOOR), Vector2(-0.60, -0.12), Vector2(-0.38, 0.0), Vector2(0.38, 0.0), Vector2(0.60, -0.12), Vector2(0.62, FLOOR)]
+var FLARE_X := 0.95
 # Dachaufbau: unten / oben
-const CAB_Y := [0.13, 0.57]
-const CAB_X := [0.74, 0.59]
-const CAB_FRONT := [-0.86, -0.28]
-const CAB_REAR := [1.38, 0.94]
+var CAB_Y := [0.13, 0.57]
+var CAB_X := [0.74, 0.59]
+var CAB_FRONT := [-0.86, -0.28]
+var CAB_REAR := [1.38, 0.94]
 
 var mats := {}
 var body: Node3D
@@ -52,7 +53,7 @@ func _initialize() -> void:
 	var ps := PackedScene.new()
 	ps.pack(root_node)
 	var err := ResourceSaver.save(ps, OUT, ResourceSaver.FLAG_COMPRESS)
-	print("Falke B8: ", body.get_child_count(), " Teile, Speichern: ", error_string(err))
+	print(OUT, ": ", body.get_child_count(), " Teile, Speichern: ", error_string(err))
 	root_node.free()
 	quit(0 if err == OK else 1)
 

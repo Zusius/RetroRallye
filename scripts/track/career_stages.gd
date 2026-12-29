@@ -11,7 +11,8 @@ const MIN_LENGTH := 4700.0
 const MAX_LENGTH := 5400.0
 const RUN_OUT := 270.0               ## Platz hinter dem Ziel, dort steht vielleicht das Teamzelt
 
-## kind: "wald" Schotter, "moor" viel Matsch, "strasse" Landstraße, "berg" Kehren hinauf, "tal" Kehren hinunter
+## kind: "wald" Schotter, "moor" viel Matsch, "strasse" Landstraße, "berg" Kehren hinauf, "tal" Kehren hinunter,
+## "ring" und "schloss" = eigens entworfene Strecken des Heimatpokals
 const LIST := {
 	"k_hirschwald": {"title": "HIRSCHWALD", "kind": "wald", "seed": 25},
 	"k_kaltenmoor": {"title": "KALTENMOOR", "kind": "moor", "seed": 155},
@@ -22,6 +23,18 @@ const LIST := {
 	"k_kornfeld": {"title": "KORNFELD", "kind": "strasse", "seed": 226},
 	"k_muehlgrund": {"title": "MÜHLGRUND", "kind": "wald", "seed": 7},
 	"k_lerchenhang": {"title": "LERCHENHANG", "kind": "wald", "seed": 20},
+	"k_fuchsbau": {"title": "FUCHSBAU", "kind": "wald", "seed": 423},
+	"k_dachsgraben": {"title": "DACHSGRABEN", "kind": "moor", "seed": 501},
+	"k_eichenhain": {"title": "EICHENHAIN", "kind": "wald", "seed": 451},
+	"k_muehlbach": {"title": "AM MÜHLBACH", "kind": "strasse", "seed": 550},
+	"k_wehrbruecke": {"title": "WEHRBRÜCKE", "kind": "wald", "seed": 441},
+	"k_steinmuehle": {"title": "STEINMÜHLE", "kind": "tal", "seed": 1757},
+	"k_hochwald": {"title": "HOCHWALD", "kind": "wald", "seed": 468},
+	"k_hirschkehren": {"title": "HIRSCHKEHREN", "kind": "berg", "seed": 407},
+	"k_gratweg": {"title": "GRATWEG", "kind": "tal", "seed": 1303},
+	"k_teufelsgraben": {"title": "TEUFELSGRABEN", "kind": "moor", "seed": 527},
+	"k_heimatring": {"title": "HEIMATRING", "kind": "ring", "seed": 100006},
+	"k_schlossberg": {"title": "SCHLOSSBERG", "kind": "schloss", "seed": 47},
 }
 
 static var _cache := {}
@@ -51,6 +64,8 @@ static func make(kind: String, start: int) -> Dictionary:
 		"strasse": g.road()
 		"moor": g.moor()
 		"berg", "tal": g.hill(kind == "berg")
+		"ring": g.ring()
+		"schloss": g.castle()
 		_: g.forest()
 	var tr := Daily._trace(g)
 	if Daily._check(g, tr, MIN_LENGTH, MAX_LENGTH, RUN_OUT) != "":
@@ -96,6 +111,86 @@ class _Long extends Daily._Layout:
 		add(rnd(140.0, 170.0), 0.0, "snow", 0.0)
 		_road_part(r.randi_range(7, 10))
 		add(rnd(210.0, 250.0), 0.0, "snow", 0.0)
+
+	## Von allem etwas in fester Folge: Landstraße mit Kuppe, Waldslalom, Doppelsprung,
+	## Matschkessel mit Furt und Kehre, Schotterkehre, Schlussspurt durchs Dorf.
+	func ring() -> void:
+		var s := -1.0 if r.randf() < 0.5 else 1.0
+		add(140.0, 0.0, "snow")
+		for a: float in [45.0, -60.0, 50.0]:
+			add(rnd(95.0, 135.0), a * s, "snow", rnd(-1.0, 1.0))
+		add(rnd(90.0, 140.0), 0.0, "snow")
+		jumps.append(add(50.0, 0.0, "snow", 4.0))
+		add(65.0, 0.0, "snow", -4.0)
+		add(rnd(110.0, 140.0), -55.0 * s, "snow")
+		turn_off(s)
+		add(rnd(60.0, 90.0), 0.0, "gravel", -1.0)
+		for a: float in [-65.0, 60.0, -60.0, 65.0, -70.0]:   # Slalom
+			add(rnd(70.0, 85.0), a * s, "gravel", rnd(-1.0, 1.0))
+		jump("gravel")
+		jump("gravel")
+		add(rnd(90.0, 110.0), -60.0 * s, "gravel")
+		straight(120.0, 170.0, "gravel", 0.01)
+		add(rnd(75.0, 95.0), 70.0 * s, "gravel")
+		add(50.0, 0.0, "mud", -0.5)
+		for a: float in [80.0, -85.0]:
+			sharp.append(add(rnd(50.0, 60.0), a * s, "mud"))
+		ford = add(80.0, 0.0, "mud")
+		hairpins.append(add(60.0, 165.0 * s, "mud"))   # vom Hinweg weg
+		straight(80.0, 130.0, "mud", 0.01)
+		sharp.append(add(rnd(50.0, 60.0), -75.0 * s, "mud"))
+		straight(60.0, 110.0, "mud", 0.01)
+		for k in 3:
+			curve(85.0, 115.0, 45.0, 70.0, "gravel", 0.01)
+			straight(60.0, 120.0, "gravel", 0.01)
+		hairpins.append(add(rnd(60.0, 66.0), 155.0 * (1.0 if r.randf() < 0.5 else -1.0), "gravel"))
+		straight(100.0, 160.0, "gravel", 0.01)
+		jump("gravel")
+		for k in r.randi_range(2, 4):
+			curve(80.0, 115.0, 45.0, 70.0, "gravel", 0.015)
+			straight(50.0, 110.0, "gravel", 0.01)
+		add(60.0, 0.0, "gravel")
+		merge = add(40.0, -75.0, "gravel")
+		add(150.0, 0.0, "snow")
+		for k in 3:
+			curve(110.0, 150.0, 35.0, 60.0, "snow", 0.01)
+		add(240.0, 0.0, "snow")
+
+	## Fünf Kehren zum Schloss hinauf, Sprung am Tor, dann auf Schotter mit zwei Kehren hinunter.
+	func castle() -> void:
+		slope = true
+		up = true
+		add(135.0, 0.0, "snow")
+		var s := 1.0 if r.randf() < 0.5 else -1.0
+		add(85.0, -40.0 * s, "snow", 3.0)
+		for k in 6:
+			var l := rnd(112.0, 150.0)
+			ramps.append(add(l, 0.0, "snow", l * 0.09))
+			if k < 5:
+				turns.append(add(rnd(65.0, 70.0), rnd(158.0, 166.0) * s, "snow", 3.0))
+				s = -s
+		jumps.append(add(50.0, 0.0, "snow", 4.0))
+		add(85.0, 0.0, "snow", -5.0)
+		top = segs.size() - 1
+		curve(95.0, 115.0, 40.0, 50.0, "snow", 0.0)
+		add(75.0, 0.0, "snow", -4.0)
+		turn_off(side(80.0))
+		for k in 2:
+			for i in r.randi_range(3, 4):
+				var l := rnd(80.0, 105.0)
+				var a := rnd(45.0, 65.0)
+				add(l, a * side(a), "gravel", -l * 0.055)
+				l = rnd(60.0, 110.0)
+				add(l, 0.0, "gravel", -l * 0.055)
+			var l2 := rnd(64.0, 70.0)
+			hairpins.append(add(l2, rnd(150.0, 162.0) * side(155.0), "gravel", -2.0))
+			add(rnd(90.0, 130.0), 0.0, "gravel", -4.0)
+		jump("gravel")
+		for i in r.randi_range(3, 6):
+			curve(80.0, 110.0, 40.0, 65.0, "gravel", 0.0)
+			straight(60.0, 100.0, "gravel", 0.0)
+		more = false
+		finish()
 
 	func _road_part(n: int) -> void:
 		var crest := r.randi_range(2, n - 1)

@@ -231,12 +231,9 @@ func _bind() -> void:
 			_timer.connect("run_reset", _on_run_reset)
 	if not is_instance_valid(_car):
 		_car = get_tree().get_first_node_in_group("player_car") as Node3D
-		_rec_wheels.clear()
-		if _car:
-			var wheels := _car.find_child("Wheels", true, false)
-			if wheels:
-				for p in ["FL/Steer", "FL/Steer/Spin", "RL/Steer/Spin"]:
-					_rec_wheels.append(wheels.get_node_or_null(p) as Node3D)
+		_find_wheels()
+	elif _rec_wheels.size() == 3 and not is_instance_valid(_rec_wheels[0]):
+		_find_wheels()   # Karriere: anderes Modell am selben Auto
 	if not is_instance_valid(_track):
 		_track = get_tree().get_first_node_in_group("track")
 		if _track or stage_id == "":
@@ -246,6 +243,14 @@ func _bind() -> void:
 				_load_best_ghost()
 	if not is_instance_valid(_ghost) and is_instance_valid(_car):
 		_build_ghost()
+
+
+func _find_wheels() -> void:
+	_rec_wheels.clear()
+	var wheels := _car.find_child("Wheels", true, false) if _car else null
+	if wheels:
+		for p in ["FL/Steer", "FL/Steer/Spin", "RL/Steer/Spin"]:
+			_rec_wheels.append(wheels.get_node_or_null(p) as Node3D)
 
 
 func _compute_stage_id() -> String:

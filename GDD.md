@@ -170,7 +170,7 @@ Einstellbar in den Optionen:
 - Zeiten hängen an der Version des Generators, damit ein Update keine alten Zeiten verfälscht
 - Wer online mitmacht, steht auch dort in der Tagesliste: Alle fahren dieselbe Strecke
 
-### 5.4 Karriere (Kern gebaut)
+### 5.4 Karriere (Kern, Garage und Region Heimat gebaut)
 
 Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regionen, Geld hält das Auto am Laufen und macht es besser. Ein Unfall soll wehtun, aber nie die Karriere beenden.
 
@@ -210,7 +210,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Gegner sind Zeiten und Namen, keine Autos auf der Strecke. Ihre Zeiten stehen fest, sobald die Rallye beginnt, und passen sich nicht heimlich an. Auch sie verlieren Zeit oder fallen aus. Der Rivale begleitet einen durch die Karriere
 
 **Autos und Tuning**
-- Drei Autos, die sich klar verschieden fahren: ein leichter, giftiger Kleiner zum Start (auch der Leihwagen), der Falke B8 als Traumauto, ein Wüstenauto
+- Drei Autos, die sich klar verschieden fahren: der Wiesel (Arbeitsname), ein leichter, giftiger Kleiner zum Start und als Leihwagen, der Falke B8 als Traumauto für 18.000, ein Wüstenauto
 - Schon das Startauto muss Spaß machen und darf sich nicht lahm anfühlen
 - Teile in je drei Stufen: Motor, Turbo, Getriebe, Fahrwerk, Bremsen, Reifen. Bessere Stufen haben auch Nachteile (mehr Turbo = größeres Loch)
 - Optik einzeln je Teil: Karosserie, Streifen, Felgen, Flügel, Dach, Lampen, dazu Tachoscheiben. Kostet wenig, bringt keine Leistung
@@ -233,7 +233,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 
 **Bauschritte**
 1. **Kern (gebaut):** Ruf, Geld, Gegnerzeiten, Leihwagen-Regel und drei kleine Rallyes (Birkental, Seeufer, Ackersprint), vorerst mit dem Falken, die Werkstatt als einfache Liste. Danach prüfen, ob es Spaß macht
-2. **Garage:** Reparatur am Auto, Tuning, Optik, Startauto, Reifenwahl, Shakedown, Podest, Zeitung, ganze Region Heimat
+2. **Garage (gebaut bis auf Shakedown, Podest und Zeitung):** Reparatur am Auto, Tuning, Optik, Startauto, Reifenwahl, alle sieben Rallyes der Heimat. Der Heimatpokal öffnet nach drei Podestplätzen; Schlossberg und Heimatring sind eigens entworfen
 3. **Regionen und Wüste:** Küste, Gebirge, Norden, Wüstenlandschaft; neue Strecken auch in der Zeitjagd
 4. **Finale:** Wüstenauto und Wüstenmarathon
 
@@ -386,7 +386,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Höhe der Zeitstrafe beim Zurücksetzen
 - Woher die Eurobeat-Stücke kommen (selbst produzieren, beauftragen, lizenzfrei)
 - Beifahrer-Stimme: selbst eingesprochen oder beauftragt?
-- Karriere: Namen für Startauto und Wüstenauto; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
+- Karriere: endgültiger Name fürs Startauto (bisher Wiesel), Name fürs Wüstenauto; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
 
 ## 14. Entscheidungsprotokoll
 

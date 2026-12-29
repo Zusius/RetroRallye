@@ -16,7 +16,8 @@ const SIGHT := {"nebel": 0.9, "sturm": 0.78}   ## so viel vom Tempo bleibt bei s
 
 
 ## Sekunden vom Startplatz bis zu jedem Schritt; letzter Wert = Ziellinie.
-static func profile(track: Node3D) -> PackedFloat32Array:
+## grip und power: ein anderes Auto im Verhältnis zum Falken.
+static func profile(track: Node3D, grip := 1.0, power := 1.0) -> PackedFloat32Array:
 	var finish: float = track.finish_dist
 	var n := int(ceil(finish / STEP))
 	var sight: float = SIGHT.get(track.condition, 1.0)
@@ -28,7 +29,7 @@ static func profile(track: Node3D) -> PackedFloat32Array:
 		for o in [0.0, 1.0, 2.0, 3.0, 4.0]:
 			k = maxf(k, absf(track.curvature[track._index_at(d + o)]))
 		var road: bool = track.sample_surface[track._index_at(d)] == "snow"
-		var g: float = GRIP.get(track._real_surface(track.surface_at(d), road), 1.0)
+		var g: float = GRIP.get(track._real_surface(track.surface_at(d), road), 1.0) * grip
 		mu.append(g)
 		v.append(minf(TOP, sqrt(CORNER * g / maxf(k, 0.0005))) * sight)
 	for i in range(n - 1, -1, -1):
@@ -36,7 +37,7 @@ static func profile(track: Node3D) -> PackedFloat32Array:
 	v[0] = 0.0
 	var t := PackedFloat32Array([0.0])
 	for i in range(1, n + 1):
-		var a := minf(PULL * mu[i], POWER / maxf(v[i - 1], 5.0))
+		var a := minf(PULL * mu[i], POWER / maxf(v[i - 1], 5.0)) * power
 		v[i] = minf(v[i], sqrt(v[i - 1] * v[i - 1] + 2.0 * a * STEP))
 		var len := STEP if i < n else finish - (n - 1) * STEP
 		t.append(t[i - 1] + len * 2.0 / maxf(v[i - 1] + v[i], 1.0))

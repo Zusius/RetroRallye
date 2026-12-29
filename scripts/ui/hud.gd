@@ -21,6 +21,7 @@ const Rally := preload("res://scripts/core/rally.gd")
 const Stages := preload("res://scripts/track/stages.gd")
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 const Pace := preload("res://scripts/core/pace.gd")
+const Look := preload("res://scripts/car/car_look.gd")
 
 const COL_CYAN := Color("4cc9ff")
 const COL_WHITE := Color("f4f4f4")
@@ -389,14 +390,21 @@ func _diamond(p: PixelCanvas, x: int, y: int, r: int, c: Color) -> void:
 		p.box(x - w, y + d, w * 2 + 1, 1, c)
 
 
+## Tachoscheibe: Grund, Striche, Zeiger. In der Karriere wählbar, sonst schwarz.
+func _plate() -> Array:
+	var kit: Dictionary = _car.kit if is_instance_valid(_car) and "kit" in _car else {}
+	return Look.DIALS.get(kit.get("look", {}).get("dial", "schwarz"), Look.DIALS["schwarz"])
+
+
 func _dial(p: PixelCanvas, c: Vector2, r: float, steps: int, red_from: float, tick: float, tick_w: float, red_w: float) -> void:
 	p.g.draw_circle(c, r + 3.0, p.INK)
 	p.g.draw_circle(c, r + 1.0, p.DIM)
-	p.g.draw_circle(c, r, p.FACE)
+	var plate := _plate()
+	p.g.draw_circle(c, r, plate[0])
 	p.g.draw_arc(c, r - red_w * 0.5 - 1.0, DIAL_START + DIAL_SWEEP * red_from, DIAL_START + DIAL_SWEEP, 24, p.RED, red_w)
 	for i in steps + 1:
 		var d := Vector2.from_angle(DIAL_START + DIAL_SWEEP * i / steps)
-		p.line(c + d * (r - tick), c + d * (r - 1.0), tick_w, p.CREAM)
+		p.line(c + d * (r - tick), c + d * (r - 1.0), tick_w, plate[1])
 
 
 func _paint_rpm(p: PixelCanvas) -> void:
@@ -409,9 +417,9 @@ func _paint_rpm(p: PixelCanvas) -> void:
 	for i in 9:
 		var d := Vector2.from_angle(DIAL_START + DIAL_SWEEP * i / 8.0)
 		var q := RPM_POS + d * 36.0
-		p.text(str(i), roundi(q.x) + 1, roundi(q.y) - 3, 1, p.RED if i / 8.0 >= red_from else p.CREAM, false, 1)
+		p.text(str(i), roundi(q.x) + 1, roundi(q.y) - 3, 1, p.RED if i / 8.0 >= red_from else _plate()[1], false, 1)
 	var v := Vector2.from_angle(DIAL_START + DIAL_SWEEP * clampf(rpm / RPM_FULL, 0.0, 1.02))
-	p.line(RPM_POS + v * 18.0, RPM_POS + v * 47.0, 3.0, p.YELLOW)
+	p.line(RPM_POS + v * 18.0, RPM_POS + v * 47.0, 3.0, _plate()[2])
 	# Kurz vor dem Begrenzer blitzt die Mitte rot
 	var flash := rpm >= max_rpm - 450.0 and fmod(_t, 0.12) < 0.06
 	p.g.draw_circle(RPM_POS, 20.0, p.RED if flash else p.INK)

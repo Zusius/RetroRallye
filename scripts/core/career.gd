@@ -7,10 +7,12 @@ extends RefCounted
 ## nichts, behält den Schaden und kann neu antreten. Abgerechnet wird sofort nach der letzten Etappe.
 
 const Rally := preload("res://scripts/core/rally.gd")
+const Kit := preload("res://scripts/car/car_kit.gd")
+const Look := preload("res://scripts/car/car_look.gd")
 
 const PATH := "user://career.json"
 const RALLY_PATH := "user://career_rally.json"
-const FORMAT := 1
+const FORMAT := 2
 const START_MONEY := 1500
 
 ## Ruf-Punkte, ab denen das nächste Level beginnt
@@ -18,26 +20,60 @@ const LEVELS := [0, 8, 20, 34, 50]
 const REGIONS := ["HEIMAT", "KÜSTE", "GEBIRGE", "NORDEN", "WÜSTE"]
 const BUILT_REGIONS := 1
 
-## legs wie in rally.gd, service = nach so vielen Etappen
+## legs: [Etappe, Vorhersage, anderes Wetter, Wahrscheinlichkeit dafür]. Gewürfelt wird beim Losfahren.
+## service = nach so vielen Etappen, final = erst nach FINAL_NEEDS Podestplätzen in der Region
 const RALLIES := {
 	"birkental": {"title": "BIRKENTAL", "km": 15, "fee": 400, "prize": 4500,
 		"ground": "SCHOTTER, MATSCH, KEHREN", "text": "VON ALLEM ETWAS, AM ENDE BERGAUF",
-		"legs": [["k_hirschwald", "sommer"], ["k_kaltenmoor", "regen"], ["k_adlerstieg", "sommer"]], "service": [2]},
+		"legs": [["k_hirschwald", "sommer", "regen", 0.0], ["k_kaltenmoor", "regen", "sommer", 0.25], ["k_adlerstieg", "sommer", "regen", 0.5]], "service": [2]},
+	"fuchswald": {"title": "FUCHSWALD", "km": 15, "fee": 350, "prize": 4200,
+		"ground": "SCHOTTER, MATSCH, NEBEL", "text": "ENG IM WALD, VIELE SPRÜNGE",
+		"legs": [["k_fuchsbau", "sommer", "regen", 0.25], ["k_dachsgraben", "nebel", "sommer", 0.25], ["k_eichenhain", "sommer", "regen", 0.0]], "service": [2]},
+	"muehlbach": {"title": "MÜHLBACH", "km": 15, "fee": 350, "prize": 4000,
+		"ground": "STRASSE, SCHOTTER, KEHREN", "text": "SCHNELL AM BACH ENTLANG, DANN BERGAB",
+		"legs": [["k_muehlbach", "sommer", "regen", 0.25], ["k_wehrbruecke", "regen", "sommer", 0.25], ["k_steinmuehle", "sommer", "regen", 0.25]], "service": [1]},
+	"hirschberg": {"title": "HIRSCHBERG", "km": 15, "fee": 500, "prize": 5200,
+		"ground": "KEHREN, SCHOTTER, NEBEL", "text": "BERGAUF, BERGAB, KAUM AUSLAUF",
+		"legs": [["k_hochwald", "sommer", "regen", 0.25], ["k_hirschkehren", "sommer", "regen", 0.25], ["k_gratweg", "nebel", "sommer", 0.5]], "service": [2]},
 	"seeufer": {"title": "SEEUFER", "km": 15, "fee": 300, "prize": 3800,
 		"ground": "STRASSE, MATSCH, REGEN", "text": "ENGE UFERSTRASSE, VIEL WASSER",
-		"legs": [["k_uferstrasse", "regen"], ["k_weihergrund", "sommer"], ["k_talblick", "regen"]], "service": [2]},
+		"legs": [["k_uferstrasse", "regen", "sommer", 0.0], ["k_weihergrund", "sommer", "regen", 0.5], ["k_talblick", "regen", "sommer", 0.25]], "service": [1]},
 	"ackersprint": {"title": "ACKERSPRINT", "km": 15, "fee": 200, "prize": 3000,
 		"ground": "STRASSE, SCHOTTER, TROCKEN", "text": "SCHNELL, GUT ZUM ANFANGEN",
-		"legs": [["k_kornfeld", "sommer"], ["k_muehlgrund", "sommer"], ["k_lerchenhang", "sommer"]], "service": [2]},
+		"legs": [["k_kornfeld", "sommer", "regen", 0.0], ["k_muehlgrund", "sommer", "regen", 0.0], ["k_lerchenhang", "sommer", "regen", 0.25]], "service": [2]},
+	"heimatpokal": {"title": "HEIMATPOKAL", "km": 15, "fee": 800, "prize": 9000, "final": true,
+		"ground": "MATSCH, KEHREN, STRASSE", "text": "DAS FINALE: SCHLOSSBERG UND HEIMATRING",
+		"legs": [["k_teufelsgraben", "regen", "sommer", 0.25], ["k_schlossberg", "sommer", "regen", 0.25], ["k_heimatring", "sommer", "regen", 0.25]], "service": [1, 2]},
 }
+const FINAL_NEEDS := 3
 
-## Zeit eines guten Fahrers in Sekunden im Zustand der Rallye: Mittel aus pace.gd und einer
+## Zeit eines guten Fahrers im Falken in Sekunden, je Etappe und Wetter: Mittel aus pace.gd und einer
 ## Testfahrt des Bots (geteilt durch 1,21). Neu messen, wenn sich Strecke oder Fahrverhalten ändern.
 const PAR := {
-	"k_hirschwald": 181.0, "k_kaltenmoor": 218.5, "k_adlerstieg": 188.7,
-	"k_uferstrasse": 170.1, "k_weihergrund": 186.4, "k_talblick": 198.6,
-	"k_kornfeld": 161.5, "k_muehlgrund": 182.7, "k_lerchenhang": 183.6,
+	"k_hirschwald:sommer": 181.0, "k_hirschwald:regen": 193.7,
+	"k_kaltenmoor:regen": 218.5, "k_kaltenmoor:sommer": 204.2,
+	"k_adlerstieg:sommer": 188.7, "k_adlerstieg:regen": 203.4,
+	"k_uferstrasse:regen": 170.1, "k_uferstrasse:sommer": 155.8,
+	"k_weihergrund:sommer": 186.4, "k_weihergrund:regen": 198.8,
+	"k_talblick:regen": 198.6, "k_talblick:sommer": 184.4,
+	"k_kornfeld:sommer": 161.5, "k_kornfeld:regen": 176.4,
+	"k_muehlgrund:sommer": 182.7, "k_muehlgrund:regen": 195.8,
+	"k_lerchenhang:sommer": 183.6, "k_lerchenhang:regen": 195.7,
+	"k_fuchsbau:sommer": 167.7, "k_fuchsbau:regen": 179.3,
+	"k_dachsgraben:nebel": 212.1, "k_dachsgraben:sommer": 186.4,
+	"k_eichenhain:sommer": 179.5, "k_eichenhain:regen": 192.3,
+	"k_teufelsgraben:regen": 212.0, "k_teufelsgraben:sommer": 198.3,
+	"k_muehlbach:sommer": 161.6, "k_muehlbach:regen": 176.6,
+	"k_wehrbruecke:regen": 203.1, "k_wehrbruecke:sommer": 190.1,
+	"k_steinmuehle:sommer": 180.8, "k_steinmuehle:regen": 193.7,
+	"k_schlossberg:sommer": 183.0, "k_schlossberg:regen": 196.9,
+	"k_hochwald:sommer": 179.4, "k_hochwald:regen": 191.6,
+	"k_hirschkehren:sommer": 194.3, "k_hirschkehren:regen": 209.5,
+	"k_gratweg:nebel": 217.8, "k_gratweg:sommer": 190.2,
+	"k_heimatring:sommer": 181.2, "k_heimatring:regen": 194.0,
 }
+## Die Fahrer der Heimat sitzen selbst in Kleinwagen (pace.gd mit den Werten des Wiesels).
+const FIELD := 1.03
 
 ## Name und Können (Vielfaches der PAR-Zeit). Der erste ist der Rivale.
 const DRIVERS := [["M. KRANZ", 1.03], ["J. HOLM", 1.0], ["A. VETTER", 1.05], ["R. STAHL", 1.07], ["T. LINDE", 1.09],
@@ -58,15 +94,23 @@ const SPONSORS := [
 ]
 const HEAVY := 0.45                  ## ab hier gilt ein Teil als schwer beschädigt
 
-## Reparatur eines ganz kaputten Teils
+## Reparatur eines ganz kaputten Teils; mal REPAIR_SHARE und Preisklasse des Autos
 const REPAIR := {"steering": 1000, "engine": 2200, "suspension": 1400, "body": 700}
+const REPAIR_SHARE := 0.65
 
 static var path := PATH              ## Tests schreiben woanders hin
 static var rally_path := RALLY_PATH
 static var money := START_MONEY
 static var results := {}             ## Rallye -> {place, points, runs}, jeweils das Beste
-static var car_state := {}           ## Schaden am eigenen Auto
-static var event := {}               ## laufende Rallye: {rally, loaner, sponsor, times, worst}
+static var cars := {"wiesel": _new_car()}              ## eigene Autos: Kennung -> {levels, look, owned, state}
+static var car := "wiesel"           ## damit wird gefahren
+static var car_state: Dictionary:    ## Schaden daran
+	get:
+		return cars[car].state
+	set(v):
+		cars[car].state = v
+## laufende Rallye: {rally, loaner, sponsor, times, worst, weather je Etappe, tires, tires_for = gewählt vor Etappe}
+static var event := {}
 static var last := {}                ## letzte Abrechnung für den Kassenbon
 
 
@@ -84,6 +128,17 @@ static func level() -> int:
 	while n < LEVELS.size() and points() >= int(LEVELS[n]):
 		n += 1
 	return n
+
+
+## So viele Podestplätze fehlen noch für das Finale der Region (0 = offen)
+static func missing(id: String) -> int:
+	if not RALLIES[id].get("final", false):
+		return 0
+	var n := 0
+	for r: String in RALLIES:
+		if r != id and done(r) and int(results[r].place) <= 3:
+			n += 1
+	return maxi(FINAL_NEEDS - n, 0)
 
 
 static func done(id: String) -> bool:
@@ -113,7 +168,10 @@ static func _use_event() -> void:
 	Rally.career = true
 	Rally.path = rally_path
 	var def: Dictionary = RALLIES[event.rally] if not event.is_empty() else {}
-	Rally.plan = def.get("legs", [])
+	var plan := []
+	for i in def.get("legs", []).size():
+		plan.append([def.legs[i][0], event.weather[i]])
+	Rally.plan = plan
 	Rally.services = def.get("service", [])
 	Rally.rival_legs = event.times[0] if not event.is_empty() else []
 	Rally.best = {}
@@ -123,10 +181,14 @@ static func can_pay(id: String) -> bool:
 	return money >= int(RALLIES[id].fee)
 
 
-static func start(id: String, loaner: bool, sponsor: int) -> void:
+static func start(id: String, loaner: bool, sponsor: int, tires: String) -> void:
 	if not loaner:
 		money -= int(RALLIES[id].fee)
-	event = {"rally": id, "loaner": loaner, "sponsor": sponsor, "times": _roll_times(RALLIES[id].legs), "worst": 0.0}
+	var weather := []
+	for l: Array in RALLIES[id].legs:
+		weather.append(l[2] if randf() < float(l[3]) else l[1])
+	event = {"rally": id, "loaner": loaner, "sponsor": sponsor, "worst": 0.0, "weather": weather, "tires": tires, "tires_for": 0,
+		"times": _roll_times(RALLIES[id].legs, weather)}
 	_use_event()
 	Rally.start_new()
 	if not loaner:
@@ -136,21 +198,41 @@ static func start(id: String, loaner: bool, sponsor: int) -> void:
 
 
 ## Alle Zeiten der Gegner stehen vor dem Start fest. -1 = ausgefallen, dann auch für den Rest.
-static func _roll_times(legs: Array) -> Array:
+static func _roll_times(legs: Array, weather: Array) -> Array:
 	var r := RandomNumberGenerator.new()
 	r.randomize()
 	var all := []
 	for i in DRIVERS.size():
 		var list := []
 		var out := false
-		for l: Array in legs:
-			var s: float = PAR[l[0]] * DRIVERS[i][1] * maxf(r.randfn(1.0, SPREAD), 0.96)
+		for k in legs.size():
+			var s: float = PAR[legs[k][0] + ":" + weather[k]] * FIELD * DRIVERS[i][1] * maxf(r.randfn(1.0, SPREAD), 0.96)
 			if r.randf() < TROUBLE:
 				s += r.randf_range(8.0, 35.0)
 			out = out or (i > 0 and r.randf() < DROP_OUT)
 			list.append(-1 if out else roundi(s * 1000.0))
 		all.append(list)
 	return all
+
+
+## Reifen lassen sich vor der ersten Etappe und nach jedem Service wählen.
+static func tires_due() -> bool:
+	var n := Rally.legs.size()
+	return not event.is_empty() and not Rally.service_due and n in Rally.services and int(event.tires_for) != n
+
+
+static func choose_tires(sort: String) -> void:
+	event.tires = sort
+	event.tires_for = Rally.legs.size()
+	save()
+
+
+## Vorhersage für eine Etappe: [Wort, Symbol]
+static func forecast(l: Array) -> Array:
+	var word: String = {"sommer": "TROCKEN", "regen": "REGEN", "nebel": "NEBEL"}[l[1]]
+	if float(l[3]) >= 0.5:
+		return ["UNSICHER", "wechsel"]
+	return ["WOHL " + word if float(l[3]) > 0.0 else word, l[1]]
 
 
 ## Schwerster Schaden der Rallye, auch wenn ihn der Service wieder richtet
@@ -256,7 +338,7 @@ static func abandon(state := {}) -> void:
 	save()
 
 
-# --- Werkstatt ----------------------------------------------------------------
+# --- Garage -------------------------------------------------------------------
 
 static func damage_of(part: String) -> float:
 	return float(car_state.get("damage", {}).get(part, 0.0))
@@ -265,7 +347,7 @@ static func damage_of(part: String) -> float:
 ## Auf 10 gerundet, 0 = heil
 static func repair_cost(part: String) -> int:
 	var d := damage_of(part)
-	return 0 if d < Rally.DAMAGE_MIN else maxi(10, roundi(d * REPAIR[part] / 10.0) * 10)
+	return 0 if d < Rally.DAMAGE_MIN else maxi(10, roundi(d * REPAIR[part] * REPAIR_SHARE * float(Kit.CARS[car].cost) / 10.0) * 10)
 
 
 static func repair_total() -> int:
@@ -282,18 +364,82 @@ static func repair(part: String) -> bool:
 	return true
 
 
+## Reifensorte dazu nur in der Rallye
+static func kit(loaner := false, tires := "", model := car) -> Dictionary:
+	if loaner:
+		return {"car": "wiesel", "levels": {}, "look": Look.LOANER, "tires": tires}
+	var c: Dictionary = cars.get(model, _new_car())
+	return {"car": model, "levels": c.levels.duplicate(), "look": c.look.duplicate(), "tires": tires}
+
+
+static func event_kit() -> Dictionary:
+	return kit(event.loaner, event.tires) if not event.is_empty() else kit()
+
+
+static func _new_car() -> Dictionary:
+	return {"levels": {}, "look": {}, "owned": [], "state": {}}
+
+
+static func buy_car(id: String) -> bool:
+	if cars.has(id) or money < int(Kit.CARS[id].price):
+		return false
+	money -= int(Kit.CARS[id].price)
+	cars[id] = _new_car()
+	car = id
+	save()
+	return true
+
+
+## Preis der nächsten Stufe, 0 = voll ausgebaut
+static func upgrade_price(part: String) -> int:
+	var n := Kit.level(kit(), part)
+	return Kit.price(car, part, n + 1) if n < Kit.MAX_LEVEL else 0
+
+
+static func upgrade(part: String) -> bool:
+	var cost := upgrade_price(part)
+	if cost == 0 or cost > money:
+		return false
+	money -= cost
+	cars[car].levels[part] = Kit.level(kit(), part) + 1
+	save()
+	return true
+
+
+static func look_of(part: String) -> String:
+	return cars[car].look.get(part, Look.STOCK[car][part])
+
+
+## 0 = gehört schon dazu
+static func look_price(part: String, pick: String) -> int:
+	return 0 if pick == Look.STOCK[car][part] or part + ":" + pick in cars[car].owned else int(Look.PARTS[part].cost)
+
+
+static func set_look(part: String, pick: String) -> bool:
+	var cost := look_price(part, pick)
+	if cost > money:
+		return false
+	if cost > 0:
+		money -= cost
+		cars[car].owned.append(part + ":" + pick)
+	cars[car].look[part] = pick
+	save()
+	return true
+
+
 # --- Speichern ----------------------------------------------------------------
 
 static func reset() -> void:
 	money = START_MONEY
 	results = {}
-	car_state = {}
+	cars = {"wiesel": _new_car()}
+	car = "wiesel"
 	event = {}
 	last = {}
 
 
 static func save() -> void:
-	Leaderboard.write_json_atomic(path, {"format": FORMAT, "money": money, "results": results, "car": car_state, "event": event}, "\t")
+	Leaderboard.write_json_atomic(path, {"format": FORMAT, "money": money, "results": results, "cars": cars, "car": car, "event": event}, "\t")
 
 
 static func load_state() -> void:
@@ -303,12 +449,16 @@ static func load_state() -> void:
 	var json := JSON.new()
 	var ok := json.parse(FileAccess.get_file_as_string(path)) == OK and json.data is Dictionary
 	var d: Dictionary = json.data if ok else {}
-	if int(d.get("format", 0)) != FORMAT or not d.get("results") is Dictionary or not d.get("car") is Dictionary or not d.get("event") is Dictionary:
+	if int(d.get("format", 0)) != FORMAT or not d.get("results") is Dictionary or not d.get("cars") is Dictionary or not d.get("event") is Dictionary:
 		# Kaputt oder aus einer neueren Version: beiseitelegen statt überschreiben
 		DirAccess.rename_absolute(path, path + ".alt")
 		return
 	money = maxi(int(d.get("money", START_MONEY)), 0)
-	car_state = d.car
+	for id: String in d.cars:
+		var c: Variant = d.cars[id]
+		if Kit.CARS.has(id) and c is Dictionary:
+			cars[id] = _valid_car(id, c)
+	car = d.get("car", "") if cars.has(d.get("car", "")) else "wiesel"
 	for id: String in d.results:
 		var e: Variant = d.results[id]
 		if RALLIES.has(id) and e is Dictionary:
@@ -317,9 +467,25 @@ static func load_state() -> void:
 		event = d.event
 
 
+static func _valid_car(id: String, c: Dictionary) -> Dictionary:
+	var out := _new_car()
+	for k: String in out:
+		if typeof(c.get(k)) == typeof(out[k]):
+			out[k] = c[k]
+	for part: String in out.look.keys():
+		if not Look.PARTS.has(part) or not out.look[part] in Look.PARTS[part].pick:
+			out.look.erase(part)
+	return out
+
+
 static func _valid_event(e: Dictionary) -> bool:
-	if not RALLIES.has(e.get("rally", "")) or not e.get("times") is Array or not e.has_all(["loaner", "sponsor", "worst"]):
+	if not RALLIES.has(e.get("rally", "")) or not e.get("times") is Array or not e.has_all(["loaner", "sponsor", "worst", "tires_for"]):
 		return false
 	var n: int = RALLIES[e.rally].legs.size()
+	if not e.get("weather") is Array or e.weather.size() != n or not Kit.TIRES.has(e.get("tires")):
+		return false
+	for i in n:
+		if not e.weather[i] in RALLIES[e.rally].legs[i]:
+			return false
 	return e.times.size() == DRIVERS.size() and e.times.all(func(t: Variant) -> bool: return t is Array and t.size() == n) \
 		and int(e.sponsor) in range(SPONSORS.size())

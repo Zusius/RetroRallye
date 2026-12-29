@@ -1,27 +1,29 @@
 extends RefCounted
-## Menüseiten der Karriere: Weltkarte, Region, Anmeldung, Zwischenstand, Kassenbon, Werkstatt.
+## Menüseiten der Karriere: Weltkarte, Region, Anmeldung, Zwischenstand, Kassenbon.
+## Garage, Optik und Reifenwahl stehen in garage_pages.gd.
 ## main_menu.gd reicht Eingaben und Zeichnen hierher durch und bleibt Herr über page und sel.
 
-signal preview_requested(state: Dictionary)   ## Schaden, den das Auto in der Kulisse zeigen soll
+signal preview_requested(state: Dictionary, kit: Dictionary)   ## Schaden und Aufbau des Autos in der Kulisse
 
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 const FlipBoard := preload("res://scripts/ui/flip_board.gd")
 const Career := preload("res://scripts/core/career.gd")
 const Rally := preload("res://scripts/core/rally.gd")
 const CareerMap := preload("res://scripts/ui/career_map.gd")
+const GaragePages := preload("res://scripts/ui/garage_pages.gd")
+const Kit := preload("res://scripts/car/car_kit.gd")
 
 const DARK := Color("6a6d76")
 const PAPER := Color("f4f5f7")
-const PART_NAMES := {"steering": "LENKUNG", "engine": "MOTOR", "suspension": "FEDERUNG", "body": "KAROSSERIE"}
 
 ## Orte auf den Karten, in Kartenpunkten von career_map.gd
 const LANDS: Array[Vector2i] = [Vector2i(92, 150), Vector2i(222, 172), Vector2i(240, 88), Vector2i(392, 64), Vector2i(376, 164)]
-## Region Heimat: Name und Kennung in career.gd, leer = noch nicht gebaut
+## Region Heimat: Name und Kennung in career.gd
 const PINS := [
-	["BIRKENTAL", "birkental"], ["FUCHSWALD", ""], ["MÜHLBACH", ""], ["HIRSCHBERG", ""],
-	["SEEUFER", "seeufer"], ["ACKERSPRINT", "ackersprint"], ["HEIMATPOKAL", ""],
+	["BIRKENTAL", "birkental"], ["FUCHSWALD", "fuchswald"], ["MÜHLBACH", "muehlbach"], ["HIRSCHBERG", "hirschberg"],
+	["SEEUFER", "seeufer"], ["ACKERSPRINT", "ackersprint"], ["HEIMATPOKAL", "heimatpokal"],
 ]
-## Dieselbe Reihenfolge, am Ende die Werkstatt
+## Dieselbe Reihenfolge, am Ende die Garage
 const PLACES: Array[Vector2i] = [Vector2i(62, 100), Vector2i(146, 78), Vector2i(240, 80), Vector2i(404, 84),
 	Vector2i(350, 178), Vector2i(236, 166), Vector2i(112, 168), Vector2i(300, 104)]
 
@@ -30,6 +32,7 @@ var rally := "ackersprint"           ## auf der Karte gewählt
 var loaner := false
 var sponsor := 0
 var note := ""                       ## kurze Meldung, z. B. zu wenig Geld
+var garage := GaragePages.new()
 
 var _map := CareerMap.new()
 var _lands: Array[Vector2i] = []     ## Bildpunkte zu LANDS
@@ -41,22 +44,25 @@ var _places: Array[Vector2i] = []    ## und zu PLACES
 func attach(to: Node) -> void:
 	menu = to
 	menu.add_child(_map)
+	garage.attach(self)
 
 
 func items(page: String) -> Array:
+	if page in GaragePages.PAGES:
+		return garage.items(page)
 	match page:
 		"WORLD":
 			return Career.REGIONS + ["NEU ANFANGEN", "ZURÜCK"]
 		"REGION":
-			return PINS.map(func(q: Array) -> String: return q[0]) + ["WERKSTATT", "KARTE"]
+			return PINS.map(func(q: Array) -> String: return q[0]) + ["GARAGE", "KARTE"]
 		"ENTRY":
-			return ["AUTO", "SPONSOR", "STARTEN", "ZURÜCK"]
-		"RECEIPT":
-			return ["WEITER"]
-	return Rally.PARTS.map(func(q: String) -> String: return PART_NAMES[q]) + ["ALLES", "ZUR KARTE"]
+			return ["AUTO", "SPONSOR", "REIFEN", "ZURÜCK"]
+	return ["WEITER"]
 
 
 func rect(page: String, i: int) -> Rect2:
+	if page in GaragePages.PAGES:
+		return garage.rect(page, i)
 	match page:
 		"WORLD":
 			if i < 5:
@@ -68,14 +74,16 @@ func rect(page: String, i: int) -> Rect2:
 			return Rect2(400, 249, 72, 18)
 		"ENTRY":
 			return [Rect2(8, 196, 146, 70), Rect2(160, 196, 190, 70), Rect2(356, 200, 116, 21), Rect2(356, 236, 116, 21)][i]
-		"RECEIPT":
-			return Rect2(340, 239, 124, 21)
-	return Rect2(0, 58 + i * 28, 196, 27) if i < 4 else Rect2(0, 200 + (i - 4) * 22, 170, 21)
+	return Rect2(340, 239, 124, 21)
 
 
 ## Seite wurde geöffnet
 func opened(page: String) -> void:
 	note = ""
+	garage.room.close()
+	if page in GaragePages.PAGES:
+		garage.opened(page)
+		return
 	match page:
 		"WORLD":
 			_map.build("world")
@@ -85,30 +93,47 @@ func opened(page: String) -> void:
 			_places = _map.spots("home", PLACES)
 			var i := PINS.map(func(q: Array) -> String: return q[1]).find(rally)
 			menu.sel = maxi(i, 0)
-			preview_requested.emit(Career.car_state)
+			preview_requested.emit(Career.car_state, Career.kit())
 		"ENTRY":
-			loaner = not Career.can_pay(rally)
+			if menu.sel == 0:   # sonst zurück von der Reifenwahl
+				loaner = not Career.can_pay(rally)
 			_show_car()
-		"WORKSHOP":
-			preview_requested.emit(Career.car_state)
 
 
 func _show_car() -> void:
-	preview_requested.emit({} if loaner else Career.car_state)
+	preview_requested.emit({} if loaner else Career.car_state, Career.kit(loaner))
+
+
+## Mitten in der Rallye: Auto, mit dem gerade gefahren wird
+func show_event_car() -> void:
+	preview_requested.emit(Rally.car_state, Career.event_kit())
+
+
+## Eigene Autos der Reihe nach, danach der Leihwagen
+func _next_car(step: int) -> void:
+	var list: Array = Career.cars.keys() + [""]
+	var to: String = list[posmod(list.find("" if loaner else Career.car) + step, list.size())]
+	loaner = to == ""
+	if not loaner and not Career.can_pay(rally):
+		loaner = true
+		note = "GELD REICHT NUR FÜR DEN LEIHWAGEN"
+	elif not loaner:
+		Career.car = to
+		Career.save()
+	_show_car()
 
 
 ## Karten: zum nächsten Ziel in Richtung des Sticks. Anmeldung: links/rechts ändert das Feld.
 func steer(page: String, dir: Vector2i) -> void:
 	note = ""
+	if page in GaragePages.PAGES:
+		garage.steer(page, dir)
+		return
 	if page == "ENTRY":
 		if dir.x == 0:
 			menu._move(dir.y)
 		elif menu.sel == 0:
-			loaner = not loaner
-			if not loaner and not Career.can_pay(rally):
-				loaner = true
-				note = "GELD REICHT NUR FÜR DEN LEIHWAGEN"
-			_show_car()
+			_next_car(dir.x)
 		elif menu.sel == 1:
 			sponsor = posmod(sponsor + dir.x, Career.SPONSORS.size())
 		return
@@ -116,6 +141,11 @@ func steer(page: String, dir: Vector2i) -> void:
 		if dir.y != 0:
 			menu._move(dir.y)
 		return
+	jump(page, dir)
+
+
+## Zum nächsten Feld in dieser Richtung
+func jump(page: String, dir: Vector2i) -> void:
 	var from := rect(page, menu.sel).get_center()
 	var best := -1
 	var best_d := INF
@@ -130,8 +160,21 @@ func steer(page: String, dir: Vector2i) -> void:
 		menu._move(best - menu.sel)
 
 
+## Mausklick, den die Seite selbst auswertet
+func click(page: String, m: Vector2) -> bool:
+	return page in GaragePages.PAGES and garage.click(page, m)
+
+
+func hovered(page: String) -> void:
+	if page in GaragePages.PAGES:
+		garage.hovered(page)
+
+
 func activate(page: String, item: String) -> void:
 	note = ""
+	if page in GaragePages.PAGES:
+		garage.activate(page, item)
+		return
 	match page:
 		"WORLD":
 			if item == "ZURÜCK":
@@ -146,34 +189,24 @@ func activate(page: String, item: String) -> void:
 		"REGION":
 			if item == "KARTE":
 				back(page)
-			elif item == "WERKSTATT":
-				menu._go(menu.Page.WORKSHOP)
-			elif PINS[menu.sel][1] != "":
+			elif item == "GARAGE":
+				menu._go(menu.Page.GARAGE)
+			elif Career.missing(PINS[menu.sel][1]) == 0:
 				rally = PINS[menu.sel][1]
 				menu._go(menu.Page.ENTRY)
 		"ENTRY":
 			match item:
-				"STARTEN":
-					Career.start(rally, loaner, sponsor)
-					menu.rally_leg_requested.emit()
+				"REIFEN": menu._go(menu.Page.TIRES)
 				"ZURÜCK": back(page)
 				_: steer(page, Vector2i(1, 0))
 		"RECEIPT":
-			menu._go(menu.Page.WORKSHOP if Career.repair_total() > 0 else menu.Page.REGION)
-		"WORKSHOP":
-			if item == "ZUR KARTE":
-				back(page)
-				return
-			var parts: Array = Rally.PARTS if item == "ALLES" else [Rally.PARTS[menu.sel]]
-			var broke := false
-			for q: String in parts:
-				if Career.repair_cost(q) > 0 and not Career.repair(q):
-					broke = true
-			note = "DAS GELD REICHT NICHT" if broke else ""
-			preview_requested.emit(Career.car_state)
+			menu._go(menu.Page.GARAGE if Career.repair_total() > 0 else menu.Page.REGION)
 
 
 func back(page: String) -> void:
+	if page in GaragePages.PAGES:
+		garage.back(page)
+		return
 	match page:
 		"WORLD": menu.menu_requested.emit()
 		"REGION": menu._go(menu.Page.WORLD)
@@ -189,7 +222,7 @@ func paint(p: PixelCanvas, page: String) -> void:
 		"REGION": _paint_region(p)
 		"ENTRY": _paint_entry(p)
 		"RECEIPT": _paint_receipt(p)
-		_: _paint_workshop(p)
+		_: garage.paint(p, page)
 
 
 static func coin(p: PixelCanvas, x: int, y: int, s: int) -> void:
@@ -290,7 +323,7 @@ func _paint_region(p: PixelCanvas) -> void:
 	_top(p, "HEIMAT", "%d VON %d GEFAHREN" % [Career.RALLIES.keys().filter(func(id: String) -> bool: return Career.done(id)).size(), Career.RALLIES.size()])
 	p.box(0, 212, 480, 58, p.INK)
 	p.box(0, 212, 480, 2, p.YELLOW)
-	if menu.sel < PINS.size() and PINS[menu.sel][1] != "":
+	if menu.sel < PINS.size():
 		var id: String = PINS[menu.sel][1]
 		var def: Dictionary = Career.RALLIES[id]
 		p.text(def.title, 12, 219, 2, p.YELLOW)
@@ -302,14 +335,15 @@ func _paint_region(p: PixelCanvas) -> void:
 		p.text("STARTGELD", 312, 232, 1, p.GREY)
 		money(p, Career.money_text(def.fee), 466, 232, 1, p.WHITE if Career.can_pay(id) else p.RED)
 		var left := 4 - int(Career.results.get(id, {}).get("points", 0))
-		p.text("BRINGT NOCH BIS ZU %d RUF" % left if left > 0 else "ALLES GEHOLT, ABER GELD GIBT ES", 12, 260, 1, p.GREEN if left > 0 else p.GREY)
+		var need := Career.missing(id)
+		if need > 0:
+			p.text("ERST NOCH %d MAL AUFS PODEST IN DER HEIMAT" % need, 12, 260, 1, p.ORANGE)
+		else:
+			p.text("BRINGT NOCH BIS ZU %d RUF" % left if left > 0 else "ALLES GEHOLT, ABER GELD GIBT ES", 12, 260, 1, p.GREEN if left > 0 else p.GREY)
 	elif menu.sel == PINS.size():
-		p.text("WERKSTATT", 12, 219, 2, p.YELLOW)
+		p.text("GARAGE", 12, 219, 2, p.YELLOW)
 		var cost := Career.repair_total()
-		p.text("DEIN FALKE IST HEIL" if cost == 0 else "SCHADEN FÜR %s REPARIEREN" % Career.money_text(cost), 12, 239, 1, p.GREEN if cost == 0 else p.ORANGE)
-	elif menu.sel < PINS.size():
-		p.text(PINS[menu.sel][0], 12, 219, 2, p.GREY)
-		p.text("DIESE RALLYE KOMMT BALD", 12, 239, 1, p.WHITE)
+		p.text(Kit.CARS[Career.car].title + " IST HEIL" if cost == 0 else "SCHADEN FÜR %s REPARIEREN" % Career.money_text(cost), 12, 239, 1, p.GREEN if cost == 0 else p.ORANGE)
 	else:
 		p.text("WELTKARTE", 12, 219, 2, p.YELLOW)
 		p.text("ZURÜCK ZU DEN REGIONEN", 12, 239, 1, p.WHITE)
@@ -320,16 +354,17 @@ func _paint_region(p: PixelCanvas) -> void:
 func _pin(p: PixelCanvas, i: int) -> void:
 	var id: String = PINS[i][1]
 	var on: bool = i == menu.sel
-	var done := id != "" and Career.done(id)
+	var done := Career.done(id)
+	var open := Career.missing(id) == 0
 	var at := _places[i]
 	p.box(at.x - 1, at.y - 20, 2, 21, p.INK)
 	p.box(at.x - 1, at.y - 21, 16, 12, p.INK)
-	p.box(at.x + 1, at.y - 20, 13, 10, p.YELLOW if on else (p.GREEN if done else (p.WHITE if id != "" else menu_off())))
+	p.box(at.x + 1, at.y - 20, 13, 10, p.YELLOW if on else (p.GREEN if done else (p.WHITE if open else menu_off())))
 	if done:
 		p.text(str(Career.results[id].place), at.x + 8, at.y - 18, 1, p.INK, false, 1)
-	elif id == "":
+	elif not open:
 		_lock(p, at.x + 7, at.y - 15, p.INK if on else p.GREY)
-	p.text(PINS[i][0], at.x, at.y + 4, 1, p.YELLOW if on else (p.WHITE if id != "" else p.GREY), true, 1)
+	p.text(PINS[i][0], at.x, at.y + 4, 1, p.YELLOW if on else (p.WHITE if open else p.GREY), true, 1)
 
 
 static func _lock(p: PixelCanvas, x: int, y: int, c: Color) -> void:
@@ -349,7 +384,7 @@ func _shop(p: PixelCanvas) -> void:
 	p.box(x - 6, y - 6, 13, 7, p.INK)
 	if Career.repair_total() > 0:
 		p.text("!", x + 17, y - 11, 1, p.ORANGE, true)
-	p.text("WERKSTATT", x, y + 5, 1, p.YELLOW if on else p.WHITE, true, 1)
+	p.text("GARAGE", x, y + 5, 1, p.YELLOW if on else p.WHITE, true, 1)
 
 
 func _paint_entry(p: PixelCanvas) -> void:
@@ -368,7 +403,7 @@ func _paint_entry(p: PixelCanvas) -> void:
 			p.box(r.position.x, r.position.y, r.size.x, r.size.y, p.YELLOW)
 			p.box(r.position.x + 1, r.position.y + 1, r.size.x - 2, r.size.y - 2, p.INK)
 	p.text("AUTO", 14, 201, 1, p.GREY)
-	p.text("< LEIHWAGEN >" if loaner else "< FALKE B8 >", 14, 212, 2, p.WHITE)
+	p.text("< %s >" % ("LEIHWAGEN" if loaner else Kit.CARS[Career.car].title), 14, 212, 2, p.WHITE)
 	if loaner:
 		p.text("KOSTET NICHTS", 14, 234, 1, p.GREEN)
 		p.text("HALBES PREISGELD", 14, 246, 1, p.ORANGE)
@@ -499,37 +534,9 @@ func _paint_receipt(p: PixelCanvas) -> void:
 	p.text("RUF %d ERREICHT!" % Career.level() if l.level_up else "NOCH %d BIS RUF %d" % [next - Career.points(), Career.level() + 1], 330, 92, 1, p.YELLOW if l.level_up else p.WHITE)
 	p.text("LETZTE WP: PLATZ %d" % l.power, 330, 106, 1, p.GREEN if l.power <= 3 else p.GREY)
 	p.text("BISHER BESSER GEFAHREN" if l.points == 0 and Career.results[l.rally].runs > 1 and Career.points_for(l.place) > 0 else "", 330, 118, 1, p.GREY)
-	_button(p, "RECEIPT", 0, "WERKSTATT" if Career.repair_total() > 0 else "ZUR KARTE")
+	_button(p, "RECEIPT", 0, "GARAGE" if Career.repair_total() > 0 else "ZUR KARTE")
 
 
 func _cut(p: PixelCanvas, x: int, y: int) -> void:
 	for i in 27:
 		p.box(x + 8 + i * 6, y, 3, 1, p.INK)
-
-
-## Vorläufig als Liste; die Garage mit Teilen am Auto kommt im nächsten Schritt.
-func _paint_workshop(p: PixelCanvas) -> void:
-	p.text("WERKSTATT", 16, 12, 3, p.WHITE)
-	p.text("KONTO", 16, 40, 1, p.GREY)
-	money(p, Career.money_text(Career.money), 54, 40, 1, p.WHITE, false)
-	for i in Rally.PARTS.size():
-		var part: String = Rally.PARTS[i]
-		var y := 58 + i * 28
-		var cost := Career.repair_cost(part)
-		if i == menu.sel:
-			p.box(0, y, 196, 27, p.YELLOW)
-			p.box(0, y + 2, 194, 23, Color("26272e"))
-		p.text(PART_NAMES[part], 12, y + 4, 1, p.WHITE)
-		if cost > 0:
-			money(p, Career.money_text(cost), 188, y + 4, 1, p.WHITE if cost <= Career.money else p.RED)
-		else:
-			p.text("HEIL", 188, y + 4, 1, p.GREEN, false, 2)
-		var d := Career.damage_of(part) if cost > 0 else 0.0
-		for k in 20:
-			p.box(12 + k * 6, y + 15, 5, 5, (p.RED if d >= Career.HEAVY else p.ORANGE) if k < ceili(d * 20.0) else menu_off())
-	p.text(note if note != "" else "X: TEIL REPARIEREN" if not Input.get_connected_joypads().is_empty() else "ENTER: TEIL REPARIEREN", 16, 178, 1, p.ORANGE if note != "" else p.GREY)
-	for i in [4, 5]:
-		menu._item(p, i, 204 + (i - 4) * 22, 170)
-	var total := Career.repair_total()
-	if total > 0:
-		p.text(Career.money_text(total), 96, 208, 1, p.INK if menu.sel == 4 else p.GREY)

@@ -1,0 +1,568 @@
+extends RefCounted
+## Menüseiten der Garage: GARAGE (Reparatur, Tuning, Autowechsel), LOOK (Optik) und TIRES (Reifenwahl).
+## career_pages.gd reicht dieselben Aufrufe hierher durch.
+
+const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
+const FlipBoard := preload("res://scripts/ui/flip_board.gd")
+const Career := preload("res://scripts/core/career.gd")
+const Rally := preload("res://scripts/core/rally.gd")
+const Stages := preload("res://scripts/track/stages.gd")
+const Kit := preload("res://scripts/car/car_kit.gd")
+const Look := preload("res://scripts/car/car_look.gd")
+const Room := preload("res://scripts/ui/garage_room.gd")
+
+const PAGES := ["GARAGE", "LOOK", "TIRES"]
+const PANEL := Color("2b2c33")
+const ROW := Color("17161c")
+## Schilder in der Garage: Titel, Tuningteil, Schadensteil, Stelle am Auto (Maße des Falken)
+const CALLS := [
+	["LENKUNG", "", "steering", Vector3(0.35, 0.36, -0.62)],
+	["GETRIEBE", "gears", "", Vector3(0.84, 0.0, -0.35)],
+	["FAHRWERK", "chassis", "suspension", Vector3(0.98, -0.02, 1.25)],
+	["REIFEN", "rubber", "", Vector3(0.95, -0.55, -1.35)],
+	["MOTOR", "motor", "engine", Vector3(-0.1, 0.19, -1.15)],
+	["TURBO", "turbo", "", Vector3(-0.45, 0.14, -1.6)],
+	["BREMSEN", "brakes", "", Vector3(0.95, -0.36, -1.22)],
+	["KAROSSERIE", "", "body", Vector3(-0.5, -0.25, -2.0)],
+]
+const LOOKS := [
+	["wing", Vector3(0.45, 0.88, 1.85)], ["stripe", Vector3(0.85, 0.04, 0.35)], ["rim", Vector3(0.95, -0.36, 1.25)],
+	["dial", Vector3(0.35, 0.38, -0.55)], ["roof", Vector3(-0.3, 0.68, 0.3)], ["body", Vector3(0.45, 0.17, -1.2)],
+	["lamps", Vector3(-0.36, 0.0, -2.08)],
+]
+const GROUND := {"asphalt": Color("7d828c"), "gravel": Color("a89068"), "mud": Color("6e4a2c")}
+const GROUND_NAMES := {"asphalt": "STRASSE", "gravel": "SCHOTTER", "mud": "MATSCH"}
+
+static var _shares := {}             ## Etappe -> {km, asphalt, gravel, mud} als Anteile
+
+var pages: RefCounted                ## career_pages.gd
+var room := Room.new()
+var _car := ""                       ## in der Garage gezeigtes Auto, vielleicht noch nicht gekauft
+var _pick := ""                      ## in der Optik gezeigte Wahl
+var _tires := "schotter"
+var _before_start := false           ## Reifenwahl direkt nach der Anmeldung
+
+
+func attach(to: RefCounted) -> void:
+	pages = to
+	pages.menu.add_child(room)
+
+
+func items(page: String) -> Array:
+	match page:
+		"GARAGE":
+			return CALLS.map(func(c: Array) -> String: return c[0]) + ["AUTO", "OPTIK", "ALLES REPARIEREN", "KARTE"]
+		"LOOK":
+			return LOOKS.map(func(l: Array) -> String: return Look.PARTS[l[0]].title) + ["FERTIG"]
+	return Kit.TIRES.keys().map(func(k: String) -> String: return Kit.TIRES[k].title) + ["ZUM START"]
+
+
+func rect(page: String, i: int) -> Rect2:
+	match page:
+		"GARAGE":
+			if i < 8:
+				return Rect2(12 if i < 4 else 366, 46 + (i % 4) * 37, 102, 27)
+			return [Rect2(150, 4, 180, 21), Rect2(358, 202, 112, 20), Rect2(358, 224, 112, 20), Rect2(358, 246, 112, 20)][i - 8]
+		"LOOK":
+			if i < 7:
+				return Rect2(12 if i < 4 else 366, 46 + (i % 4) * 37, 102, 27)
+			return Rect2(358, 246, 112, 20)
+	return Rect2(40 + i * 101, 153, 97, 74) if i < 4 else Rect2(178, 236, 124, 21)
+
+
+func opened(page: String) -> void:
+	match page:
+		"GARAGE":
+			_car = Career.car
+			_show(Career.kit())
+		"LOOK":
+			_pick = Career.look_of(LOOKS[pages.menu.sel][0])
+			_show(Career.kit())
+		"TIRES":
+			_before_start = Career.event.is_empty()
+			_tires = "schotter" if _before_start else String(Career.event.tires)
+			pages.menu.sel = Kit.TIRES.keys().find(_tires)
+
+
+## Auto draußen und seine Kopie in der Garage auf dieses Kit bringen
+func _show(kit: Dictionary) -> void:
+	var state: Dictionary = Career.cars[kit.car].state if Career.cars.has(kit.car) else {}
+	pages.preview_requested.emit(state, kit)
+	var car: Node = pages.menu.get_tree().get_first_node_in_group("player_car")
+	if car:
+		room.show_car(car.get_node("Visual"))
+
+
+func steer(page: String, dir: Vector2i) -> void:
+	var menu: Node = pages.menu
+	match page:
+		"GARAGE":
+			if menu.sel == 8 and dir.x != 0:
+				_next_car(dir.x)
+				return
+			pages.jump(page, dir)
+			if menu.sel != 8 and _car != Career.car:   # nur angesehen
+				_car = Career.car
+				_show(Career.kit())
+		"LOOK":
+			if dir.y != 0:
+				menu._move(dir.y)
+				_reset_pick()
+			elif menu.sel < LOOKS.size():
+				var part: String = LOOKS[menu.sel][0]
+				var list: Array = Look.PARTS[part].pick
+				_try(part, list[posmod(list.find(_pick) + dir.x, list.size())])
+		"TIRES":
+			if menu.sel < 4:
+				if dir.x != 0:
+					menu._move(posmod(menu.sel + dir.x, 4) - menu.sel)
+				elif dir.y > 0:
+					menu._move(4 - menu.sel)
+			elif dir.y < 0 or dir.x != 0:
+				menu._move(Kit.TIRES.keys().find(_tires) - 4)
+
+
+func _next_car(step: int) -> void:
+	var list: Array = Kit.CARS.keys()
+	_car = list[posmod(list.find(_car) + step, list.size())]
+	pages.menu._confirm = ""
+	if Career.cars.has(_car):
+		Career.car = _car
+		Career.save()
+	_show(Career.kit(false, "", _car))
+
+
+## Nicht gekaufte Farbe wieder vergessen
+func _reset_pick() -> void:
+	var sel: int = pages.menu.sel
+	_pick = Career.look_of(LOOKS[sel][0]) if sel < LOOKS.size() else ""
+	_show(Career.kit())
+
+
+func _try(part: String, pick: String) -> void:
+	_pick = pick
+	var kit := Career.kit()
+	kit.look[part] = pick
+	_show(kit)
+
+
+## Mausklicks auf Farbfelder und Pfeile; true = erledigt
+func click(page: String, m: Vector2) -> bool:
+	var sel: int = pages.menu.sel
+	if page == "GARAGE" and rect(page, 8).has_point(m):
+		pages.menu.sel = 8
+		if m.x < 180.0 or m.x > 300.0:
+			_next_car(-1 if m.x < 180.0 else 1)
+			return true
+	elif page == "LOOK" and sel < LOOKS.size():
+		var part: String = LOOKS[sel][0]
+		for i in Look.PARTS[part].pick.size():
+			if _pick_rect(part, i).grow(2).has_point(m):
+				_try(part, Look.PARTS[part].pick[i])
+				return true
+	return false
+
+
+## Maus über einem anderen Schild
+func hovered(page: String) -> void:
+	if page == "LOOK":
+		_reset_pick()
+
+
+func activate(page: String, item: String) -> void:
+	var menu: Node = pages.menu
+	var sure: bool = menu._confirm == item
+	menu._confirm = ""
+	match page:
+		"GARAGE":
+			match item:
+				"KARTE": back(page)
+				"OPTIK": menu._go(menu.Page.LOOK)
+				"AUTO":
+					if Career.cars.has(_car):
+						_next_car(1)
+					elif Career.money < int(Kit.CARS[_car].price):
+						pages.note = "DAS GELD REICHT NICHT"
+					elif not sure:
+						menu._confirm = item
+					else:
+						Career.buy_car(_car)
+						_show(Career.kit())
+				"ALLES REPARIEREN": _repair(Rally.PARTS)
+				_: _use_part(CALLS[menu.sel], sure)
+		"LOOK":
+			if item == "FERTIG":
+				back(page)
+			elif not Career.set_look(LOOKS[menu.sel][0], _pick):
+				pages.note = "DAS GELD REICHT NICHT"
+			else:
+				_show(Career.kit())
+		"TIRES":
+			if item != "ZUM START":
+				_tires = Kit.TIRES.keys()[menu.sel]
+				menu._move(4 - menu.sel)
+				return
+			if _before_start:
+				Career.start(pages.rally, pages.loaner, pages.sponsor, _tires)
+			else:
+				Career.choose_tires(_tires)
+			menu.rally_leg_requested.emit()
+
+
+## Kaputt: reparieren. Heil: nächste Stufe, nach Rückfrage.
+func _use_part(c: Array, sure: bool) -> void:
+	if c[2] != "" and Career.repair_cost(c[2]) > 0:
+		_repair([c[2]])
+	elif c[1] != "" and Career.upgrade_price(c[1]) > 0:
+		if Career.upgrade_price(c[1]) > Career.money:
+			pages.note = "DAS GELD REICHT NICHT"
+		elif not sure:
+			pages.menu._confirm = c[0]
+		else:
+			Career.upgrade(c[1])
+			_show(Career.kit())
+
+
+func _repair(parts: Array) -> void:
+	for q: String in parts:
+		if Career.repair_cost(q) > 0 and not Career.repair(q):
+			pages.note = "DAS GELD REICHT NICHT"
+	_show(Career.kit())
+
+
+func back(page: String) -> void:
+	var menu: Node = pages.menu
+	match page:
+		"GARAGE": menu._go(menu.Page.REGION)
+		"LOOK": menu._go(menu.Page.GARAGE, 9)
+		"TIRES":
+			if _before_start:
+				menu._go(menu.Page.ENTRY, 2)
+			else:
+				menu.menu_requested.emit()
+
+
+# --- Zeichnen -----------------------------------------------------------------
+
+func paint(p: PixelCanvas, page: String) -> void:
+	match page:
+		"GARAGE": _paint_garage(p)
+		"LOOK": _paint_look(p)
+		_: _paint_tires(p)
+
+
+func _head(p: PixelCanvas, title: String) -> void:
+	p.box(0, 0, 480, 30, p.INK)
+	p.box(0, 30, 480, 5, p.RED)
+	p.box(0, 35, 480, 3, p.YELLOW)
+	p.box(0, 38, 480, 1, p.WHITE)
+	p.text(title, 12, 8, 2, p.WHITE)
+	pages.money(p, Career.money_text(Career.money), 468, 12, 1, p.WHITE)
+	p.box(0, 196, 480, 74, p.INK)
+	p.box(0, 196, 480, 2, p.YELLOW)
+
+
+## Schild mit Linie zur Stelle am Auto
+func _call(p: PixelCanvas, r: Rect2, on: bool, title: String, sub: String, c: Color, at: Vector3, car: String) -> void:
+	var to := Room.spot(at * (Vector3(0.93, 1.0, 0.87) if car == "wiesel" else Vector3.ONE))
+	var from := Vector2(r.end.x if r.position.x < 240 else r.position.x, r.position.y + 13)
+	p.line(from, to, 1, p.YELLOW if on else p.WHITE)
+	p.box(to.x - 2, to.y - 2, 5, 5, p.YELLOW if on else p.WHITE)
+	if on:
+		p.box(r.position.x - 2, r.position.y - 2, r.size.x + 4, r.size.y + 4, p.YELLOW)
+	p.box(r.position.x, r.position.y, r.size.x, r.size.y, p.INK)
+	p.box(r.position.x, r.position.y, 3, r.size.y, c)
+	p.text(title, int(r.position.x) + 8, int(r.position.y) + 4, 1, p.WHITE)
+	p.text(sub, int(r.position.x) + 8, int(r.position.y) + 16, 1, c)
+
+
+func _paint_garage(p: PixelCanvas) -> void:
+	var menu: Node = pages.menu
+	var own := Career.cars.has(_car)
+	var kit := Career.kit(false, "", _car)
+	_head(p, "GARAGE")
+	if own:
+		for i in CALLS.size():
+			var c: Array = CALLS[i]
+			var cost := Career.repair_cost(c[2]) if c[2] != "" else 0
+			var sub := "HEIL"
+			var col := p.GREEN
+			if cost > 0:
+				sub = "SCHADEN " + Career.money_text(cost)
+				col = p.RED if Career.damage_of(c[2]) >= Career.HEAVY else p.ORANGE
+			elif c[1] != "":
+				var n := Kit.level(kit, c[1])
+				sub = "STUFE %d" % n
+				col = p.GREEN if n == Kit.MAX_LEVEL else p.GREY
+			_call(p, rect("GARAGE", i), i == menu.sel, c[0], sub, col, c[3], _car)
+	var on: bool = menu.sel == 8
+	p.text("< " + Kit.CARS[_car].title + " >", 240, 8, 2, p.YELLOW if on else p.WHITE, false, 1)
+	_garage_text(p, own)
+	# Werte; bei der nächsten Stufe grün dazu, rot weg
+	var now := Kit.bars(kit)
+	var then := now
+	if own and menu.sel < 8 and CALLS[menu.sel][1] != "" and _next_level(CALLS[menu.sel]):
+		var more := kit.duplicate(true)
+		more.levels[CALLS[menu.sel][1]] = Kit.level(kit, CALLS[menu.sel][1]) + 1
+		then = Kit.bars(more)
+	for i in Kit.BARS.size():
+		var y := 205 + i * 12
+		p.text(Kit.BARS[i], 172, y, 1, p.GREY)
+		for k in Kit.BAR_MAX:
+			var c: Color = p.WHITE if k < mini(now[i], then[i]) else (p.GREEN if k < then[i] else (p.RED if k < now[i] else pages.menu_off()))
+			p.box(244 + k * 10, y, 8, 6, c)
+	pages._button(p, "GARAGE", 9)
+	pages._button(p, "GARAGE", 10, "" if Career.repair_total() > 0 else "ALLES HEIL")
+	pages._button(p, "GARAGE", 11)
+
+
+func _next_level(c: Array) -> bool:
+	return Career.upgrade_price(c[1]) > 0 and (c[2] == "" or Career.repair_cost(c[2]) == 0)
+
+
+## Links unten: was das gewählte Schild tut und kostet
+func _garage_text(p: PixelCanvas, own: bool) -> void:
+	var sel: int = pages.menu.sel
+	var title := ""
+	var lines := []
+	var cost := 0
+	var verb := "KAUFEN"
+	if sel < 8 and own:
+		var c: Array = CALLS[sel]
+		title = c[0]
+		if c[2] != "" and Career.repair_cost(c[2]) > 0:
+			cost = Career.repair_cost(c[2])
+			lines = ["MUSS REPARIERT WERDEN", ""]
+			verb = "REPARIEREN"
+		elif c[1] != "" and Career.upgrade_price(c[1]) > 0:
+			cost = Career.upgrade_price(c[1])
+			title += " STUFE %d" % (Kit.level(Career.kit(), c[1]) + 1)
+			lines = Kit.PARTS[c[1]].text
+		else:
+			lines = ["VOLL AUSGEBAUT" if c[1] != "" else "ALLES IN ORDNUNG", ""]
+	elif sel == 8:
+		title = Kit.CARS[_car].title
+		lines = Kit.CARS[_car].text
+		cost = 0 if own else int(Kit.CARS[_car].price)
+	elif sel == 9:
+		title = "OPTIK"
+		lines = ["LACK, FELGEN, FLÜGEL", "UND TACHO"]
+	elif sel == 10:
+		cost = Career.repair_total()
+		title = "REPARATUR"
+		lines = ["ALLES AUF EINMAL" if cost > 0 else "DAS AUTO IST HEIL", ""]
+		verb = "REPARIEREN"
+	else:
+		title = "KARTE"
+		lines = ["ZURÜCK ZU DEN RALLYES", ""]
+	p.text(title, 12, 204, 2 if PixelCanvas.text_width(title, 2) < 154 else 1, p.YELLOW)
+	p.text(lines[0], 12, 222, 1, p.WHITE)
+	p.text(lines[1], 12, 233, 1, p.WHITE)
+	if cost > 0:
+		pages.money(p, Career.money_text(cost), 12, 246, 1, p.WHITE if cost <= Career.money else p.RED, false)
+	if pages.note != "":
+		p.text(pages.note, 12, 258, 1, p.ORANGE)
+	elif pages.menu._confirm != "":
+		p.text("SICHER? NOCHMAL DRÜCKEN", 12, 258, 1, p.RED)
+	elif cost > 0:
+		p.text(("X: " if not Input.get_connected_joypads().is_empty() else "ENTER: ") + verb, 12, 258, 1, p.GREY)
+	elif sel == 8:
+		p.text("LINKS/RECHTS: AUTO", 12, 258, 1, p.GREY)
+
+
+func _pick_rect(part: String, i: int) -> Rect2:
+	if part in ["body", "stripe", "rim"]:
+		return Rect2(14 + i * 22, 224, 17, 17)
+	return Rect2(12 + i * 66, 224, 62, 17)
+
+
+func _paint_look(p: PixelCanvas) -> void:
+	var sel: int = pages.menu.sel
+	_head(p, "OPTIK")
+	p.text(Kit.CARS[Career.car].title, 240, 8, 2, p.YELLOW, false, 1)
+	for i in LOOKS.size():
+		var part: String = LOOKS[i][0]
+		var v: String = _pick if i == sel else Career.look_of(part)
+		var at: Vector3 = LOOKS[i][1]
+		if part == "wing" and v != "gross":   # Kofferraumkante statt Flügel
+			at = Vector3(0.5, 0.28, 1.8) if Career.car == "falke" else Vector3(0.45, 0.7, 1.4)
+		var c: Color = Look.color(v) if part in ["body", "stripe", "rim"] and v != "ohne" else p.GREY
+		_call(p, rect("LOOK", i), i == sel, Look.PARTS[part].title, v.to_upper(), c.lightened(0.25) if c.get_luminance() < 0.3 else c, at, Career.car)
+	if sel < LOOKS.size():
+		var part: String = LOOKS[sel][0]
+		var picks: Array = Look.PARTS[part].pick
+		p.text(Look.PARTS[part].title, 12, 204, 2, p.YELLOW)
+		p.text(_pick.to_upper(), 22 + PixelCanvas.text_width(Look.PARTS[part].title, 2), 208, 1, p.WHITE)
+		for i in picks.size():
+			var r := _pick_rect(part, i)
+			var mine := Career.look_price(part, picks[i]) == 0
+			if picks[i] == _pick:
+				p.box(r.position.x - 2, r.position.y - 2, r.size.x + 4, r.size.y + 4, p.YELLOW)
+				p.box(r.position.x - 1, r.position.y - 1, r.size.x + 2, r.size.y + 2, p.INK)
+			if part in ["body", "stripe", "rim"] and picks[i] != "ohne":
+				p.box(r.position.x, r.position.y, r.size.x, r.size.y, Look.color(picks[i]))
+			else:
+				p.box(r.position.x, r.position.y, r.size.x, r.size.y, PANEL)
+				if r.size.x > 20:
+					p.text(String(picks[i]).to_upper(), int(r.get_center().x), int(r.position.y) + 5, 1, p.WHITE, false, 1)
+				else:   # keine Streifen
+					p.line(r.position + Vector2(3, 3), r.end - Vector2(3, 3), 1, p.RED)
+			if mine:
+				p.box(r.position.x, r.end.y + 3, r.size.x, 2, p.GREEN)
+		if part == "dial":
+			_small_dial(p, Vector2(318, 233), Look.DIALS[_pick])
+		var cost := Career.look_price(part, _pick)
+		if cost > 0:
+			pages.money(p, Career.money_text(cost), 468, 206, 1, p.WHITE if cost <= Career.money else p.RED)
+		var ok := "X: " if not Input.get_connected_joypads().is_empty() else "ENTER: "
+		var hint := "SCHON AM AUTO" if _pick == Career.look_of(part) else ok + ("KAUFEN" if cost > 0 else "NEHMEN, GEHÖRT DIR SCHON")
+		p.text(pages.note if pages.note != "" else "LINKS/RECHTS: WÄHLEN   " + hint, 12, 256, 1, p.ORANGE if pages.note != "" else p.GREY)
+	else:
+		p.text("NUR FÜRS AUGE", 12, 204, 2, p.YELLOW)
+		p.text("MACHT DAS AUTO NICHT SCHNELLER", 12, 224, 1, p.WHITE)
+	pages._button(p, "LOOK", 7)
+
+
+static func _small_dial(p: PixelCanvas, c: Vector2, col: Array) -> void:
+	p.g.draw_circle(c, 30.0, p.GREY)
+	p.g.draw_circle(c, 28.0, col[0])
+	for i in 9:
+		var d := Vector2.from_angle(deg_to_rad(135.0 + 270.0 * i / 8.0))
+		p.line(c + d * 21.0, c + d * 26.0, 2, p.RED if i == 8 else col[1])
+	var v := Vector2.from_angle(deg_to_rad(300.0))
+	p.line(c, c + v * 23.0, 2, col[2])
+	p.g.draw_circle(c, 4.0, p.INK)
+
+
+# --- Reifen -------------------------------------------------------------------
+
+static func shares(id: String) -> Dictionary:
+	if not _shares.has(id):
+		var def: Dictionary = Stages.get_def(id)
+		var sum := {"asphalt": 0.0, "gravel": 0.0, "mud": 0.0}
+		var all := 0.0
+		for e: Array in def.layout:
+			sum["asphalt" if e[2] == "snow" else e[2]] += float(e[0])
+			all += float(e[0])
+		for k: String in sum:
+			sum[k] /= all
+		sum["km"] = def.length_km
+		_shares[id] = sum
+	return _shares[id]
+
+
+func _paint_tires(p: PixelCanvas) -> void:
+	var id: String = pages.rally if _before_start else Career.event.rally
+	var def: Dictionary = Career.RALLIES[id]
+	var from := 0 if _before_start else Rally.legs.size()
+	var to: int = def.legs.size()
+	for n: int in def.service:
+		if n > from:
+			to = mini(to, n)
+	p.box(0, 0, 480, 270, Color(0.05, 0.05, 0.07, 0.55))
+	FlipBoard._plate(p, Rect2i(38, 6, 404, 142), p.INK)
+	FlipBoard._plate(p, Rect2i(40, 8, 400, 138), PANEL)
+	p.text(def.title, 50, 14, 2, p.YELLOW)
+	var x := 428
+	for k: String in ["mud", "gravel", "asphalt"]:
+		x -= PixelCanvas.text_width(GROUND_NAMES[k], 1)
+		p.text(GROUND_NAMES[k], x, 18, 1, p.GREY)
+		p.box(x - 10, 18, 7, 7, GROUND[k])
+		x -= 20
+	var y := 33
+	for i in def.legs.size():
+		if i > 0 and i in def.service:
+			p.box(48, y, 384, 11, p.RED)
+			p.text("SERVICE, REIFENWECHSEL", 240, y + 2, 1, p.WHITE, false, 1)
+			y += 13
+		_leg(p, i, def.legs[i], y, i < from, i >= from and i < to)
+		y += 27
+	for i in 4:
+		_tire(p, i)
+	pages._button(p, "TIRES", 4)
+	p.text("REIFEN FÜR WP%d" % (from + 1) + (" BIS WP%d" % to if to > from + 1 else ""), 40, 243, 1, p.WHITE, true)
+	p.text(Kit.TIRES[Kit.TIRES.keys()[pages.menu.sel]].text if pages.menu.sel < 4 else "", 240, 261, 1, p.GREY, true, 1)
+
+
+func _leg(p: PixelCanvas, i: int, l: Array, y: int, done: bool, now: bool) -> void:
+	var s := shares(l[0])
+	p.box(48, y, 384, 24, ROW)
+	if now:
+		p.box(48, y, 3, 24, p.YELLOW)
+	var c := p.GREY if done else p.WHITE
+	p.text("WP%d" % (i + 1), 56, y + 9, 1, p.GREY)
+	p.text(Stages.title(l[0]), 80, y + 5, 2, c)
+	p.text("%s KM" % s.km, 272, y + 9, 1, p.GREY, false, 2)
+	var x := 278.0
+	for k: String in GROUND:
+		var w := roundf(48.0 * s[k])
+		p.box(x, y + 7, w, 10, GROUND[k].darkened(0.5) if done else GROUND[k])
+		x += w
+	if done:
+		p.text("GEFAHREN", 426, y + 9, 1, p.GREY, false, 2)
+		return
+	var f := Career.forecast(l)
+	_weather(p, f[1], 334, y + 5)
+	p.text(f[0], 428, y + 9, 1, p.WHITE, false, 2)
+
+
+static func _weather(p: PixelCanvas, k: String, x: int, y: int) -> void:
+	if k in ["sommer", "wechsel"]:
+		p.box(x + 5, y + 3, 6, 8, p.YELLOW)
+		p.box(x + 4, y + 4, 8, 6, p.YELLOW)
+		for q: Vector2i in [Vector2i(7, 0), Vector2i(7, 12), Vector2i(1, 6), Vector2i(13, 6), Vector2i(3, 2), Vector2i(12, 2), Vector2i(3, 11), Vector2i(12, 11)]:
+			p.box(x + q.x, y + q.y, 2, 2, p.YELLOW)
+	if k == "nebel":
+		for i in 4:
+			p.box(x + (i % 2) * 3, y + 2 + i * 3, 13, 2, p.GREY)
+	elif k != "sommer":
+		p.box(x + 1, y + 6, 14, 4, p.GREY)
+		p.box(x + 4, y + 3, 7, 4, p.GREY)
+		p.box(x + 2, y + 5, 11, 3, p.GREY)
+		if k == "regen":
+			for i in 3:
+				p.box(x + 3 + i * 4, y + 11, 1, 3, p.BLUE)
+
+
+func _tire(p: PixelCanvas, i: int) -> void:
+	var sort: String = Kit.TIRES.keys()[i]
+	var r := rect("TIRES", i)
+	var on: bool = i == pages.menu.sel
+	var mine := sort == _tires
+	p.box(r.position.x - 2, r.position.y - 2, r.size.x + 4, r.size.y + 4, p.YELLOW if on else (p.WHITE if mine else p.INK))
+	p.box(r.position.x, r.position.y, r.size.x, r.size.y, PANEL)
+	_tread(p, int(r.position.x) + 8, int(r.position.y) + 6, sort)
+	# Grip je Untergrund, trocken und nass
+	for k in 3:
+		var ground: String = ["asphalt", "gravel", "mud"][k]
+		var y := int(r.position.y) + 9 + k * 15
+		p.box(r.position.x + 42, y, 5, 9, GROUND[ground])
+		for wet in 2:
+			var g := float(Kit.TIRES[sort].grip.get(ground + ("_wet" if wet else ""), 1.0))
+			for q in 5:
+				p.box(r.position.x + 50 + q * 9, y + wet * 5, 7, 4, (p.BLUE if wet else p.WHITE) if q < clampi(roundi((g - 0.74) / 0.075), 1, 5) else pages.menu_off())
+	p.text(Kit.TIRES[sort].title, int(r.get_center().x), int(r.end.y) - 13, 1, p.YELLOW if on or mine else p.WHITE, false, 1)
+
+
+## Reifen von vorn mit Profil, 26x44
+static func _tread(p: PixelCanvas, x: int, y: int, sort: String) -> void:
+	const LIGHT := Color("7a7f8a")
+	p.box(x + 2, y, 22, 46, p.INK)
+	p.box(x, y + 3, 26, 40, p.INK)
+	match sort:
+		"schotter":
+			for j in 6:
+				for i in 3:
+					p.box(x + 2 + i * 8, y + 2 + j * 7 + (i % 2) * 3, 6, 4, LIGHT)
+		"matsch":
+			for j in 4:
+				p.box(x, y + 3 + j * 11, 11, 5, LIGHT)
+				p.box(x + 15, y + 8 + j * 11 - (3 if j == 3 else 0), 11, 5, LIGHT)
+		"asphalt":
+			p.box(x + 2, y + 2, 22, 42, Color("3a3c44"))
+			p.box(x + 8, y + 1, 2, 44, p.INK)
+			p.box(x + 16, y + 1, 2, 44, p.INK)
+		"spikes":
+			for j in 7:
+				for i in 4:
+					p.box(x + 3 + i * 6 + (j % 2) * 2, y + 3 + j * 6, 2, 2, p.WHITE)
