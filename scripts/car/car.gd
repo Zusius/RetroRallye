@@ -527,8 +527,9 @@ func _set_model(model: String) -> void:
 func _repaint() -> void:
 	if not kit.is_empty():
 		Look.apply(get_node("Visual"), _model, kit.get("look", {}))
+		_sync_extras()
 		for l in _lamps_out:
-			(_body_parts[l]["node"] as MeshInstance3D).material_override = _lamp_off_mat
+			_break_lamp(l)
 	elif _body_parts.has("Hull") and (_body_parts["Hull"]["node"] as MeshInstance3D).material_override != null:
 		_set_model(_model)   # frisches Modell: Lack und ausgeblendete Teile sind wieder wie gebaut
 
@@ -1131,7 +1132,7 @@ func set_damage_state(s: Dictionary) -> void:
 	for l: String in s.get("lamps", []):
 		if _body_parts.has(l):
 			_lamps_out.append(l)
-			(_body_parts[l]["node"] as MeshInstance3D).material_override = _lamp_off_mat
+			_break_lamp(l)
 	_update_damage_visuals()
 	damage_changed.emit(damage)
 
@@ -1335,7 +1336,7 @@ func _make_crack_texture() -> ImageTexture:
 func _dent_body(local_p: Vector3, sev: float) -> void:
 	var inward := Vector3(-local_p.x, 0.0, -local_p.z).normalized()
 	for n in _body_parts:
-		if n in _DENT_SKIP or _in_group(n):
+		if n in _DENT_SKIP or _in_group(n) or String(n)[1] == "_":   # X_… sind flache oder fest verschraubte Anbauteile
 			continue
 		var rec: Dictionary = _body_parts[n]
 		var origin: Vector3 = (rec["xform"] as Transform3D).origin
@@ -1380,11 +1381,43 @@ func _dent_body(local_p: Vector3, sev: float) -> void:
 				best = ln
 		if best != "":
 			_lamps_out.append(best)
-			(_body_parts[best]["node"] as MeshInstance3D).material_override = _lamp_off_mat
+			_break_lamp(best)
 
 
 static func _in_group(n: String) -> bool:
-	return _DENT_GROUPS.values().any(func(g: Array) -> bool: return n in g[3])
+	return _group_of(n) != ""
+
+
+## Anbauteile (car_look.gd) hängen an derselben Gruppe wie das, woran sie geschraubt sind
+static func _group_of(n: String) -> String:
+	if n.begins_with("L_sechs") or n.begins_with("L_abgeklebt"):
+		return "@front"
+	if n.begins_with("W_doppel"):
+		return "@wing"
+	for g: String in _DENT_GROUPS:
+		if n in _DENT_GROUPS[g][3]:
+			return g
+	return ""
+
+
+## Nach Look.apply(): neue Anbauteile kennenlernen, entfernte vergessen, Beulen wieder anlegen
+func _sync_extras() -> void:
+	for n: String in _body_parts.keys():
+		var node: Variant = _body_parts[n]["node"]
+		if not is_instance_valid(node) or (node as Node).get_parent() == null:
+			_body_parts.erase(n)
+	for c in get_node("Visual/Body").get_children():
+		if c is MeshInstance3D and not _body_parts.has(c.name):
+			_body_parts[c.name] = {"node": c, "xform": (c as Node3D).transform}
+	for n: String in _dents:
+		_place_dent(n)
+
+
+## l = PodLamp1 bis 4; trifft auch die Lampe gleicher Nummer am Dachbalken und die abgeklebten
+func _break_lamp(l: String) -> void:
+	for n: String in _body_parts:
+		if n == l or (n.begins_with("L_") and n.ends_with("_lamp" + l.right(1))):
+			(_body_parts[n]["node"] as MeshInstance3D).material_override = _lamp_off_mat
 
 
 ## Drehpunkt einer Gruppe; vorn und hinten sitzt er dort, wo ihre Teile sitzen (je Modell anders)
@@ -1405,8 +1438,8 @@ func _place_dent(n: String) -> void:
 		(_body_parts[n]["node"] as Node3D).transform = Transform3D(base.basis * move, base.origin + off)
 		return
 	var pivot := _group_pivot(n)
-	for part: String in _DENT_GROUPS[n][3]:
-		if _body_parts.has(part):
+	for part: String in _body_parts:
+		if _group_of(part) == n:
 			var base: Transform3D = _body_parts[part]["xform"]
 			(_body_parts[part]["node"] as Node3D).transform = Transform3D(move * base.basis, pivot + off + move * (base.origin - pivot))
 

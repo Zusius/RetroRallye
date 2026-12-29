@@ -55,7 +55,24 @@ func _initialize() -> void:
 	var err := ResourceSaver.save(ps, OUT, ResourceSaver.FLAG_COMPRESS)
 	print(OUT, ": ", body.get_child_count(), " Teile, Speichern: ", error_string(err))
 	root_node.free()
+	if err == OK:
+		err = _build_extras()
 	quit(0 if err == OK else 1)
+
+
+## Anbauteile der Garage in eine eigene Szene
+func _build_extras() -> Error:
+	body = Node3D.new()
+	body.name = "Extras"
+	(load("res://tools/build_extras.gd") as GDScript).new().build(self, "wiesel" in OUT)
+	_own(body, body)
+	var ps := PackedScene.new()
+	ps.pack(body)
+	var path := OUT.replace("falke_b8", "falke").replace(".scn", "_extras.scn")
+	var err := ResourceSaver.save(ps, path, ResourceSaver.FLAG_COMPRESS)
+	print(path, ": ", body.get_child_count(), " Teile, Speichern: ", error_string(err))
+	body.free()
+	return err
 
 
 # --- Teile ------------------------------------------------------------------

@@ -7,6 +7,7 @@ signal part_done(part: String)
 signal finished
 
 const Weather := preload("res://scripts/track/weather.gd")
+const Look := preload("res://scripts/car/car_look.gd")
 const LIFT := 0.34
 const MOVE_TIME := 0.7               ## Heben und Senken
 ## Kamera (Platz, Blickpunkt), Arbeitsstellen für Funken, Mannschaft {Nummer -> Platz}
@@ -193,8 +194,15 @@ func _open_hood() -> void:
 	var lid := Node3D.new()
 	lid.rotation.x = -HOOD_SLOPE
 	_hood.add_child(lid)
-	_box(lid, Vector3(0, 0.0, -0.5), Vector3(1.4, 0.035, 1.0), Color(0.80, 0.10, 0.10))
-	_box(lid, Vector3(0, 0.02, -0.5), Vector3(0.46, 0.012, 1.0), Color(1.0, 0.80, 0.12))
+	var paint := [Color(0.80, 0.10, 0.10), Color(1.0, 0.80, 0.12)]
+	if not _car.kit.is_empty():
+		var look := Look.full(_car.kit.car, _car.kit.get("look", {}))
+		paint = [Look.color(look.body), Look.color(look.stripe if look.design == "streifen" else look.body)]
+	_box(lid, Vector3(0, 0.0, -0.5), Vector3(1.4, 0.035, 1.0), paint[0])
+	_box(lid, Vector3(0, 0.02, -0.5), Vector3(0.46, 0.012, 1.0), paint[1])
+	if _car.kit.get("car", "") == "wiesel":   # kürzere, etwas höhere Haube
+		bay.scale = Vector3(0.90, 1.0, 0.86)
+		bay.position = Vector3(0, 0.015, -0.066)
 
 
 const HOOD_Z := -0.9

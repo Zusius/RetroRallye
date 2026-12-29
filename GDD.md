@@ -213,7 +213,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Drei Autos, die sich klar verschieden fahren: der Wiesel (Arbeitsname), ein leichter, giftiger Kleiner zum Start und als Leihwagen, der Falke B8 als Traumauto für 18.000, ein Wüstenauto
 - Schon das Startauto muss Spaß machen und darf sich nicht lahm anfühlen
 - Teile in je drei Stufen: Motor, Turbo, Getriebe, Fahrwerk, Bremsen, Reifen. Bessere Stufen haben auch Nachteile (mehr Turbo = größeres Loch)
-- Optik einzeln je Teil: Karosserie, Streifen, Felgen, Flügel, Dach, Lampen, dazu Tachoscheiben. Kostet wenig, bringt keine Leistung
+- Optik einzeln je Teil: acht Lackdesigns mit frei wählbarer Wagen- und Zweitfarbe, sieben Felgen mit eigener Farbe, Flügel, Dachaufbauten, Lampen, dazu neun Tachos (Flammen, Carbon, Digital, Neon und mehr). Kostet wenig, bringt keine Leistung
 - Zeitjagd, Rallye, Daily und Bestenliste fährt man immer mit dem Falken im Serienzustand, damit die Bedingungen gleich bleiben. Karrierezeiten zählen dort nicht
 
 **Oberfläche** (Skizzen in `docs/bilder/karriere/`)
@@ -337,7 +337,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Rechter Rand: Streckenlinie von Start bis Ziel mit Auto und Ghost
 - Unten links: Schadensanzeige (Auto-Silhouette mit farbigen Bereichen), nur wenn etwas beschädigt ist
 - Im Ziel: Klapptafel mit durchratternden Ziffern: eigene Zeit, persönliche Bestzeit, Top 5 mit Abstand
-- Später: wählbare Tachoscheiben (Zifferblatt-Designs), z. B. mit Flammen statt schlichtem Schwarz; passt auch als Freischaltung im Karriere-Modus
+- Wählbare Tachos gibt es in der Garage der Karriere; überall sonst bleibt der schwarze
 - Eigene Pixelschrift; Weiß und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
 
 **Menüs**

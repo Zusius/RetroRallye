@@ -10,6 +10,7 @@ const Stages := preload("res://scripts/track/stages.gd")
 const Kit := preload("res://scripts/car/car_kit.gd")
 const Look := preload("res://scripts/car/car_look.gd")
 const Room := preload("res://scripts/ui/garage_room.gd")
+const Dials := preload("res://scripts/ui/dials.gd")
 
 const PAGES := ["GARAGE", "LOOK", "TIRES"]
 const PANEL := Color("2b2c33")
@@ -26,9 +27,10 @@ const CALLS := [
 	["KAROSSERIE", "", "body", Vector3(-0.5, -0.25, -2.0)],
 ]
 const LOOKS := [
-	["wing", Vector3(0.45, 0.88, 1.85)], ["stripe", Vector3(0.85, 0.04, 0.35)], ["rim", Vector3(0.95, -0.36, 1.25)],
-	["dial", Vector3(0.35, 0.38, -0.55)], ["roof", Vector3(-0.3, 0.68, 0.3)], ["body", Vector3(0.45, 0.17, -1.2)],
-	["lamps", Vector3(-0.36, 0.0, -2.08)],
+	["design", Vector3(0.85, 0.02, 0.3)], ["body", Vector3(0.90, 0.02, -0.75)], ["stripe", Vector3(0.15, 0.17, -1.2)],
+	["rimstyle", Vector3(0.95, -0.36, 1.25)], ["rim", Vector3(0.95, -0.36, -1.3)],
+	["wing", Vector3(-0.5, 0.88, 1.85)], ["roof", Vector3(0.0, 0.62, 0.05)], ["roofpaint", Vector3(-0.35, 0.58, 0.5)],
+	["dial", Vector3(0.2, 0.38, -0.55)], ["lamps", Vector3(-0.36, 0.0, -2.08)],
 ]
 const GROUND := {"asphalt": Color("7d828c"), "gravel": Color("a89068"), "mud": Color("6e4a2c")}
 const GROUND_NAMES := {"asphalt": "STRASSE", "gravel": "SCHOTTER", "mud": "MATSCH"}
@@ -64,8 +66,8 @@ func rect(page: String, i: int) -> Rect2:
 				return Rect2(12 if i < 4 else 366, 46 + (i % 4) * 37, 102, 27)
 			return [Rect2(150, 4, 180, 21), Rect2(358, 202, 112, 20), Rect2(358, 224, 112, 20), Rect2(358, 246, 112, 20)][i - 8]
 		"LOOK":
-			if i < 7:
-				return Rect2(12 if i < 4 else 366, 46 + (i % 4) * 37, 102, 27)
+			if i < LOOKS.size():
+				return Rect2(12 if i < 5 else 366, 42 + (i % 5) * 30, 102, 27)
 			return Rect2(358, 246, 112, 20)
 	return Rect2(40 + i * 101, 153, 97, 74) if i < 4 else Rect2(178, 236, 124, 21)
 
@@ -386,9 +388,9 @@ func _garage_text(p: PixelCanvas, own: bool) -> void:
 
 
 func _pick_rect(part: String, i: int) -> Rect2:
-	if part in ["body", "stripe", "rim"]:
-		return Rect2(14 + i * 22, 224, 17, 17)
-	return Rect2(12 + i * 66, 224, 62, 17)
+	if Look.PARTS[part].has("color"):
+		return Rect2(14 + i * 27, 224, 22, 17)
+	return Rect2(12 + (i % 5) * 69, 221 + (i / 5) * 18, 67, 13)
 
 
 func _paint_look(p: PixelCanvas) -> void:
@@ -399,54 +401,53 @@ func _paint_look(p: PixelCanvas) -> void:
 		var part: String = LOOKS[i][0]
 		var v: String = _pick if i == sel else Career.look_of(part)
 		var at: Vector3 = LOOKS[i][1]
-		if part == "wing" and v != "gross":   # Kofferraumkante statt Flügel
-			at = Vector3(0.5, 0.28, 1.8) if Career.car == "falke" else Vector3(0.45, 0.7, 1.4)
-		var c: Color = Look.color(v) if part in ["body", "stripe", "rim"] and v != "ohne" else p.GREY
-		_call(p, rect("LOOK", i), i == sel, Look.PARTS[part].title, v.to_upper(), c.lightened(0.25) if c.get_luminance() < 0.3 else c, at, Career.car)
+		if part == "wing" and v in ["bürzel", "lamellen", "finne", "ohne"]:   # Heckscheibe statt Flügel
+			at = Vector3(-0.4, 0.58, 1.0)
+		var c: Color = p.GREY
+		if Look.PARTS[part].has("color"):
+			c = Look.color(v if v != "wagenfarbe" else Career.look_of("body"))
+		_call(p, rect("LOOK", i), i == sel, Look.PARTS[part].title, v.to_upper(), c.lightened(0.4) if c.get_luminance() < 0.42 else c, at, Career.car)
 	if sel < LOOKS.size():
-		var part: String = LOOKS[sel][0]
-		var picks: Array = Look.PARTS[part].pick
-		p.text(Look.PARTS[part].title, 12, 204, 2, p.YELLOW)
-		p.text(_pick.to_upper(), 22 + PixelCanvas.text_width(Look.PARTS[part].title, 2), 208, 1, p.WHITE)
-		for i in picks.size():
-			var r := _pick_rect(part, i)
-			var mine := Career.look_price(part, picks[i]) == 0
-			if picks[i] == _pick:
-				p.box(r.position.x - 2, r.position.y - 2, r.size.x + 4, r.size.y + 4, p.YELLOW)
-				p.box(r.position.x - 1, r.position.y - 1, r.size.x + 2, r.size.y + 2, p.INK)
-			if part in ["body", "stripe", "rim"] and picks[i] != "ohne":
-				p.box(r.position.x, r.position.y, r.size.x, r.size.y, Look.color(picks[i]))
-			else:
-				p.box(r.position.x, r.position.y, r.size.x, r.size.y, PANEL)
-				if r.size.x > 20:
-					p.text(String(picks[i]).to_upper(), int(r.get_center().x), int(r.position.y) + 5, 1, p.WHITE, false, 1)
-				else:   # keine Streifen
-					p.line(r.position + Vector2(3, 3), r.end - Vector2(3, 3), 1, p.RED)
-			if mine:
-				p.box(r.position.x, r.end.y + 3, r.size.x, 2, p.GREEN)
-		if part == "dial":
-			_small_dial(p, Vector2(318, 233), Look.DIALS[_pick])
-		var cost := Career.look_price(part, _pick)
-		if cost > 0:
-			pages.money(p, Career.money_text(cost), 468, 206, 1, p.WHITE if cost <= Career.money else p.RED)
-		var ok := "X: " if not Input.get_connected_joypads().is_empty() else "ENTER: "
-		var hint := "SCHON AM AUTO" if _pick == Career.look_of(part) else ok + ("KAUFEN" if cost > 0 else "NEHMEN, GEHÖRT DIR SCHON")
-		p.text(pages.note if pages.note != "" else "LINKS/RECHTS: WÄHLEN   " + hint, 12, 256, 1, p.ORANGE if pages.note != "" else p.GREY)
+		_paint_picks(p, LOOKS[sel][0])
 	else:
 		p.text("NUR FÜRS AUGE", 12, 204, 2, p.YELLOW)
 		p.text("MACHT DAS AUTO NICHT SCHNELLER", 12, 224, 1, p.WHITE)
-	pages._button(p, "LOOK", 7)
+	pages._button(p, "LOOK", LOOKS.size())
 
 
-static func _small_dial(p: PixelCanvas, c: Vector2, col: Array) -> void:
-	p.g.draw_circle(c, 30.0, p.GREY)
-	p.g.draw_circle(c, 28.0, col[0])
-	for i in 9:
-		var d := Vector2.from_angle(deg_to_rad(135.0 + 270.0 * i / 8.0))
-		p.line(c + d * 21.0, c + d * 26.0, 2, p.RED if i == 8 else col[1])
-	var v := Vector2.from_angle(deg_to_rad(300.0))
-	p.line(c, c + v * 23.0, 2, col[2])
-	p.g.draw_circle(c, 4.0, p.INK)
+## Streifen unten: alle Möglichkeiten des gewählten Teils, grün unterstrichen = gehört dir
+func _paint_picks(p: PixelCanvas, part: String) -> void:
+	var def: Dictionary = Look.PARTS[part]
+	p.text(def.title, 12, 202, 2, p.YELLOW)
+	p.text(_pick.to_upper(), 22 + PixelCanvas.text_width(def.title, 2), 206, 1, p.WHITE)
+	for i in def.pick.size():
+		var r := _pick_rect(part, i)
+		var on: bool = def.pick[i] == _pick
+		if on:
+			p.box(r.position.x - 2, r.position.y - 2, r.size.x + 4, r.size.y + 4, p.YELLOW)
+			p.box(r.position.x - 1, r.position.y - 1, r.size.x + 2, r.size.y + 2, p.INK)
+		if not def.has("color"):
+			p.box(r.position.x, r.position.y, r.size.x, r.size.y, PANEL)
+			p.text(String(def.pick[i]).to_upper(), int(r.get_center().x), int(r.position.y) + 2, 1, p.YELLOW if on else p.WHITE, false, 1)
+		elif def.pick[i] == "wagenfarbe":
+			p.box(r.position.x, r.position.y, r.size.x, r.size.y, Look.color(Career.look_of("body")))
+			p.box(r.position.x + 3, r.position.y + 5, r.size.x - 6, 7, p.INK)
+			p.text("WIE", int(r.get_center().x), int(r.position.y) + 5, 1, p.WHITE, false, 1)
+		else:
+			p.box(r.position.x, r.position.y, r.size.x, r.size.y, Look.color(def.pick[i]))
+		if Career.look_price(part, def.pick[i]) == 0:
+			p.box(r.position.x, r.end.y + 1, r.size.x, 2, p.GREEN)
+	if part == "dial":
+		Dials.rpm(p, Vector2(240, 118), _pick, 0.66, 0.91, "4", 128)
+		Dials.boost(p, Vector2(168, 144), _pick, 0.6, 0.8)
+	var cost := Career.look_price(part, _pick)
+	if cost > 0:
+		pages.money(p, Career.money_text(cost), 468, 206, 1, p.WHITE if cost <= Career.money else p.RED)
+	var ok := "X: " if not Input.get_connected_joypads().is_empty() else "ENTER: "
+	var hint := "SCHON AM AUTO" if _pick == Career.look_of(part) else ok + ("KAUFEN" if cost > 0 else "NEHMEN, GEHÖRT DIR SCHON")
+	if part == "stripe" and not Career.look_of("design") in ["streifen", "blitz", "zweifarbig", "diagonal"]:
+		hint += "   NUR AM FLÜGEL ZU SEHEN"
+	p.text(pages.note if pages.note != "" else "LINKS/RECHTS: WÄHLEN   " + hint, 12, 259, 1, p.ORANGE if pages.note != "" else p.GREY)
 
 
 # --- Reifen -------------------------------------------------------------------

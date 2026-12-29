@@ -1,31 +1,33 @@
 extends RefCounted
-## Optik der Karriere-Autos: Lack, Felgen, Flügel, Dach, Lampen, Tachoscheiben. Bringt keine
-## Leistung. Gefärbt wird über material_override je Teil; Teilenamen siehe tools/build_falke.gd.
+## Optik der Karriere-Autos: Lack, Felgen, Flügel, Dach, Lampen und Tacho. Bringt keine Leistung.
+## Gefärbt wird über material_override je Teil. Anbauteile und Lackdesigns kommen aus
+## scenes/car/<auto>_extras.scn (gebaut von tools/build_extras.gd) und hängen nur am Auto, wenn sie
+## gebraucht werden.
 
 const COLORS := {"rot": "eb1a24", "blau": "1747b8", "weiss": "f0f0ea", "schwarz": "23232a", "gelb": "ffc714",
-	"grün": "1d7a3e", "orange": "ff7a1c", "silber": "9aa0aa", "gold": "f2c65a"}
-## Reihenfolge = Reihenfolge in der Garage. pick = Auswahl, cost je neue Wahl; einmal gekauft, bleibt sie dabei.
+	"grün": "1d7a3e", "orange": "ff7a1c", "silber": "9aa0aa", "gold": "f2c65a", "türkis": "19a7a0", "lila": "6b2fa0", "pink": "f0509a"}
+const PALETTE := ["rot", "orange", "gelb", "grün", "türkis", "blau", "lila", "pink", "weiss", "silber", "schwarz"]
+## pick = Auswahl, cost je neue Wahl; einmal gekauft, bleibt sie dabei. color = Farbfelder statt Namen
 const PARTS := {
-	"wing": {"title": "FLÜGEL", "cost": 250, "pick": ["gross", "klein", "ohne"]},
-	"stripe": {"title": "STREIFEN", "cost": 200, "pick": ["gelb", "rot", "blau", "weiss", "schwarz", "grün", "orange", "silber", "ohne"]},
-	"rim": {"title": "FELGEN", "cost": 200, "pick": ["gold", "silber", "weiss", "schwarz", "rot", "gelb", "blau"]},
-	"dial": {"title": "TACHO", "cost": 100, "pick": ["schwarz", "weiss", "blau", "grün"]},
-	"roof": {"title": "DACH", "cost": 200, "pick": ["streifen", "ohne", "weiss", "schwarz"]},
-	"body": {"title": "KAROSSERIE", "cost": 300, "pick": ["rot", "blau", "weiss", "schwarz", "gelb", "grün", "orange", "silber"]},
-	"lamps": {"title": "LAMPEN", "cost": 150, "pick": ["vier", "gelb", "ohne"]},
+	"wing": {"title": "FLÜGEL", "cost": 250, "pick": ["gross", "doppel", "bürzel", "lamellen", "finne", "ohne"]},
+	"design": {"title": "LACK", "cost": 300, "pick": ["streifen", "werksteam", "blitz", "flammen", "zielflagge", "zweifarbig", "waldtarn", "diagonal", "ohne"]},
+	"body": {"title": "WAGENFARBE", "cost": 200, "color": true, "pick": PALETTE},
+	"stripe": {"title": "ZWEITFARBE", "cost": 100, "color": true, "pick": PALETTE},
+	"rimstyle": {"title": "FELGEN", "cost": 300, "pick": ["stern", "vierloch", "achtspeiche", "turbolüfter", "kreuzgitter", "dreispeiche", "ypsilon"]},
+	"rim": {"title": "FELGENFARBE", "cost": 100, "color": true, "pick": ["gold"] + PALETTE},
+	"roof": {"title": "DACH", "cost": 200, "pick": ["hutze", "ersatzrad", "antennen", "nummer", "luke"]},
+	"roofpaint": {"title": "DACHFARBE", "cost": 100, "color": true, "pick": ["wagenfarbe"] + PALETTE},
+	"lamps": {"title": "LAMPEN", "cost": 200, "pick": ["vier", "sechs", "dachbalken", "abgeklebt"]},
+	"dial": {"title": "TACHO", "cost": 150, "pick": ["schwarz", "flammen", "carbon", "zielflagge", "rennuhr", "digital", "neon", "werksteam", "schrauber"]},
 }
 const STOCK := {
-	"falke": {"body": "rot", "stripe": "gelb", "rim": "gold", "wing": "gross", "roof": "streifen", "lamps": "vier", "dial": "schwarz"},
-	"wiesel": {"body": "weiss", "stripe": "blau", "rim": "weiss", "wing": "gross", "roof": "streifen", "lamps": "vier", "dial": "schwarz"},
+	"falke": {"body": "rot", "design": "streifen", "stripe": "gelb", "rimstyle": "stern", "rim": "gold", "wing": "gross",
+		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+	"wiesel": {"body": "weiss", "design": "streifen", "stripe": "blau", "rimstyle": "vierloch", "rim": "weiss", "wing": "gross",
+		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
 }
-const LOANER := {"body": "gelb", "stripe": "schwarz", "rim": "silber", "wing": "gross", "roof": "ohne", "lamps": "vier", "dial": "schwarz"}
-## Tachoscheiben: Grund, Striche und Zahlen, Zeiger
-const DIALS := {
-	"schwarz": [Color("17161c"), Color("f3e9cf"), Color("ffc81e")],
-	"weiss": [Color("eceef0"), Color("17161c"), Color("e8291c")],
-	"blau": [Color("12305e"), Color("eceef0"), Color("ffc81e")],
-	"grün": [Color("123c2a"), Color("eceef0"), Color("ffc81e")],
-}
+const LOANER := {"body": "gelb", "stripe": "schwarz", "rim": "silber"}
+const EXTRAS := {"falke": "res://scenes/car/falke_extras.scn", "wiesel": "res://scenes/car/wiesel_extras.scn"}
 
 ## Farben, mit denen die Modelle gebaut sind
 const BODY := "eb1a24"
@@ -34,74 +36,117 @@ const STRIPE := "ffc714"
 const RIM := "f2c65a"
 
 static var _mats := {}
+static var _lib := {}                ## Auto -> {Teil: [Mesh, Ort]}
 
 
 static func color(pick: String) -> Color:
 	return Color(COLORS.get(pick, "b4b9c2"))
 
 
-## visual = Knoten "Visual" eines Autos; car nur für die Form des kleinen Flügels
-static func apply(visual: Node3D, car: String, look: Dictionary) -> void:
+static func full(car: String, look: Dictionary) -> Dictionary:
 	var l: Dictionary = STOCK[car].duplicate()
 	l.merge(look, true)
+	return l
+
+
+## visual = Knoten "Visual" eines Autos. Kann Teile unter Body hinzufügen und entfernen.
+static func apply(visual: Node3D, car: String, look: Dictionary) -> void:
+	var l := full(car, look)
+	var body := visual.get_node("Body")
+	_attach(body, car, l)
+	_rims(visual, car, l.rimstyle)
+	var bare: bool = l.roof in ["ersatzrad", "nummer", "luke"]
+	var stripes: bool = l.design == "streifen"
+	var show := {"HoodStripe": stripes, "SideStripeL": stripes, "SideStripeR": stripes, "RoofStripe": stripes and not bare,
+		"DoorPanelL": not l.design in ["werksteam", "blitz", "flammen"],
+		"Wing": l.wing in ["gross", "doppel"], "WingEndL": l.wing == "gross",
+		"WingPostL": l.wing in ["gross", "doppel"],
+		"RoofVent": l.roof != "ersatzrad" and l.lamps != "dachbalken",
+		"LightPod": l.lamps != "dachbalken", "PodLamp1": l.lamps in ["vier", "sechs"]}
+	for pair: Array in [["DoorPanelR", "DoorPanelL"], ["NumberL", "DoorPanelL"], ["NumberR", "DoorPanelL"], ["WingEndR", "WingEndL"],
+			["WingPostR", "WingPostL"], ["RoofVentSlot", "RoofVent"], ["PodHousing", "LightPod"], ["PodLamp2", "PodLamp1"],
+			["PodLamp3", "PodLamp1"], ["PodLamp4", "PodLamp1"]]:
+		show[pair[0]] = show[pair[1]]
+	for n: String in show:
+		(body.get_node(n) as Node3D).visible = show[n]
 	for mi: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
 		var m := mi.mesh.surface_get_material(0) as StandardMaterial3D if mi.mesh is ArrayMesh and mi.mesh.get_surface_count() > 0 else null
 		if m == null or mi.name in ["Plate", "WindshieldCrack"]:
 			continue
+		var part := String(mi.name)
 		var c := ""
 		match m.albedo_color.to_html(false):
-			BODY: c = COLORS[l.roof] if mi.name in ["Cabin", "RoofVent"] and COLORS.has(l.roof) else COLORS[l.body]
+			BODY:
+				c = COLORS[l.body]
+				if part in ["Cabin", "RoofVent", "R_luke_1"] and COLORS.has(l.roofpaint):
+					c = COLORS[l.roofpaint]
+				elif l.design == "zweifarbig" and (part.begins_with("Flare") or part.begins_with("Bumper")):
+					c = COLORS[l.stripe]
 			SEAM: c = Color(COLORS[l.body]).darkened(0.5).to_html(false)
-			STRIPE: c = COLORS.get(l.stripe, COLORS[l.body])
+			STRIPE: c = COLORS[l.stripe]
 			RIM: c = COLORS[l.rim]
 		if c != "":
 			mi.material_override = _paint(m, c)
-		elif String(mi.name).begins_with("PodLamp") and l.lamps == "gelb":
-			mi.material_override = _yellow(m)
-	var body := visual.get_node("Body")
-	var on := {"HoodStripe": l.stripe != "ohne", "SideStripeL": l.stripe != "ohne", "SideStripeR": l.stripe != "ohne",
-		"RoofStripe": l.roof == "streifen" and l.stripe != "ohne",
-		"Wing": l.wing == "gross" or (l.wing == "klein" and car == "wiesel"),
-		"WingPostL": l.wing == "gross" or (l.wing == "klein" and car == "wiesel"), "WingEndL": l.wing == "gross",
-		"LightPod": l.lamps != "ohne", "PodHousing": l.lamps != "ohne"}
-	on["WingPostR"] = on.WingPostL
-	on["WingEndR"] = on.WingEndL
-	for i in 4:
-		on["PodLamp%d" % (i + 1)] = l.lamps != "ohne"
-	for n: String in on:
-		(body.get_node(n) as Node3D).visible = on[n]
-	_lip(body, l.wing == "klein" and car == "falke", COLORS[l.body])
 
 
-## Kleine Abrisskante statt des großen Flügels
-static func _lip(body: Node, on: bool, c: String) -> void:
-	var lip := body.get_node_or_null("Lip") as MeshInstance3D
-	if lip == null:
-		if not on:
-			return
-		lip = MeshInstance3D.new()
-		lip.name = "Lip"
-		var box := PrismMesh.new()
-		box.size = Vector3(0.12, 0.26, 1.5)   # liegt auf der Seite
-		box.left_to_right = 1.0
-		lip.mesh = box
-		lip.basis = Basis(Vector3(0, 0.0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)) * Basis(Vector3.BACK, PI * 0.5)
-		lip.position = Vector3(0, 0.2, 1.84)
-		body.add_child(lip)
-	lip.visible = on
-	lip.material_override = _paint(null, c)
+## Genau die Anbauteile unter body hängen, die dieser Look braucht
+static func _attach(body: Node, car: String, l: Dictionary) -> void:
+	var want: Array[String] = []
+	for n: String in _parts(car):
+		var group := n.get_slice("_", 1)
+		match n.get_slice("_", 0):
+			"D":
+				if group == l.design and not ("_roof" in n and l.roof in ["ersatzrad", "nummer", "luke"]):
+					want.append(n)
+			"W":
+				if group == l.wing:
+					want.append(n)
+			"L":
+				if group == l.lamps:
+					want.append(n)
+			"R":
+				if group == l.roof:
+					want.append(n)
+	for c in body.get_children():
+		if c.has_meta("extra"):
+			if String(c.name) in want:
+				want.erase(String(c.name))
+			else:
+				body.remove_child(c)
+				c.queue_free()
+	for n in want:
+		var mi := MeshInstance3D.new()
+		mi.name = n
+		mi.mesh = _parts(car)[n][0]
+		mi.position = _parts(car)[n][1]
+		mi.set_meta("extra", true)
+		body.add_child(mi)
+
+
+static func _parts(car: String) -> Dictionary:
+	if not _lib.has(car):
+		var out := {}
+		var root := (load(EXTRAS[car]) as PackedScene).instantiate()
+		for c: MeshInstance3D in root.get_children():
+			out[String(c.name)] = [c.mesh, c.position]
+		root.free()
+		_lib[car] = out
+	return _lib[car]
+
+
+## Die eigene Felge des Modells bleibt am Knoten gemerkt
+static func _rims(visual: Node3D, car: String, style: String) -> void:
+	for e: Array in [["Rim", "F_"], ["RimBack", "B_"]]:
+		for mi: MeshInstance3D in visual.find_children(e[0], "MeshInstance3D", true, false):
+			if not mi.has_meta("own"):
+				mi.set_meta("own", mi.mesh)
+			mi.mesh = mi.get_meta("own") if style == STOCK[car].rimstyle else _parts(car)[e[1] + style][0]
 
 
 static func _paint(base: StandardMaterial3D, c: String) -> StandardMaterial3D:
-	var key := "%s%s" % [base.get_instance_id() if base else 0, c]
+	var key := "%s%s" % [base.get_instance_id(), c]
 	if not _mats.has(key):
-		var m := base.duplicate() as StandardMaterial3D if base else StandardMaterial3D.new()
+		var m := base.duplicate() as StandardMaterial3D
 		m.albedo_color = Color(c)
 		_mats[key] = m
 	return _mats[key]
-
-
-static func _yellow(base: StandardMaterial3D) -> StandardMaterial3D:
-	var m := _paint(base, "ffd21e")
-	m.emission = Color(1.0, 0.72, 0.05)
-	return m
