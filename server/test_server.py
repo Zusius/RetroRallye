@@ -6,6 +6,8 @@ import json
 import os
 import secrets
 import socket
+import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -108,14 +110,86 @@ class Case(unittest.TestCase):
         self.assertEqual(self.post("/v1/name", {"name": "X1"}, "falsch")[0], 401)
         self.assertTrue(b["key"])
 
+    def test_password(self):
+        k = [secrets.token_hex(32) for _ in range(6)]
+        new = lambda name, pw, key: self.post("/v1/register", {"name": name, "key": key, "password": pw})  # noqa: E731
+        login = lambda name, pw, key: self.post("/v1/login", {"name": name, "key": key, "password": pw})  # noqa: E731
+        self.assertEqual(new("ANNA", "Schöne Kurve!", k[0]), (200, {"name": "ANNA", "password": True}))
+        self.assertEqual(new("ANNA", "Schöne Kurve!", k[0])[0], 200)     # Antwort verloren, noch mal
+        self.assertEqual(new("ANNA", "etwas anderes", k[1])[0], 409)
+        for bad in ["", "kurz123", None, 5, "x" * 65, "zeile\numbruch", ["a"] * 9]:
+            self.assertEqual(new("BEN", bad, k[1]), (400, {"error": "bad_password"}), bad)
+        self.assertEqual(new("BEN SCHMIDT"[:11], "ben schmidt", k[1])[1], {"error": "bad_password"})
+        self.assertEqual(new("BEN", "ben-ben-ben", k[1])[0], 200)
+        self.assertEqual(login("ANNA", "SCHÖNE KURVE!", k[2]), (200, {"name": "ANNA", "password": True}))
+        for name, pw in [("ANNA", "falsch falsch"), ("BEN", "schöne kurve!"), ("NIEMAND", "schöne kurve!")]:
+            self.assertEqual(login(name, pw, k[3]), (403, {"error": "bad_login"}))
+        self.assertEqual(login("ANNA", "schöne kurve!", k[1])[0], 400)   # Schlüssel gehört Ben
+        self.assertEqual(self.post("/v1/runs", run(), k[2])[0], 200)     # beide PCs gelten
+        self.assertEqual(self.post("/v1/name", {"name": "ANNE"}, k[0])[0], 200)
+        # Ändern meldet die anderen PCs ab, Abmelden nur den eigenen
+        self.assertEqual(self.post("/v1/password", {"password": "anne"}, k[0])[0], 400)
+        self.assertEqual(self.post("/v1/password", {"password": "neues passwort"}, "x" * 43)[0], 401)
+        self.assertEqual(self.post("/v1/password", {"password": "neues passwort"}, k[0])[0], 200)
+        self.assertEqual(self.post("/v1/runs", run(), k[2])[0], 401)
+        self.assertEqual([login("ANNE", "schöne kurve!", k[4])[0], login("ANNE", "Neues Passwort", k[4])[0]], [403, 200])
+        self.assertEqual(self.post("/v1/logout", {}, k[0])[0], 200)
+        self.assertEqual([self.post("/v1/name", {"name": "ANNE"}, x)[0] for x in (k[0], k[4])], [401, 200])
+
+    def test_old_account_gets_password(self):
+        a = self.join("ANNA")
+        code = a["code"][:4] + "-" + a["code"][4:].lower()
+        login = lambda pw: self.post("/v1/login", {"name": "ANNA", "key": secrets.token_hex(32), "password": pw})  # noqa: E731
+        self.assertEqual(login(code), (200, {"name": "ANNA", "password": False}))
+        self.assertEqual(login("AAAABBBBCCCC")[0], 403)
+        self.assertEqual(self.post("/v1/password", {"password": "kurvenkönig"}, a["key"]), (200, {"password": True}))
+        self.assertEqual([login(code)[0], login("Kurvenkönig")[0]], [403, 200])
+        self.assertEqual(self.post("/v1/recover", {"code": a["code"], "key": K})[0], 404)
+
+    def test_old_database(self):
+        """Datei aus der Zeit vor den Passwörtern: Namen und Zeiten bleiben."""
+        path = os.path.join(self.dir.name, "alt.db")
+        db = sqlite3.connect(path)
+        db.executescript("""
+            CREATE TABLE players (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, code TEXT NOT NULL UNIQUE, created TEXT NOT NULL);
+            CREATE TABLE keys (hash TEXT PRIMARY KEY, player INTEGER NOT NULL REFERENCES players ON DELETE CASCADE);
+            CREATE TABLE runs (stage TEXT NOT NULL, player INTEGER NOT NULL REFERENCES players ON DELETE CASCADE,
+                time_ms INTEGER NOT NULL, penalty_ms INTEGER NOT NULL, assisted INTEGER NOT NULL,
+                created TEXT NOT NULL, ghost BLOB, PRIMARY KEY (stage, player));""")
+        db.execute("INSERT INTO players VALUES (1, 'ALT', ?, '2026-12-29')", (S.digest("ABCDEFGHJKLM"),))
+        db.execute("INSERT INTO keys VALUES (?, 1)", (S.digest(K),))
+        db.execute("INSERT INTO runs VALUES ('forstweg', 1, 140000, 0, 1, '2026-12-29', NULL)")
+        db.commit()
+        db.close()
+        for _ in range(2):   # auch der zweite Start muss klappen
+            s = S.Store(path)
+            self.assertEqual(s.board("forstweg", s.player(K))["place"], 1)
+            s.db.close()
+        env = {**os.environ, "DB": path, "PYTHONIOENCODING": "utf-8"}
+        cli = lambda *a: subprocess.run([sys.executable, "-B", S.__file__, *a], env=env, capture_output=True, encoding="utf-8").stdout  # noqa: E731
+        self.assertIn("nicht", cli("--password", "KEINER"))
+        s = S.Store(path)
+        self.assertEqual(s.login("ALT", cli("--password", "alt").split()[-1], "y" * 43), {"name": "ALT", "password": True})
+        s.db.close()
+
+    def test_guessing_is_slow(self):
+        self.srv.RequestHandlerClass.trust_proxy = True
+        self.join("ANNA")
+        guess = lambda ip: self.raw("POST", "/v1/login", json.dumps({"name": "ANNA", "key": K, "password": "geraten123"}),  # noqa: E731
+                                    {"X-Forwarded-For": ip})[0]
+        self.assertEqual([guess("10.0.0.1") for _ in range(21)], [403] * 20 + [429])
+        self.assertEqual([guess("10.0.1.%d" % i) for i in range(21)], [403] * 20 + [429])   # viele Adressen, ein Name
+
     def test_secrets_not_in_file(self):
         a = self.join("ANNA")
+        self.post("/v1/password", {"password": "geheimes wort"}, a["key"])
         self.store.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         with open(self.db, "rb") as f:
             data = f.read()
         self.assertIn(b"ANNA", data)
         self.assertNotIn(a["key"].encode(), data)
         self.assertNotIn(a["code"].encode(), data)
+        self.assertNotIn(b"GEHEIMES", data.upper())
 
     def test_board_keeps_best(self):
         a, b = self.join("ANNA"), self.join("BEN")

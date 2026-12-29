@@ -2,13 +2,16 @@
 
 Start:   python server.py            (Umgebung: PORT, HOST, DB, TRUST_PROXY)
 Pflege:  python server.py --delete NAME
+         python server.py --password NAME   (Passwort vergessen: setzt ein neues und zeigt es an)
 
-Gespeichert werden Name, Zeiten, Ghosts sowie Hashes von Schlüssel und Code.
+Gespeichert werden Name, Zeiten, Ghosts sowie Hashes von Passwort und Schlüssel. Der Schlüssel hält
+einen PC angemeldet. Code und /v1/recover sind der alte Weg der Testversion 2, vor den Passwörtern.
 IP-Adressen liegen nur kurz im Arbeitsspeicher (Bremse gegen Missbrauch), nie auf der Platte.
 """
 import datetime as dt
 import gzip
 import hashlib
+import hmac
 import ipaddress
 import json
 import math
@@ -19,6 +22,7 @@ import sqlite3
 import sys
 import threading
 import time
+import unicodedata
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -35,6 +39,7 @@ NAME_RE = re.compile(r"[A-Z0-9ÄÖÜ](?:[A-Z0-9ÄÖÜ \-]{0,9}[A-Z0-9ÄÖÜ\-])"
 KEY_RE = re.compile(r"[A-Za-z0-9_\-]{40,80}")
 CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # ohne O/0 und I/1
 CODE_LEN = 12
+PASSWORD_MIN, PASSWORD_MAX = 8, 64
 
 # Strecken und ihre Länge in Metern
 STAGES = {"forstweg": 2970, "talrunde": 3165, "moorpfad": 2935, "seestrasse": 3020,
@@ -78,6 +83,39 @@ def clean_key(v):
     if not isinstance(v, str) or not KEY_RE.fullmatch(v):
         raise Refused(400, "bad_key")
     return v
+
+
+def clean_password(v):
+    """Groß und klein ist egal: Das Buchstabenfeld am Controller kennt nur große."""
+    v = unicodedata.normalize("NFKC", v).upper() if isinstance(v, str) and len(v) <= PASSWORD_MAX else ""
+    if not PASSWORD_MIN <= len(v) or not v.isprintable():
+        raise Refused(400, "bad_password")
+    return v
+
+
+hashing = threading.Lock()   # scrypt braucht 16 MB, deshalb einer nach dem anderen
+
+
+def scrypt(password, salt):
+    with hashing:
+        return hashlib.scrypt(password.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+
+
+def seal(password):
+    salt = secrets.token_bytes(16)
+    return salt.hex() + "$" + scrypt(password, salt).hex()
+
+
+def opens(password, sealed):
+    salt, _, want = sealed.partition("$")
+    return hmac.compare_digest(scrypt(password, bytes.fromhex(salt)).hex(), want)
+
+
+NOBODY = "00" * 16 + "$" + "00" * 32   # unbekannter Name: genauso lange rechnen, damit man nichts merkt
+
+
+def new_code():
+    return "".join(secrets.choice(CODE_CHARS) for _ in range(CODE_LEN))
 
 
 def number(v):
@@ -197,6 +235,9 @@ class Store:
                 created TEXT NOT NULL, ghost BLOB, PRIMARY KEY (stage, player));
             CREATE INDEX IF NOT EXISTS runs_order ON runs (stage, time_ms, created);
         """)
+        if "password" not in [c[1] for c in self.db.execute("PRAGMA table_info(players)")]:
+            with self.db:
+                self.db.execute("ALTER TABLE players ADD COLUMN password TEXT")   # leer = Konto aus Testversion 2
 
     def _add_key(self, player, key):
         self.db.execute("INSERT OR IGNORE INTO keys VALUES (?, ?)", (digest(key), player))
@@ -204,28 +245,63 @@ class Store:
         self.db.execute("DELETE FROM keys WHERE player = ? AND rowid NOT IN "
                         "(SELECT rowid FROM keys WHERE player = ? ORDER BY rowid DESC LIMIT 5)", (player, player))
 
-    def register(self, name, key):
+    def register(self, name, key, password=None):
         """Den Schlüssel erzeugt das Spiel. Geht die Antwort verloren, meldet es sich mit demselben
-        noch einmal an und bekommt für seinen Namen einen frischen Code statt "vergeben"."""
-        code = "".join(secrets.choice(CODE_CHARS) for _ in range(CODE_LEN))
+        noch einmal an und bekommt seinen Namen statt "vergeben". Ohne Passwort (Testversion 2) gibt es einen Code."""
+        code = new_code()
+        sealed = seal(password) if password else None
+        out = {"name": name, "password": True} if password else {"name": name, "code": code}
         with self.lock, self.db:
             mine = self.db.execute("SELECT id, name FROM players JOIN keys ON player = id WHERE hash = ?", (digest(key),)).fetchone()
             if mine:
                 try:
-                    self.db.execute("UPDATE players SET name = ?, code = ? WHERE id = ?", (name, digest(code), mine[0]))
+                    self.db.execute("UPDATE players SET name = ?, code = ?, password = coalesce(?, password) WHERE id = ?",
+                                    (name, digest(code), sealed, mine[0]))
                 except sqlite3.IntegrityError:
                     raise Refused(409, "name_taken") from None
-                return {"name": name, "code": code}
+                return out
             unused = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=UNUSED_DAYS)).isoformat(timespec="milliseconds")
             self.db.execute("DELETE FROM players WHERE created < ? AND id NOT IN (SELECT player FROM runs)", (unused,))
             if self.db.execute("SELECT count(*) FROM players").fetchone()[0] >= MAX_PLAYERS:
                 raise Refused(503, "full")
             try:
-                cur = self.db.execute("INSERT INTO players (name, code, created) VALUES (?, ?, ?)", (name, digest(code), now_iso()))
+                cur = self.db.execute("INSERT INTO players (name, code, created, password) VALUES (?, ?, ?, ?)",
+                                      (name, digest(code), now_iso(), sealed))
             except sqlite3.IntegrityError:
                 raise Refused(409, "name_taken") from None
             self._add_key(cur.lastrowid, key)
-            return {"name": name, "code": code}
+            return out
+
+    def login(self, name, password, key):
+        with self.lock:
+            row = self.db.execute("SELECT id, password, code FROM players WHERE name = ?", (name,)).fetchone()
+        # Gerechnet wird außerhalb der Sperre, die anderen sollen nicht warten
+        good = opens(password, row[1] if row and row[1] else NOBODY)
+        if row and not row[1]:
+            good = hmac.compare_digest(digest(clean_code(password)), row[2])   # Testversion 2: der Code gilt als Passwort
+        if not good:
+            raise Refused(403, "bad_login")
+        with self.lock, self.db:
+            now = self.db.execute("SELECT password, code FROM players WHERE id = ?", (row[0],)).fetchone()
+            if now != row[1:]:
+                raise Refused(403, "bad_login")   # gerade eben geändert oder gelöscht
+            if self.db.execute("SELECT 1 FROM keys WHERE hash = ? AND player <> ?", (digest(key), row[0])).fetchone():
+                raise Refused(400, "bad_key")
+            self._add_key(row[0], key)
+        return {"name": name, "password": bool(row[1])}
+
+    def set_password(self, player, password, key):
+        """Meldet alle anderen PCs ab; ein Code aus Testversion 2 gilt danach nicht mehr."""
+        sealed = seal(password)
+        with self.lock, self.db:
+            self.db.execute("UPDATE players SET password = ?, code = ? WHERE id = ?", (sealed, digest(new_code()), player))
+            self.db.execute("DELETE FROM keys WHERE player = ? AND hash <> ?", (player, digest(key)))
+        return {"password": True}
+
+    def logout(self, key):
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM keys WHERE hash = ?", (digest(key),))
+        return {"ok": True}
 
     def recover(self, code, key):
         with self.lock, self.db:
@@ -243,6 +319,11 @@ class Store:
         if not row:
             raise Refused(401, "bad_key")
         return row[0]
+
+    def name(self, player):
+        with self.lock:
+            row = self.db.execute("SELECT name FROM players WHERE id = ?", (player,)).fetchone()
+        return row[0] if row else ""
 
     def rename(self, player, name):
         with self.lock, self.db:
@@ -360,6 +441,11 @@ class Handler(BaseHTTPRequestHandler):
         kind, _, key = self.headers.get("Authorization", "").partition(" ")
         return key if kind == "Bearer" and len(key) < 100 else ""
 
+    @staticmethod
+    def not_the_name(password, name):
+        if password == name:
+            raise Refused(400, "bad_password")
+
     def route(self):
         url = urlsplit(self.path)
         what = (self.command, url.path)
@@ -374,10 +460,28 @@ class Handler(BaseHTTPRequestHandler):
         if what == ("POST", "/v1/register"):
             data = self.body()
             name, key = clean_name(data.get("name")), clean_key(data.get("key"))
+            password = clean_password(data["password"]) if "password" in data else None
+            self.not_the_name(password, name)
             self.limiter.check("register", ip, 20, 3600)
             self.limiter.check("register_day", ip, 40, 86400)
             self.limiter.check("register_all", "", MAX_NEW_PER_DAY, 86400)
-            return self.store.register(name, key)
+            return self.store.register(name, key, password)
+        if what == ("POST", "/v1/login"):
+            data = self.body()
+            name, password, key = clean_name(data.get("name")), clean_password(data.get("password")), clean_key(data.get("key"))
+            self.limiter.check("login", ip, 20, 3600)
+            self.limiter.check("login_name", name, 40, 3600)
+            return self.store.login(name, password, key)
+        if what == ("POST", "/v1/password"):
+            player = self.store.player(self.key())
+            self.limiter.check("password", player, 10, 3600)
+            password = clean_password(self.body().get("password"))
+            self.not_the_name(password, self.store.name(player))
+            return self.store.set_password(player, password, self.key())
+        if what == ("POST", "/v1/logout"):
+            self.body()
+            self.store.player(self.key())
+            return self.store.logout(self.key())
         if what == ("POST", "/v1/recover"):
             data = self.body()
             code, key = clean_code(data.get("code")), clean_key(data.get("key"))
@@ -477,6 +581,12 @@ if __name__ == "__main__":
         s = Store(db_path)
         with s.db:
             print("Gelöscht:", s.db.execute("DELETE FROM players WHERE name = ?", (sys.argv[2].upper(),)).rowcount)
+        sys.exit()
+    if sys.argv[1:2] == ["--password"]:
+        s, new = Store(db_path), new_code()
+        with s.db:
+            n = s.db.execute("UPDATE players SET password = ? WHERE name = ?", (seal(new), sys.argv[2].upper())).rowcount
+        print("Neues Passwort: " + new if n else "Den Namen gibt es nicht.")
         sys.exit()
     srv = make_server(os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8787")), db_path,
                       os.environ.get("TRUST_PROXY") == "1")
