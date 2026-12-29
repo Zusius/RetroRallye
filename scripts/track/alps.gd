@@ -1,0 +1,199 @@
+extends "res://scripts/track/coast.gd"
+## Gebirge: Abgrund, Felswand, Schlucht, Tunnel, Stausee und Steinbruch neben der Strecke. Eine Etappe
+## hat dafür alps = {side (+1: das Tal liegt rechts, -1: links), floor (Talboden, m), lake (Wasserspiegel, m)}
+## und zones wie an der Küste, Arten siehe ALPS. Gegenüber dem Tal liegt immer der Berg.
+## Höhen gelten gegenüber der Straße, der Talboden ist fest: Je höher die Straße, desto tiefer der Abgrund.
+
+## valley = Abgrund (0..1), lat und w = wo er beginnt und wie breit die Wand ist; rise = Felswand am Berg (m),
+## both = auch auf der Talseite; slope = Hang dahinter; lake = Stausee auf der Bergseite; step = Stufen im Steinbruch (m)
+const ALPS := {
+	"alm": {"trees": 0.22, "tufts": 1.0, "slope": 0.10, "lat": 9.0, "w": 9.0},
+	"wald": {"trees": 1.0, "tufts": 0.9, "slope": 0.12, "lat": 9.0, "w": 9.0},
+	"kehren": {"trees": 0.72, "tufts": 1.0, "lat": 9.0, "w": 9.0},
+	"dorf": {"trees": 0.06, "tufts": 0.4, "flat": 0.9, "lat": 40.0, "w": 9.0},
+	"hang": {"trees": 0.16, "tufts": 0.7, "valley": 1.0, "lat": 8.6, "w": 8.0, "rise": 11.0, "slope": 0.42},
+	"klamm": {"trees": 0.10, "tufts": 0.4, "rise": 19.0, "both": 19.0, "slope": 0.30, "lat": 9.0, "w": 6.0},
+	"tunnel": {"trees": 0.0, "tufts": 0.0, "rise": 18.0, "both": 18.0, "steep": 1.0, "slope": 0.30, "lat": 9.0, "w": 6.0},
+	"bruecke": {"trees": 0.0, "tufts": 0.0, "lat": 9.0, "w": 6.0},
+	"see": {"trees": 0.8, "tufts": 0.8, "lake": 1.0, "slope": 0.0, "lat": 9.0, "w": 9.0},
+	"mauer": {"trees": 0.0, "tufts": 0.0, "lake": 1.0, "valley": 1.0, "lat": 7.5, "w": 4.0, "flat": 1.0},
+	"bruch": {"trees": 0.0, "tufts": 0.12, "step": 5.0, "grey": 1.0, "lat": 9.0, "w": 9.0},
+}
+const ALPS_FIELDS := ["lat", "w", "trees", "tufts", "dry", "dune", "snag", "flat", "valley", "rise", "both", "slope", "lake", "step", "steep", "grey"]
+const ROCK := Color(0.43, 0.42, 0.42)
+const GORGE := 34.0                  ## Tiefe der Schlucht unter einer Brücke
+const LAKE_EDGE := 9.5               ## Ufer neben der Straßenmitte
+const LAKE_WIDE := 235.0
+const FALL := 9.0                    ## so tief unter der Straße gilt das Auto als abgestürzt
+
+var bottom := 0.0
+var bridges: Array = []              ## [von, bis]
+var tunnels: Array = []
+var _has_lake := false
+
+
+func setup() -> void:
+	table = ALPS
+	fields = ALPS_FIELDS
+	side = tb.def.alps.side
+	bottom = tb.def.alps.get("floor", 0.0)
+	level = tb.def.alps.get("lake", -1000.0)
+	zones = tb.def.zones
+	white = tb.snowy
+	for z: Array in zones:
+		match z[2]:
+			"bruecke": bridges.append([z[0], z[1]])
+			"tunnel": tunnels.append([z[0], z[1]])
+			"see", "mauer": _has_lake = true
+	_sample_zones()
+
+
+## Unter der Brücke: 0 = Land, 1 = Schluchtboden
+func _gorge(d: float) -> float:
+	for b: Array in bridges:
+		if d > float(b[0]) and d < float(b[1]):
+			return smoothstep(b[0], float(b[0]) + 13.0, d) * (1.0 - smoothstep(float(b[1]) - 13.0, b[1], d))
+	return 0.0
+
+
+func built_over(d: float) -> bool:
+	for list: Array in [bridges, tunnels]:
+		for b: Array in list:
+			if d > float(b[0]) - 6.0 and d < float(b[1]) + 6.0:
+				return true
+	return false
+
+
+## Höhe direkt an und unter der Fahrbahn: nur unter Brücken fällt der Boden weg
+func under(q: Dictionary, base: float) -> float:
+	var g := _gorge(q.along)
+	return base - GORGE * g if g > 0.0 else base
+
+
+## Meter vom Ufer des Stausees, an Land negativ
+func sea_dist(_p: Vector2, q: Dictionary) -> float:
+	if not _has_lake or float(q.side) == side:
+		return -1000.0
+	var k := get_v("lake", q.along)
+	if k <= 0.0:
+		return -1000.0
+	return minf(float(q.dist) - LAKE_EDGE, LAKE_WIDE - float(q.dist)) - 90.0 * (1.0 - k)
+
+
+func shape(p: Vector2, q: Dictionary, y: float, x: float) -> float:
+	var d: float = q.along
+	var dist: float = q.dist
+	var base: float = q.height
+	var n := _rough.get_noise_2dv(p * 1.6)
+	y = lerpf(y, base, get_v("flat", d) * (1.0 - smoothstep(30.0, 80.0, x)))
+	var valley := float(q.side) == side
+	var v := get_v("valley", d) if valley else 0.0
+	var rise := get_v("both" if valley else "rise", d)
+	if rise > 0.0:
+		var steep := get_v("steep", d)
+		var from := lerpf(9.6, 8.7, steep)
+		var t := clampf((dist - from) / lerpf(5.0, 2.6, steep) + n * 0.45 * (1.0 - steep) * smoothstep(from, from + 2.0, dist), 0.0, 1.0)
+		y += rise * (0.62 * smoothstep(0.0, 0.75, t) + 0.38 * smoothstep(from + 4.0, from + 15.0, dist))
+	var slope := get_v("slope", d)
+	if slope > 0.0 and v < 1.0:
+		y += slope * clampf(dist - 14.0, 0.0, 190.0) * (1.0 - v)
+	var step := get_v("step", d)
+	if step > 0.0:   # Abbaustufen, je 12 m breit
+		var s := maxf(x - 7.0 - n * 5.0, 0.0) / 12.0
+		y = lerpf(y, base, minf(step / 2.5, 1.0)) + step * minf(floorf(s) + smoothstep(0.0, 0.28, fposmod(s, 1.0)), 5.0)
+	if v > 0.0:
+		var t := (dist - get_v("lat", d) - (n + 0.3) * 2.0 * smoothstep(9.0, 12.0, dist)) / maxf(get_v("w", d), 1.0)
+		t += n * 0.30 * smoothstep(0.0, 0.4, t)
+		var low := minf(bottom + (n + 0.5) * 5.0, base - 5.0)
+		y = lerpf(y, lerpf(y, low, clampf(t, 0.0, 1.0)), v)
+	if _has_lake and not valley:
+		var k := get_v("lake", d)
+		if k > 0.0:
+			var t := smoothstep(LAKE_EDGE - 1.0, LAKE_EDGE + 9.0, dist) * (1.0 - smoothstep(LAKE_WIDE - 20.0, LAKE_WIDE + 10.0, dist))
+			y = lerpf(y, level - DEPTH, t * k)
+	var g := _gorge(d)
+	return lerpf(y, base - GORGE, g) if g > 0.0 else y
+
+
+## Berge erst jenseits von Tal und See
+func inland(_p: Vector2, q: Dictionary) -> float:
+	var open := get_v("valley", q.along) if float(q.side) == side else get_v("lake", q.along)
+	return lerpf(1.0, smoothstep(170.0, 460.0, q.dist), open) * (1.0 - _gorge(q.along) * (1.0 - smoothstep(150.0, 400.0, q.dist)))
+
+
+func ground(p: Vector2, q: Dictionary, h: float, grass: Color) -> Color:
+	var d: float = q.along
+	var dist: float = q.dist
+	var n := _rough.get_noise_2dv(p * 1.7)
+	var valley := float(q.side) == side
+	var c := grass
+	var grey := get_v("grey", d) * (1.0 - smoothstep(70.0, 130.0, dist))
+	if grey > 0.0:
+		c = c.lerp(Color(0.53, 0.52, 0.49).darkened(clampf(0.12 - n * 0.3, 0.0, 0.3)), grey)
+	# Fels, wo es steil ist
+	var rock := 0.0
+	var v := get_v("valley", d) if valley else 0.0
+	if v > 0.0:
+		var lat := get_v("lat", d)
+		rock = v * smoothstep(lat - 0.5, lat + 2.0, dist) * (1.0 - smoothstep(lat + get_v("w", d) + 6.0, lat + get_v("w", d) + 16.0, dist))
+	var rise := get_v("both" if valley else "rise", d)
+	if rise > 1.0:
+		rock = maxf(rock, smoothstep(9.0, 11.0, dist) * (1.0 - smoothstep(20.0, 30.0, dist + n * 8.0)) * minf(rise / 8.0, 1.0))
+	var step := get_v("step", d)
+	if step > 0.0:
+		rock = maxf(rock, 0.6 * smoothstep(11.0, 14.0, dist) * grey)
+	var g := _gorge(d)
+	if g > 0.0:
+		rock = maxf(rock, minf(g * 4.0, 1.0))
+	if rock > 0.0:
+		c = c.lerp(ROCK.lerp(ROCK.darkened(0.38), clampf(0.5 + n * 1.5, 0.0, 1.0)), rock)
+	var shore := smoothstep(-4.0, 0.0, sea_dist(p, q))
+	if shore > 0.0:
+		c = c.lerp(Color(0.50, 0.47, 0.41), shore)
+	c = c.lightened(clampf(n * 0.14, 0.0, 1.0)) if n > 0.0 else c.darkened(-n * 0.14)
+	if white:
+		c = c.lerp(Color(0.89, 0.92, 0.97), 1.0 - 0.62 * rock * smoothstep(-0.25, 0.15, n))
+		c.a = 1.0
+		return c
+	c.a = maxf(maxf(grey, rock), shore)
+	return c
+
+
+func is_wet(p: Vector2) -> bool:
+	var q := tb.nearest_any(p.x, p.y)
+	return sea_dist(p, q) > -2.5 or _gorge(q.along) > 0.0
+
+
+func sunk(p: Vector3) -> bool:
+	var q := tb.nearest_any(p.x, p.z)
+	return p.y < float(q.height) - FALL or water_at(p) and p.y < level - 0.2
+
+
+func fall_text() -> String:
+	return "ABGESTÜRZT!"
+
+
+func water_at(p: Vector3) -> bool:
+	return _has_lake and p.y < level + 0.2 and sea_dist(Vector2(p.x, p.z), tb.nearest_any(p.x, p.z)) > 0.0
+
+
+func build(meshes: Dictionary) -> void:
+	if _has_lake:
+		_build_lake()
+	load("res://scripts/track/alps_props.gd").new(tb, self, meshes).build()
+
+
+func _build_lake() -> void:
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for i in range(0, tb.points.size(), 10):
+		if get_v("lake", tb.dists[i]) > 0.0:
+			var p := Vector2(tb.points[i].x, tb.points[i].z)
+			lo = lo.min(p)
+			hi = hi.max(p)
+	var mat := water_material()
+	mat.set_shader_parameter("deep", Color(0.10, 0.33, 0.38))
+	mat.set_shader_parameter("shallow", Color(0.22, 0.52, 0.52))
+	mat.set_shader_parameter("swell", 0.12)
+	mat.set_shader_parameter("foam", 0.35)
+	_water_grid(Rect2(lo, hi - lo).grow(LAKE_WIDE + 20.0), 7.0, Rect2(), mat)

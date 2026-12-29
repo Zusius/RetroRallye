@@ -9,7 +9,7 @@ extends RefCounted
 ## Eigener Zufallsgenerator: verändert nichts an der Strecke selbst.
 
 const Coast := preload("res://scripts/track/coast.gd")
-const CoastProps := preload("res://scripts/track/coast_props.gd")
+const Alps := preload("res://scripts/track/alps.gd")
 const MID := 10.0
 const MID_REACH := 290.0
 const FAR := 50.0
@@ -48,7 +48,7 @@ var _samples := {}                ## Kachel -> [x, z, Höhe, rechts x, rechts z,
 var _tree_line := TREE_LINE
 var _lake := {}
 var _stream := {}
-var coast: Coast = null            ## nur Etappen am Meer (def.sea)
+var coast: Coast = null            ## nur Etappen am Meer (def.sea) und im Gebirge (def.alps)
 
 
 func _init(builder: TrackBuilder) -> void:
@@ -65,6 +65,10 @@ func _init(builder: TrackBuilder) -> void:
 		coast = Coast.new(tb)
 		C_FOREST = Color(0.34, 0.44, 0.22)
 		C_MEADOW = Color(0.46, 0.53, 0.28)
+	elif tb.def.has("alps"):
+		coast = Alps.new(tb)
+		C_FOREST = Color(0.28, 0.42, 0.21)
+		C_MEADOW = Color(0.42, 0.55, 0.25)
 	_make_peaks()
 	_snow = tb._snow_ranges()
 	if tb.def.get("loop", false):
@@ -256,7 +260,7 @@ func open_height(px: float, pz: float, q: Dictionary) -> float:
 	var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.FLAT_BEYOND
 	var base: float = q.height
 	if x <= 0.0:
-		return base
+		return coast.under(q, base) if coast else base
 	if _slope and float(q.dist) < SLOPE_REACH:
 		base = _slope_base(Vector2(px, pz), x, base)
 	var n := tb._noise.get_noise_2d(px, pz)
@@ -338,6 +342,8 @@ func water_at(p: Vector3) -> bool:
 func _snowy(p: Vector2, q: Dictionary, h: float) -> float:
 	if tb.condition == "sturm":
 		return 1.0
+	if coast and coast.white:
+		return 0.92
 	var n := _dens.get_noise_2dv(p)
 	if not tb.snowy:
 		return smoothstep(230.0, 300.0, h + n * 50.0)   # nur die Gipfel
@@ -578,7 +584,7 @@ func _far_forest() -> void:
 
 ## Verschneite und grüne Bäume mischen sich im Übergang.
 func _snow_tree(p: Vector2, snow: float) -> bool:
-	return tb.condition == "sturm" or tb.snowy and snow > clampf(0.5 + 1.1 * _dens.get_noise_2dv(p * 13.0), 0.05, 0.95)
+	return tb.condition == "sturm" or coast and coast.white or tb.snowy and snow > clampf(0.5 + 1.1 * _dens.get_noise_2dv(p * 13.0), 0.05, 0.95)
 
 
 func _spot_ok(p: Vector2) -> bool:
@@ -605,8 +611,7 @@ func build_near() -> void:
 	for e: Array in tb.def.houses:
 		_house(e)
 	if coast:
-		coast.build_water()
-		CoastProps.new(tb, coast, _meshes).build()
+		coast.build(_meshes)
 	for e: Array in tb.def.props:
 		_prop(e)
 	for e: Array in tb.def.fences:
@@ -870,7 +875,7 @@ func _verge() -> void:
 	while d < tb.total_length - 2.0:
 		var i := tb._index_at(d)
 		var surf := tb.sample_surface[i] if tb.snowy else "gravel"
-		if tb.condition == "sturm":
+		if tb.condition == "sturm" or coast and coast.white:
 			surf = "snow"
 		for side: float in [-1.0, 1.0]:
 			for k in (1 if surf == "snow" else 3):

@@ -458,7 +458,7 @@ func _paint_center(p: PixelCanvas) -> void:
 		p.text("TOR VERPASST!", 240, 74, 2, p.RED, true, 1)
 		p.text("DURCH DIE FAHNEN FAHREN", 240, 93, 1, p.WHITE, true, 1)
 	elif is_instance_valid(_main) and "sunk_t" in _main and _main.sunk_t > 0.0:
-		p.text("INS WASSER GEFALLEN!", 240, 74, 2, p.RED, true, 1)
+		p.text(_track.fall_text(), 240, 74, 2, p.RED, true, 1)
 	elif timer.state == StageTimer.State.READY and Rally.testing:
 		p.text("PROBEFAHRT", 200, 230, 2, p.YELLOW, true, 1)
 		p.text("ZÄHLT NICHT, SCHADEN KOSTET NICHTS", 200, 250, 1, p.WHITE, true, 1)

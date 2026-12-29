@@ -6,6 +6,7 @@ const WAVE_EVERY := 4.2              ## s zwischen zwei Brechern an derselben St
 const WAVE_WET := 7.0                ## so weit ist die Straße dort nass (m, in jede Richtung)
 
 var track: TrackBuilder
+var bird := Color(0.95, 0.95, 0.95)
 var waves: Array[Dictionary] = []    ## {d, side, phase, spray}
 var _gulls: Array = []               ## [Knoten, Mitte, Radius, Tempo, Phase, Höhe]
 var _beams: Array[Node3D] = []
@@ -67,11 +68,11 @@ func add_gulls(d: float, lat: float, height: float, n: int) -> void:
 			box.size = q[1]
 			st.append_from(box, 0, Transform3D(Basis(Vector3.BACK, deg_to_rad(q[2])), q[0]))
 		_gull = st.commit()
-		_gull.surface_set_material(0, track._mat(track._tex_noise(8, Color(0.95, 0.95, 0.95), 0.02, 311)))
+		_gull.surface_set_material(0, track._mat(track._tex_noise(8, bird, 0.02, 311)))
 	var r := RandomNumberGenerator.new()
 	r.seed = int(d) + 9
 	var i := track._index_at(d)
-	var mid := track._point_at(d) + track._right_at(i) * lat * float(track.def.sea.side)
+	var mid := track._point_at(d) + track._right_at(i) * lat * float(track._land.coast.side)
 	for k in n:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _gull

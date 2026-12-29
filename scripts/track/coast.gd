@@ -28,6 +28,9 @@ const ZONES := {
 const FIELDS := ["lat", "w", "trees", "tufts", "dry", "dune", "snag", "flat"]
 
 var tb: TrackBuilder
+var table: Dictionary = ZONES        ## Arten der Zonen, das Gebirge (alps.gd) hat eigene
+var fields: Array = FIELDS
+var white := false                   ## überall Schnee, auch neben Schotter
 var side := 1.0
 var level := 0.0
 var zones: Array = []
@@ -51,13 +54,17 @@ var _rough := FastNoiseLite.new()
 
 func _init(builder: TrackBuilder) -> void:
 	tb = builder
-	side = tb.def.sea.side
-	level = tb.def.sea.get("level", 0.0)
-	zones = tb.def.zones
 	for e: Array in [[_dunes, 0.034, 2], [_rough, 0.05, 2]]:
 		e[0].seed = int(tb.def.seed) + int(e[1] * 1e4)
 		e[0].frequency = e[1]
 		e[0].fractal_octaves = e[2]
+	setup()
+
+
+func setup() -> void:
+	side = tb.def.sea.side
+	level = tb.def.sea.get("level", 0.0)
+	zones = tb.def.zones
 	_sample_zones()
 	_find_shore()
 
@@ -72,17 +79,17 @@ func zone_at(d: float) -> String:
 ## Werte der Zonen alle 5 m, an den Grenzen über 40 m weich
 func _sample_zones() -> void:
 	_n = int(tb.total_length / STEP) + 2
-	for key: String in FIELDS:
+	for key: String in fields:
 		var raw := PackedFloat32Array()
 		for k in _n:
-			raw.append(float(ZONES[zone_at(k * STEP)].get(key, 0.0)))
+			raw.append(float(table[zone_at(k * STEP)].get(key, 0.0)))
 		_v[key] = _soft(raw)
 	var parts := {}
 	for ch: String in ["gr", "gg", "gb", "ga", "er", "eg", "eb"]:
 		var raw := PackedFloat32Array()
 		for k in _n:
-			var z: Dictionary = ZONES[zone_at(k * STEP)]
-			var c: Color = z.ground if ch[0] == "g" else z.edge
+			var z: Dictionary = table[zone_at(k * STEP)]
+			var c: Color = z.get("ground", Color(0, 0, 0, 0)) if ch[0] == "g" else z.get("edge", Color.BLACK)
 			raw.append({"r": c.r, "g": c.g, "b": c.b, "a": c.a}[ch[1]] * (c.a if ch[0] == "g" and ch[1] != "a" else 1.0))
 		parts[ch] = _soft(raw)
 	for k in _n:
@@ -256,6 +263,24 @@ func is_wet(p: Vector2) -> bool:
 	return sea_dist(p, tb.nearest_any(p.x, p.y)) > -2.5
 
 
+## Brücke oder Tunnel: keine Leitpfosten und Felsen am Rand
+func built_over(_d: float) -> bool:
+	return false
+
+
+func under(_q: Dictionary, base: float) -> float:
+	return base
+
+
+func fall_text() -> String:
+	return "INS WASSER GEFALLEN!"
+
+
+func build(meshes: Dictionary) -> void:
+	build_water()
+	load("res://scripts/track/coast_props.gd").new(tb, self, meshes).build()
+
+
 ## Steht das Auto im Meer? Am Strand darf man durch die Brandung fahren.
 func sunk(p: Vector3) -> bool:
 	return p.y < level - 0.2 and sea_dist(Vector2(p.x, p.z), tb.nearest_any(p.x, p.z)) > 0.0
@@ -279,8 +304,7 @@ func build_water() -> void:
 		var p := Vector2(tb.points[i].x, tb.points[i].z)
 		lo = lo.min(p)
 		hi = hi.max(p)
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://scripts/track/sea.gdshader")
+	var mat := water_material()
 	var night: bool = tb.condition == "nacht"
 	mat.set_shader_parameter("deep", Color(0.07, 0.17, 0.25) if night else (Color(0.13, 0.27, 0.34) if tb.condition in ["regen", "wind", "nebel"] else Color(0.09, 0.29, 0.43)))
 	mat.set_shader_parameter("shallow", Color(0.12, 0.26, 0.33) if night else (Color(0.24, 0.42, 0.46) if tb.condition in ["regen", "wind", "nebel"] else Color(0.15, 0.43, 0.51)))
@@ -288,6 +312,12 @@ func build_water() -> void:
 	var box := Rect2(lo, hi - lo).grow(260.0)
 	_water_grid(box, 7.0, Rect2(), mat)
 	_water_grid(box.grow(2600.0), 65.0, box, mat)
+
+
+static func water_material() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/track/sea.gdshader")
+	return mat
 
 
 func _water_grid(box: Rect2, step: float, hole: Rect2, mat: Material) -> void:
