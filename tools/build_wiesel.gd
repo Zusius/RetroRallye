@@ -4,7 +4,10 @@ extends "res://tools/build_falke.gd"
 ##   godot --headless --path . -s res://tools/build_wiesel.gd
 ## Teilenamen wie beim Falken, damit Schaden und Lack genauso funktionieren.
 
-const RADIUS := 0.31
+var RADIUS := 0.31
+var TRACK := [0.70, 0.70]       ## halbe Spurweite vorn, hinten
+var TIRE_WIDTH := [0.88, 0.88]  ## gegenüber dem Falken
+var SMOKE := Vector3(0, 0.14, -1.15)
 
 
 func _init() -> void:
@@ -209,10 +212,11 @@ func _wheels(parent: Node3D) -> void:
 	var k := RADIUS / 0.33
 	for n in ["FL", "FR", "RL", "RR"]:
 		var mount := parent.get_node("Wheels/" + n) as Node3D
-		mount.position.x = -0.70 if n[1] == "L" else 0.70
+		var ax := 0 if n[0] == "F" else 1
+		mount.position.x = -TRACK[ax] if n[1] == "L" else TRACK[ax]
 		for mi in mount.get_node("Steer/Spin").get_children():
-			(mi as Node3D).scale = Vector3(0.88, k, k)
-	(parent.get_node("Body/Smoke") as Node3D).position.z = -1.15
+			(mi as Node3D).scale = Vector3(TIRE_WIDTH[ax], k, k)
+	(parent.get_node("Body/Smoke") as Node3D).position = SMOKE
 
 
 ## Rallyefelge mit vier Löchern statt fünf Speichen

@@ -8,6 +8,7 @@ signal finished
 
 const Weather := preload("res://scripts/track/weather.gd")
 const Look := preload("res://scripts/car/car_look.gd")
+const Kit := preload("res://scripts/car/car_kit.gd")
 const LIFT := 0.34
 const MOVE_TIME := 0.7               ## Heben und Senken
 ## Kamera (Platz, Blickpunkt), Arbeitsstellen für Funken, Mannschaft {Nummer -> Platz}
@@ -35,6 +36,7 @@ var _t := 0.0
 var _before := 0
 var _loose: Array = []               ## [Rad im Bild, echtes Rad, Platz am Auto, Seite]
 var _hood: Node3D
+var _cover: Node3D                   ## Motordeckel, solange er offen steht
 var _sparks: CPUParticles3D
 var _sound: AudioStreamPlayer
 var _next_sound := 0.0
@@ -109,7 +111,7 @@ func _next() -> void:
 		_play(_clank, 0.7)
 		_park.set_working(false)
 		return
-	var shot: Dictionary = SHOTS[part]
+	var shot := _shot(part)
 	_park.place_crew(shot.crew)
 	for w: int in shot.get("wheels", []):
 		_take_wheel(w)
@@ -135,7 +137,7 @@ func _work(delta: float) -> void:
 	if is_instance_valid(_hood):
 		_hood.rotation.x = deg_to_rad(62.0) * smoothstep(0.0, 0.15, progress) * (1.0 - smoothstep(0.88, 1.0, progress))
 	var busy := progress > 0.2 and progress < 0.82
-	var spots: Array = SHOTS[part].work
+	var spots: Array = _shot(part).work
 	_sparks.position = spots[int(_t * 1.6) % spots.size()] + Vector3.UP * LIFT
 	_sparks.emitting = busy and fmod(_t, 0.6) < 0.38
 	_next_sound -= delta
@@ -147,7 +149,7 @@ func _work(delta: float) -> void:
 
 func _frame(_delta: float) -> void:
 	var key := part if part != "" else (String(steps[0][0]) if _i < 0 else "body")
-	var shot: Dictionary = SHOTS[key]
+	var shot := _shot(key)
 	var drift := (_t - 1.0) * 0.16
 	var at: Vector3 = shot.cam + Vector3(-drift, 0.05 * drift, drift * 0.5)
 	if part == "":
@@ -172,6 +174,9 @@ func _put_back() -> void:
 	if is_instance_valid(_hood):
 		_hood.get_parent().queue_free()
 	_hood = null
+	if is_instance_valid(_cover):
+		_cover.visible = true
+	_cover = null
 
 
 ## Die Karosserie ist aus einem Stück: Motorraum als dunkle Fläche mit Block obendrauf,
@@ -200,9 +205,30 @@ func _open_hood() -> void:
 		paint = [Look.color(look.body), Look.color(look.stripe if look.design == "streifen" else look.body)]
 	_box(lid, Vector3(0, 0.0, -0.5), Vector3(1.4, 0.035, 1.0), paint[0])
 	_box(lid, Vector3(0, 0.02, -0.5), Vector3(0.46, 0.012, 1.0), paint[1])
-	if _car.kit.get("car", "") == "wiesel":   # kürzere, etwas höhere Haube
-		bay.scale = Vector3(0.90, 1.0, 0.86)
-		bay.position = Vector3(0, 0.015, -0.066)
+	var place: Array = _shape().hood
+	bay.scale = place[0]
+	bay.position = place[1]
+	if place[2]:   # Mittelmotor: klappt hinter der Kabine nach hinten auf
+		bay.rotation.y = PI
+		_cover = _visual.get_node_or_null("Body/EngineCover")
+		if _cover:
+			_cover.visible = false
+
+
+func _shape() -> Dictionary:
+	return Kit.CARS[_car.kit.get("car", "falke")].shape
+
+
+## Einstellung für ein Teil; beim Mittelmotor steht für den Motor alles hinten statt vorn
+func _shot(p: String) -> Dictionary:
+	var s: Dictionary = SHOTS[p]
+	if p != "engine" or not _shape().hood[2]:
+		return s
+	var back := Vector3(1, 1, -1)
+	var out := {"cam": s.cam * back + Vector3.UP * 0.35, "look": s.look * back, "work": s.work.map(func(v: Vector3) -> Vector3: return v * back), "crew": {}}
+	for i: int in s.crew:
+		out.crew[i] = s.crew[i] * back
+	return out
 
 
 const HOOD_Z := -0.9

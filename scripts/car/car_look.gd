@@ -15,7 +15,7 @@ const PARTS := {
 	"stripe": {"title": "ZWEITFARBE", "cost": 100, "color": true, "pick": PALETTE},
 	"rimstyle": {"title": "FELGEN", "cost": 300, "pick": ["stern", "vierloch", "achtspeiche", "turbolüfter", "kreuzgitter", "dreispeiche", "ypsilon"]},
 	"rim": {"title": "FELGENFARBE", "cost": 100, "color": true, "pick": ["gold"] + PALETTE},
-	"roof": {"title": "DACH", "cost": 200, "pick": ["hutze", "ersatzrad", "antennen", "nummer", "luke"]},
+	"roof": {"title": "DACH", "cost": 200, "pick": ["hutze", "ersatzrad", "antennen", "nummer", "luke", "ohne"]},
 	"roofpaint": {"title": "DACHFARBE", "cost": 100, "color": true, "pick": ["wagenfarbe"] + PALETTE},
 	"lamps": {"title": "LAMPEN", "cost": 200, "pick": ["vier", "sechs", "dachbalken", "abgeklebt"]},
 	"dial": {"title": "TACHO", "cost": 150, "pick": ["schwarz", "flammen", "carbon", "zielflagge", "rennuhr", "digital", "neon", "werksteam", "schrauber"]},
@@ -25,9 +25,15 @@ const STOCK := {
 		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
 	"wiesel": {"body": "weiss", "design": "streifen", "stripe": "blau", "rimstyle": "vierloch", "rim": "weiss", "wing": "gross",
 		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+	"dachs": {"body": "orange", "design": "streifen", "stripe": "schwarz", "rimstyle": "achtspeiche", "rim": "silber", "wing": "bürzel",
+		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+	"luchs": {"body": "gelb", "design": "streifen", "stripe": "schwarz", "rimstyle": "stern", "rim": "gold", "wing": "bürzel",
+		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
 }
 const LOANER := {"body": "gelb", "stripe": "schwarz", "rim": "silber"}
-const EXTRAS := {"falke": "res://scenes/car/falke_extras.scn", "wiesel": "res://scenes/car/wiesel_extras.scn"}
+const EXTRAS := "res://scenes/car/%s_extras.scn"
+## Felge, mit der das Modell gebaut ist
+const OWN_RIM := {"falke": "stern"}
 
 ## Farben, mit denen die Modelle gebaut sind
 const BODY := "eb1a24"
@@ -55,13 +61,14 @@ static func apply(visual: Node3D, car: String, look: Dictionary) -> void:
 	var body := visual.get_node("Body")
 	_attach(body, car, l)
 	_rims(visual, car, l.rimstyle)
-	var bare: bool = l.roof in ["ersatzrad", "nummer", "luke"]
+	var bare: bool = l.roof in ["ersatzrad", "nummer", "luke", "ohne"]
 	var stripes: bool = l.design == "streifen"
+	var twin: bool = l.wing == "doppel" and not _parts(car).has("W_doppel_2")   # setzt auf den hohen Flügel auf
 	var show := {"HoodStripe": stripes, "SideStripeL": stripes, "SideStripeR": stripes, "RoofStripe": stripes and not bare,
 		"DoorPanelL": not l.design in ["werksteam", "blitz", "flammen"],
-		"Wing": l.wing in ["gross", "doppel"], "WingEndL": l.wing == "gross",
-		"WingPostL": l.wing in ["gross", "doppel"],
-		"RoofVent": l.roof != "ersatzrad" and l.lamps != "dachbalken",
+		"Wing": l.wing == "gross" or twin, "WingEndL": l.wing == "gross",
+		"WingPostL": l.wing == "gross" or twin,
+		"RoofVent": not l.roof in ["ersatzrad", "ohne"] and l.lamps != "dachbalken",
 		"LightPod": l.lamps != "dachbalken", "PodLamp1": l.lamps in ["vier", "sechs"]}
 	for pair: Array in [["DoorPanelR", "DoorPanelL"], ["NumberL", "DoorPanelL"], ["NumberR", "DoorPanelL"], ["WingEndR", "WingEndL"],
 			["WingPostR", "WingPostL"], ["RoofVentSlot", "RoofVent"], ["PodHousing", "LightPod"], ["PodLamp2", "PodLamp1"],
@@ -126,7 +133,7 @@ static func _attach(body: Node, car: String, l: Dictionary) -> void:
 static func _parts(car: String) -> Dictionary:
 	if not _lib.has(car):
 		var out := {}
-		var root := (load(EXTRAS[car]) as PackedScene).instantiate()
+		var root := (load(EXTRAS % car) as PackedScene).instantiate()
 		for c: MeshInstance3D in root.get_children():
 			out[String(c.name)] = [c.mesh, c.position]
 		root.free()
@@ -140,7 +147,7 @@ static func _rims(visual: Node3D, car: String, style: String) -> void:
 		for mi: MeshInstance3D in visual.find_children(e[0], "MeshInstance3D", true, false):
 			if not mi.has_meta("own"):
 				mi.set_meta("own", mi.mesh)
-			mi.mesh = mi.get_meta("own") if style == STOCK[car].rimstyle else _parts(car)[e[1] + style][0]
+			mi.mesh = mi.get_meta("own") if style == OWN_RIM.get(car, "vierloch") else _parts(car)[e[1] + style][0]
 
 
 static func _paint(base: StandardMaterial3D, c: String) -> StandardMaterial3D:

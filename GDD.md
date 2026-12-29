@@ -210,7 +210,19 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Gegner sind Zeiten und Namen, keine Autos auf der Strecke. Ihre Zeiten stehen fest, sobald die Rallye beginnt, und passen sich nicht heimlich an. Auch sie verlieren Zeit oder fallen aus. Der Rivale begleitet einen durch die Karriere
 
 **Autos und Tuning**
-- Drei Autos, die sich klar verschieden fahren: der Wiesel (Arbeitsname), ein leichter, giftiger Kleiner zum Start und als Leihwagen, der Falke B8 als Traumauto für 18.000, ein Wüstenauto
+- Fünf Autos, die sich klar verschieden fahren, etwa eins je Region:
+
+| Auto | Region | Preis | Charakter |
+|---|---|---|---|
+| Wiesel (gebaut) | Heimat | Startauto, Leihwagen | klein, leicht, giftig |
+| Dachs (gebaut) | Küste | 12.000 | lange Limousine, schiebt von hinten, driftet lang und gutmütig, zieht im Matsch am schlechtesten an |
+| Luchs (gebaut) | Gebirge | 28.000 | flacher Keil mit Mittelmotor, schnell und nervös, geht eher kaputt |
+| Falke B8 (gebaut) | Norden | 60.000 | Allrad-Monster, das Nonplusultra vor der Wüste |
+| Wüstenauto | Wüste | offen | für das Finale |
+
+- Die Region sagt nur, wann der Preis ungefähr erreichbar ist. Kaufen kann man jedes Auto, sobald das Geld reicht
+- Dachs und Luchs haben 20 und 18 Prozent Antrieb vorn. Als reine Hecktriebler kamen sie in Testfahrten im nassen Matsch kaum durch
+- **Ideen für später:** der Elch als Rallye-Kombi und der Kranich als JDM-Coupé (beide vom Auftraggeber ausdrücklich gewünscht, noch ohne Platz und Preis). Skizzen in `docs/bilder/karriere/autos/`
 - Schon das Startauto muss Spaß machen und darf sich nicht lahm anfühlen
 - Teile in je drei Stufen: Motor, Turbo, Getriebe, Fahrwerk, Bremsen, Reifen. Bessere Stufen haben auch Nachteile (mehr Turbo = größeres Loch)
 - Optik einzeln je Teil: acht Lackdesigns mit frei wählbarer Wagen- und Zweitfarbe, sieben Felgen mit eigener Farbe, Flügel, Dachaufbauten, Lampen, dazu neun Tachos (Flammen, Carbon, Digital, Neon und mehr). Kostet wenig, bringt keine Leistung
@@ -386,7 +398,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Höhe der Zeitstrafe beim Zurücksetzen
 - Woher die Eurobeat-Stücke kommen (selbst produzieren, beauftragen, lizenzfrei)
 - Beifahrer-Stimme: selbst eingesprochen oder beauftragt?
-- Karriere: endgültiger Name fürs Startauto (bisher Wiesel), Name fürs Wüstenauto; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
+- Karriere: endgültiger Name fürs Startauto (bisher Wiesel), Name fürs Wüstenauto; wo Elch und Kranich hineinpassen; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
 
 ## 14. Entscheidungsprotokoll
 
@@ -407,6 +419,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - HUD mit Rundinstrumenten und blauer Turbo-Nadel (statt Digitalcockpit); Beifahrer nur als farbige Symbole ohne Schild, kein Beige
 - Strecken in mehreren Zuständen (Winter, Sommer, Regen); Daily mit täglich erzeugter Strecke
 - Karriere mit Ruf, Geld, Tuning und Optik, von lokalen Rallyes bis zur Wüste. Geld ist spürbar, aber ohne Pleite dank Leihwagen; Etappen etwa 5 km; viele Rallyes je Ruf-Level; Oberfläche wie in 5.4
+- Autos der Karriere: Wiesel, Dachs, Luchs, Falke als Spitze, danach das Wüstenauto; Elch (Rallye-Kombi) und Kranich vorgemerkt
 - Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
 
 **Vorschläge des Designers (änderbar)**

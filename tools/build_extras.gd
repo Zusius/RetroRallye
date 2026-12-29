@@ -1,6 +1,6 @@
 extends RefCounted
 ## Anbauteile der Garage (scenes/car/<auto>_extras.scn): Lackdesigns, Flügel, Lampen, Dach, Felgen.
-## Wird von build_falke.gd und build_wiesel.gd nach dem Auto gebaut. scripts/car/car_look.gd holt sich
+## Wird von allen Bauskripten nach dem Auto gebaut (build_form.gd bringt eigene Maße mit). scripts/car/car_look.gd holt sich
 ## daraus die Teile, die gerade gebraucht werden. Namen: D_<Design>_…, W_<Flügel>_…, L_<Lampen>_…,
 ## R_<Dach>_…, F_<Felge>, B_<Felge> (dunkle Rückseite); "…_lampN" geht mit PodLampN zusammen kaputt.
 ## Farben red, yellow und rim färbt car_look.gd um, die übrigen bleiben.
@@ -8,8 +8,9 @@ extends RefCounted
 const FIXED := {"xweiss": "f4f4ee", "xschwarz": "1a1a20", "xrot": "e02020", "xgelb": "ffc81e", "xblau": "1747b8",
 	"xorange": "ff7a1c", "xdunkel": "1c3f28", "xhell": "8fae5a"}
 
-var b: Object            ## build_falke.gd oder build_wiesel.gd
+var b: Object            ## build_falke.gd, build_wiesel.gd oder eines auf build_form.gd
 var wiesel: bool
+var form: bool
 var zf: float            ## Dach vorn
 var zr: float            ## und hinten
 var y: float             ## Dachhöhe
@@ -18,6 +19,7 @@ var y: float             ## Dachhöhe
 func build(builder: Object, small: bool) -> void:
 	b = builder
 	wiesel = small
+	form = "PODS" in b
 	zf = b.CAB_FRONT[1]
 	zr = b.CAB_REAR[1]
 	y = b.CAB_Y[1]
@@ -45,7 +47,7 @@ func _poly(pts: Array, at: Callable, n: Vector3) -> void:
 func _side(pts: Array, lift := 0.004) -> void:
 	var z0: float = b.AXLES[0] + 0.5
 	var z1: float = b.AXLES[1] - 0.5
-	var top := 0.108 if wiesel else 0.09
+	var top: float = b.SIDE_TOP if form else (0.108 if wiesel else 0.09)
 	for s: float in [-1.0, 1.0]:
 		_poly(pts, func(p: Vector2) -> Vector3:
 			return Vector3(s * (b.W + lift), lerpf(-0.285, top, p.y), lerpf(z0, z1, p.x * 0.5 + 0.5)), Vector3(s, 0, 0))
@@ -55,9 +57,22 @@ func _side(pts: Array, lift := 0.004) -> void:
 func _hood(pts: Array, lift := 0.0035) -> void:
 	var z0: float = b.NOSE + 0.04
 	var z1: float = b.CAB_FRONT[0] - 0.045
-	_poly(pts, func(p: Vector2) -> Vector3:
+	var at := func(p: Vector2) -> Vector3:
 		var z := lerpf(z0, z1, p.y)
-		return Vector3(p.x * (b.W - 0.08), b._top(z) + lift, z), Vector3.UP)
+		return Vector3(p.x * ((b._wid(z) if form else b.W) - 0.08), b._top(z) + lift, z)
+	if not form:
+		_poly(pts, at, Vector3.UP)
+		return
+	# Hat die Haube einen Knick, wird das Muster dort geteilt, sonst verschwindet es im Blech
+	var cuts := [0.0]
+	for p: Vector2 in b.TOP:
+		if p.x > z0 + 0.01 and p.x < z1 - 0.01:
+			cuts.append(inverse_lerp(z0, z1, p.x))
+	cuts.append(1.0)
+	for i in cuts.size() - 1:
+		var band := PackedVector2Array([Vector2(-2, cuts[i]), Vector2(2, cuts[i]), Vector2(2, cuts[i + 1]), Vector2(-2, cuts[i + 1])])
+		for piece in Geometry2D.intersect_polygons(PackedVector2Array(pts), band):
+			_poly(Array(piece), at, Vector3.UP)
 
 
 ## Dach hinter der Hutze: x -1 .. 1, y 0 vorn .. 1 hinten
@@ -67,7 +82,7 @@ func _roof(pts: Array, lift := 0.004) -> void:
 
 
 func _roof0() -> float:
-	return 0.20 if wiesel else 0.15
+	return b.ROOF_FROM if form else (0.20 if wiesel else 0.15)
 
 
 static func _q(x0: float, x1: float, y0: float, y1: float) -> Array:
@@ -158,7 +173,9 @@ func _plane(at: float, z0: float, z1: float, half: float, rise: float) -> void:
 
 
 func _wings() -> void:
-	if wiesel:
+	if form:
+		_twin_wing()
+	elif wiesel:
 		_plane(y + 0.30, 1.16, 1.50, 0.585, 0.05)
 		_part("W_doppel_0", "red")
 		for s: float in [-1.0, 1.0]:
@@ -168,12 +185,9 @@ func _wings() -> void:
 		_part("W_doppel_0", "red")
 		for s: float in [-1.0, 1.0]:
 			b.bx(Vector3(s * 0.925, 0.54, 1.84), Vector3(0.03, 0.44, 0.54))
-	_part("W_doppel_1", "yellow")
-	var t: float = b.TAIL
-	var half: float = b.W - 0.05
-	b.hexa(Vector3(-half, 0.11, t - 0.22), Vector3(half, 0.11, t - 0.22), Vector3(half, 0.11, t), Vector3(-half, 0.11, t),
-		Vector3(-half + 0.02, 0.16, t - 0.13), Vector3(half - 0.02, 0.16, t - 0.13), Vector3(half - 0.02, 0.31, t + 0.17), Vector3(-half + 0.02, 0.31, t + 0.17))
-	_part("W_bürzel_0", "red")
+	if not form:
+		_part("W_doppel_1", "yellow")
+	_ducktail()
 	for i in 6:
 		var k := (i + 0.5) / 6.0
 		b.bx(Vector3(0, lerpf(y, b.CAB_Y[0], k) + 0.03, lerpf(zr, b.CAB_REAR[0], k) + 0.05), Vector3(lerpf(b.CAB_X[1], b.CAB_X[0], k) * 1.84, 0.02, 0.13))
@@ -183,6 +197,36 @@ func _wings() -> void:
 	b.hexa(Vector3(-0.015, y, zr - 0.62), Vector3(0.015, y, zr - 0.62), Vector3(0.015, y, zr + 0.15), Vector3(-0.015, y, zr + 0.15),
 		Vector3(-0.015, y + 0.02, zr - 0.58), Vector3(0.015, y + 0.02, zr - 0.58), Vector3(0.015, y + 0.28, zr + 0.15), Vector3(-0.015, y + 0.28, zr + 0.15))
 	_part("W_finne_1", "yellow")
+
+
+## Zwei Flächen auf eigenen Stützen; W_doppel_2 sagt car_look.gd, dass der hohe Flügel weg muss
+func _twin_wing() -> void:
+	var z: float = b.TAIL - 0.34
+	var half: float = b.W - 0.06
+	_plane(0.44, z - 0.06, z + 0.30, half, 0.05)
+	_plane(0.68, z - 0.02, z + 0.32, half, 0.05)
+	_part("W_doppel_0", "red")
+	for s: float in [-1.0, 1.0]:
+		b.bx(Vector3(s * (half + 0.015), 0.58, z + 0.13), Vector3(0.03, 0.42, 0.46))
+	_part("W_doppel_1", "yellow")
+	for s: float in [-1.0, 1.0]:
+		b.bx(Vector3(s * 0.44, (b._top(z) + 0.45) * 0.5, z + 0.10), Vector3(0.05, 0.47 - b._top(z), 0.16))
+	_part("W_doppel_2", "black")
+
+
+func _ducktail() -> void:
+	var t: float = b.TAIL
+	var half: float = b.W - 0.05
+	var low: float = b._top(t) - 0.04 if form else 0.11
+	var high := low + 0.20
+	b.hexa(Vector3(-half, low, t - 0.22), Vector3(half, low, t - 0.22), Vector3(half, low, t), Vector3(-half, low, t),
+		Vector3(-half + 0.02, low + 0.05, t - 0.13), Vector3(half - 0.02, low + 0.05, t - 0.13), Vector3(half - 0.02, high, t + 0.12 if form else t + 0.17), Vector3(-half + 0.02, high, t + 0.12 if form else t + 0.17))
+	# Beim Dachs in der Zweitfarbe, beim Luchs mit Windabweiser auf dem Dach
+	if form and b.has_method("_roof_blade"):
+		_part("W_bürzel_0", "red")
+		b._roof_blade()
+	else:
+		_part("W_bürzel_0", "yellow" if form else "red")
 
 
 # --- Lampen ----------------------------------------------------------------------
@@ -199,11 +243,15 @@ func _glass(name: String, mat: String, x: float, at: float, r: float, z: float) 
 func _lamps() -> void:
 	var nose: float = b.NOSE
 	# Sechserpack: zwei über den vier serienmäßigen
-	for x: float in [-0.125, 0.125]:
-		_housing(x, 0.19, 0.088, nose - 0.09)
+	var more: Array = b.MORE if form else [[-0.125, 0.19, 0.088, nose - 0.09], [0.125, 0.19, 0.088, nose - 0.09]]
+	for p: Array in more:
+		if form:
+			b._pod_housing(p)
+		else:
+			_housing(p[0], p[1], p[2], p[3])
 	b.add("L_sechs_0", "black")
 	for i in 2:
-		_glass("L_sechs_lamp%d" % (i + 5), "lamp", -0.125 + i * 0.25, 0.19, 0.088, nose - 0.09)
+		_glass("L_sechs_lamp%d" % (i + 5), "lamp", more[i][0], more[i][1], more[i][2], more[i][3])
 	# Dachbalken
 	var z := zf - 0.02
 	b.bx(Vector3(0, y + 0.04, z + 0.12), Vector3(b.CAB_X[1] * 1.9, 0.04, 0.06))
@@ -216,14 +264,16 @@ func _lamps() -> void:
 	var xs := [-0.36, -0.12, 0.12, 0.36] if wiesel else [-0.375, -0.125, 0.125, 0.375]
 	var at := -0.02 if wiesel else -0.015
 	var front := nose - (0.127 if wiesel else 0.137)
+	var pods: Array = b.PODS if form else xs.map(func(x: float) -> Array: return [x, at, 0.09, front - 0.015])
 	for i in 4:
-		b.disc_z(Vector3(xs[i], at, front), 0.09, 10, -1.0)
+		b.disc_z(Vector3(pods[i][0], pods[i][1], pods[i][3] + (0.012 if form else 0.015)), pods[i][2], 10, -1.0)
 		b.add("L_abgeklebt_lamp%d" % (i + 1), "xgelb")
-	for i in 4:
+	for p: Array in pods:
+		var z4: float = p[3] + (0.008 if form else 0.011)
 		for e: float in [-1.0, 1.0]:
-			var d := 0.062
-			b.face([Vector3(xs[i] - d - 0.014, at - e * d, front - 0.004), Vector3(xs[i] - d + 0.014, at - e * d, front - 0.004),
-				Vector3(xs[i] + d + 0.014, at + e * d, front - 0.004), Vector3(xs[i] + d - 0.014, at + e * d, front - 0.004)], Vector3(0, 0, -1))
+			var d: float = p[2] * 0.69
+			b.face([Vector3(p[0] - d - 0.014, p[1] - e * d, z4), Vector3(p[0] - d + 0.014, p[1] - e * d, z4),
+				Vector3(p[0] + d + 0.014, p[1] + e * d, z4), Vector3(p[0] + d - 0.014, p[1] + e * d, z4)], Vector3(0, 0, -1))
 	b.add("L_abgeklebt_0", "xschwarz")
 
 
@@ -232,7 +282,7 @@ func _lamps() -> void:
 func _roofs() -> void:
 	# Träger mit Ersatzrad
 	var mid := (zf + zr) * 0.5 + 0.02
-	var long := (zr - zf) * 0.72
+	var long := maxf((zr - zf) * 0.72, 0.66)
 	for s: float in [-1.0, 1.0]:
 		b.bx(Vector3(s * 0.5, y + 0.06, mid), Vector3(0.03, 0.03, long))
 		for e: float in [-0.42, 0.42]:
@@ -261,15 +311,21 @@ func _roofs() -> void:
 	b.add("R_antennen_1", "xorange")
 	# Startnummer, von hinten lesbar
 	var z0 := _roof0() + 0.02
-	var z1 := zr - 0.10
+	var z1 := zr - (0.04 if form else 0.10)
+	var edge := minf(0.08, (z1 - z0) * 0.12)
 	_slab(-0.42, 0.42, z0, z1, 0.004)
 	b.add("R_nummer_0", "xweiss")
-	for d: Array in ([[-0.20, [0, 2, 3, 4, 6]], [0.20, [0, 2, 5]]] if wiesel else [[0.0, [0, 1, 2, 3, 4, 5, 6]]]):
+	var digits := [[-0.20, [0, 2, 3, 4, 6]], [0.20, [0, 2, 5]]] if wiesel else [[0.0, [0, 1, 2, 3, 4, 5, 6]]]
+	if form:
+		digits = []
+		for i: int in b.NUMBER.length():
+			digits.append([(i - (b.NUMBER.length() - 1) * 0.5) * 0.40, b.DIGITS[b.NUMBER[i]]])
+	for d: Array in digits:
 		for k: int in d[1]:
-			_segment(d[0], k, z0 + 0.08, z1 - 0.08)
+			_segment(d[0], k, z0 + edge, z1 - edge)
 	b.add("R_nummer_1", "xschwarz")
 	# Offene Dachluke
-	var h := z1 - 0.18
+	var h := z1 - (0.18 if z1 - z0 > 0.5 else 0.0)
 	_slab(-0.40, 0.40, z0, h, 0.004)
 	b.add("R_luke_0", "xschwarz")
 	b.hexa(Vector3(-0.36, y + 0.02, z0 + 0.05), Vector3(0.36, y + 0.02, z0 + 0.05), Vector3(0.36, y + 0.16, h - 0.05), Vector3(-0.36, y + 0.16, h - 0.05),
@@ -284,7 +340,7 @@ func _slab(x0: float, x1: float, z0: float, z1: float, lift: float) -> void:
 ## Balken 0..6 einer Sieben-Segment-Ziffer, oben ist vorn
 func _segment(x: float, k: int, z0: float, z1: float) -> void:
 	const HALF := 0.12
-	const T := 0.065
+	var T := minf(0.065, (z1 - z0) * 0.2)
 	var mid := (z0 + z1) * 0.5
 	match k:
 		0: _slab(x - HALF, x + HALF, z0, z0 + T, 0.0055)

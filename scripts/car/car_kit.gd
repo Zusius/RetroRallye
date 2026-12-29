@@ -5,11 +5,25 @@ extends RefCounted
 ##
 ## Kit: {car, levels: Teil -> 1..3, tires: Reifensorte, look: siehe car_look.gd}
 
+## Reihenfolge = Reihenfolge in der Garage. shape: hull und cabin = Stoßkörper gegenüber dem Falken,
+## nose = Lage der Scheinwerfer, signs = Schilder der Garage, hood = Motorraum im Service [Größe, Lage, hinten]
 const CARS := {
 	"wiesel": {"title": "WIESEL", "price": 0, "scene": "res://scenes/car/wiesel.scn", "cost": 1.0,
-		"text": ["LEICHT UND GIFTIG,", "DREHT WILLIG EIN"], "bars": [3, 6, 4, 4, 4]},
-	"falke": {"title": "FALKE B8", "price": 18000, "scene": "res://scenes/car/falke_b8.scn", "cost": 1.6,
-		"text": ["VIEL DRUCK, RUHIG", "BEI HOHEM TEMPO"], "bars": [6, 4, 5, 5, 5]},
+		"text": ["LEICHT UND GIFTIG,", "DREHT WILLIG EIN"], "bars": [3, 6, 4, 4, 4],
+		"shape": {"hull": Vector3(0.905, 1.0, 0.86), "cabin": [Vector3(1.3, 0.5, 1.7), Vector3(0, 0.4, 0.35)], "nose": 0.87,
+			"signs": Vector3(0.93, 1.0, 0.87), "hood": [Vector3(0.90, 1.0, 0.86), Vector3(0, 0.015, -0.066), false]}},
+	"dachs": {"title": "DACHS", "price": 12000, "scene": "res://scenes/car/dachs.scn", "cost": 1.2,
+		"text": ["SCHIEBT VON HINTEN,", "DRIFTET LANG UND BRAV"], "bars": [4, 5, 4, 4, 5],
+		"shape": {"hull": Vector3(0.92, 1.0, 1.04), "cabin": [Vector3(1.3, 0.48, 1.7), Vector3(0, 0.38, 0.28)], "nose": 1.05,
+			"signs": Vector3(0.94, 1.0, 1.05), "hood": [Vector3(0.95, 1.0, 1.10), Vector3(0, 0.005, 0.19), false]}},
+	"luchs": {"title": "LUCHS", "price": 28000, "scene": "res://scenes/car/luchs.scn", "cost": 1.4,
+		"text": ["MITTELMOTOR: SCHNELL,", "VERZEIHT WENIG"], "bars": [5, 5, 4, 5, 3],
+		"shape": {"hull": Vector3(0.98, 1.0, 0.87), "cabin": [Vector3(1.3, 0.42, 1.3), Vector3(0, 0.31, 0.15)], "nose": 0.89,
+			"signs": Vector3(0.98, 0.95, 0.88), "hood": [Vector3(0.80, 1.0, 0.80), Vector3(0, 0.13, 0.08), true]}},
+	"falke": {"title": "FALKE B8", "price": 60000, "scene": "res://scenes/car/falke_b8.scn", "cost": 1.6,
+		"text": ["VIEL DRUCK, RUHIG", "BEI HOHEM TEMPO"], "bars": [6, 4, 5, 5, 5],
+		"shape": {"hull": Vector3.ONE, "cabin": [Vector3(1.4, 0.45, 1.8), Vector3(0, 0.35, 0.3)], "nose": 1.0,
+			"signs": Vector3.ONE, "hood": [Vector3.ONE, Vector3.ZERO, false]}},
 }
 const BARS := ["LEISTUNG", "ANSPRECHEN", "GRIP", "BREMSEN", "HALTBAR"]
 const BAR_MAX := 10
@@ -49,9 +63,7 @@ const BY_MASS := ["mass", "spring_stiffness", "damping_compression", "damping_re
 const TOUCHED := BY_MASS + ["wheel_radius", "max_torque", "turbo_share", "turbo_start_rpm", "turbo_full_rpm", "turbo_spool_rate",
 	"redline_rpm", "shift_up_rpm", "shift_down_rpm", "launch_rpm", "shift_time", "final_drive", "gear_ratios", "front_drive_share", "torque_curve",
 	"rear_grip_factor", "front_grip_factor", "slide_turn", "max_steer_high_deg", "tire_grip", "surfaces", "brake_grip_limit", "brake_bias_front",
-	"landing_damage_speed", "engine_fragility", "engine_tone"]
-
-const WIESEL_MASS := 820.0
+	"landing_damage_speed", "engine_fragility", "engine_tone", "center_of_mass_offset"]
 
 
 static func level(kit: Dictionary, part: String) -> int:
@@ -76,8 +88,10 @@ static func values(stock: Dictionary, kit: Dictionary) -> Dictionary:
 	var v := stock.duplicate(true)
 	if kit.is_empty():
 		return v
-	if kit.car == "wiesel":
-		_wiesel(v)
+	match kit.car:
+		"wiesel": _wiesel(v)
+		"dachs": _dachs(v)
+		"luchs": _luchs(v)
 	var n := {}
 	for part: String in PARTS:
 		n[part] = level(kit, part) - 1
@@ -108,11 +122,66 @@ static func values(stock: Dictionary, kit: Dictionary) -> Dictionary:
 	return v
 
 
-## Kurz, leicht, kleiner Motor, der sofort anspricht; das Heck kommt früher als beim Falken.
-static func _wiesel(v: Dictionary) -> void:
-	var k: float = WIESEL_MASS / v.mass
+static func _weigh(v: Dictionary, kg: float) -> void:
+	var k: float = kg / v.mass
 	for p: String in BY_MASS:
 		v[p] *= k
+
+
+## Lang und fast reiner Hecktriebler: Der lange Radstand macht den Drift träge und gut zu halten, auf
+## losem Boden fehlt ihm dafür Zug vorn. Ganz ohne Vorderradantrieb kam er im nassen Matsch nicht voran. Großer Sauger mit wenig Turbo, zieht von unten.
+static func _dachs(v: Dictionary) -> void:
+	_weigh(v, 960.0)
+	v.custom_inertia *= Vector3(1.06, 1.10, 0.95)
+	v.wheel_radius = 0.32
+	v.max_torque = 375.0
+	v.turbo_share = 0.12
+	v.turbo_start_rpm = 2000.0
+	v.turbo_full_rpm = 3200.0
+	v.turbo_spool_rate = 4.0
+	v.redline_rpm = 7300.0
+	v.shift_up_rpm = 6900.0
+	v.shift_down_rpm = 3700.0
+	v.final_drive = 3.85
+	v.torque_curve = PackedVector2Array([Vector2(1000, 0.68), Vector2(2500, 0.88), Vector2(4000, 1.0),
+		Vector2(5500, 0.99), Vector2(6600, 0.92), Vector2(7300, 0.80)])
+	v.front_drive_share = 0.20
+	v.tire_grip = 1.01
+	v.rear_grip_factor = 1.08
+	v.engine_tone = 0.93
+	v.engine_fragility = 0.9
+
+
+## Motor in der Mitte: Gewicht hinten, kurzer Radstand, wenig Trägheit. Dreht blitzschnell ein,
+## und wer mitten in der Kurve vom Gas geht, den überholt das Heck.
+static func _luchs(v: Dictionary) -> void:
+	_weigh(v, 900.0)
+	v.custom_inertia *= Vector3(0.82, 0.78, 0.95)
+	v.max_torque = 340.0
+	v.turbo_share = 0.30
+	v.turbo_start_rpm = 2800.0
+	v.turbo_full_rpm = 4200.0
+	v.turbo_spool_rate = 3.0
+	v.redline_rpm = 8200.0
+	v.shift_up_rpm = 7800.0
+	v.shift_down_rpm = 4300.0
+	v.launch_rpm = 5000.0
+	v.shift_time = 0.11
+	v.final_drive = 4.4
+	v.torque_curve = PackedVector2Array([Vector2(1000, 0.42), Vector2(3000, 0.72), Vector2(4800, 0.95),
+		Vector2(6200, 1.0), Vector2(7400, 1.0), Vector2(8200, 0.88)])
+	v.front_drive_share = 0.18
+	v.rear_grip_factor = 1.08
+	v.center_of_mass_offset += Vector3(0, -0.02, 0.12)
+	v.tire_grip = 0.965
+	v.engine_tone = 1.2
+	v.engine_fragility = 1.2
+	v.landing_damage_speed -= 0.4
+
+
+## Kurz, leicht, kleiner Motor, der sofort anspricht; das Heck kommt früher als beim Falken.
+static func _wiesel(v: Dictionary) -> void:
+	_weigh(v, 820.0)
 	v.custom_inertia *= Vector3(0.85, 0.84, 0.95)
 	v.wheel_radius = 0.31
 	v.max_torque = 285.0

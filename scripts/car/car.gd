@@ -481,6 +481,7 @@ func set_kit(k: Dictionary) -> void:
 	for p: String in v:
 		set(p, v[p])
 	inertia = custom_inertia
+	center_of_mass = center_of_mass_offset
 	max_rpm = redline_rpm
 	_static_load = mass * 9.8 / 4.0
 	_repaint()
@@ -498,20 +499,20 @@ func _set_model(model: String) -> void:
 	var visual := (load(Kit.CARS[model].scene) as PackedScene).instantiate()
 	visual.name = "Visual"
 	add_child(visual)
-	# Stoßkörper im selben Verhältnis kleiner wie die Karosserie
-	var small := model == "wiesel"
+	# Stoßkörper im selben Verhältnis größer oder kleiner wie die Karosserie
+	var shape_of: Dictionary = Kit.CARS[model].shape
 	var hull := (load("res://scenes/car/car.tscn") as PackedScene).instantiate()
 	var pts := ((hull.get_node("ChassisShape") as CollisionShape3D).shape as ConvexPolygonShape3D).points
 	hull.free()
 	for i in pts.size():
-		pts[i] *= Vector3(0.905, 1.0, 0.86) if small else Vector3.ONE
+		pts[i] *= shape_of.hull
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = pts
 	($ChassisShape as CollisionShape3D).shape = shape
 	var cabin := BoxShape3D.new()
-	cabin.size = Vector3(1.3, 0.5, 1.7) if small else Vector3(1.4, 0.45, 1.8)
+	cabin.size = shape_of.cabin[0]
 	($CabinShape as CollisionShape3D).shape = cabin
-	($CabinShape as Node3D).position = Vector3(0, 0.4, 0.35) if small else Vector3(0, 0.35, 0.3)
+	($CabinShape as Node3D).position = shape_of.cabin[1]
 	_wheels.clear()
 	_setup_wheels()
 	_body_parts.clear()
@@ -1268,12 +1269,12 @@ func _corner_sag_weight(i: int) -> float:
 ## bzw. verschwinden die Aufkleber im Blech.
 const _DENT_SKIP := ["Hull", "Underbody", "Cabin", "WindowsL", "WindowsR", "Windshield", "RearWindow",
 	"WindshieldCrack", "Wipers", "RoofVent", "RoofVentSlot", "RoofStripe", "HoodStripe", "HoodSeam",
-	"HoodVentL", "HoodVentR", "SideStripeL", "SideStripeR", "DoorSeamL", "DoorSeamR", "DoorPanelL",
+	"HoodVentL", "HoodVentR", "HoodScoop", "EngineCover", "Buttress", "SideStripeL", "SideStripeR", "DoorSeamL", "DoorSeamR", "DoorPanelL",
 	"DoorPanelR", "NumberL", "NumberR", "DoorHandleL", "DoorHandleR"]
 ## Was zusammen verschraubt ist, verrutscht auch zusammen: Name -> [Drehpunkt, größter Versatz nach
 ## innen, größte Schräglage, Teile]. Der Versatz bleibt klein, sonst verschwinden die Teile im Blech.
 const _DENT_GROUPS := {
-	"@front": [Vector3(0, -0.06, -1.0), 0.012, 0.11, ["Grille", "GrilleSlats", "HeadlightL", "HeadlightR", "IndicatorL", "IndicatorR",
+	"@front": [Vector3(0, -0.06, -1.0), 0.012, 0.11, ["Grille", "GrilleSlats", "HeadRingL", "HeadRingR", "HeadlightL", "HeadlightR", "IndicatorL", "IndicatorR",
 		"LightPod", "PodHousing", "PodLamp1", "PodLamp2", "PodLamp3", "PodLamp4"]],
 	"@bumper": [Vector3(0, -0.25, -1.0), 0.02, 0.15, ["BumperFront", "BumperStrip", "Intake", "Splitter"]],
 	"@tail": [Vector3(0, -0.05, 1.0), 0.012, 0.09, ["RearPanel", "TaillightL", "TaillightR", "ReverseLightL", "ReverseLightR", "Plate",
@@ -1478,7 +1479,7 @@ func set_lights(on: bool, strength := 1.0) -> void:
 	for e: Array in [[Vector3(-0.45, 0.05, -2.0), 19.0, 110.0, 1.0], [Vector3(0.45, 0.05, -2.0), 19.0, 110.0, 1.0],
 			[Vector3(0.0, 0.3, -1.95), 58.0, 45.0, 0.45]]:
 		var s := SpotLight3D.new()
-		s.position = e[0] * Vector3(1.0, 1.0, 0.87 if _model == "wiesel" else 1.0)
+		s.position = e[0] * Vector3(1.0, 1.0, float(Kit.CARS[_model].shape.nose))
 		s.rotation_degrees = Vector3(0.5 if float(e[3]) == 1.0 else -4.0, -4.0 * signf(s.position.x), 0.0)
 		s.spot_angle = e[1]
 		s.spot_range = e[2]

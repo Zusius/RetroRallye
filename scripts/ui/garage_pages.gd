@@ -281,7 +281,7 @@ func _head(p: PixelCanvas, title: String) -> void:
 
 ## Schild mit Linie zur Stelle am Auto
 func _call(p: PixelCanvas, r: Rect2, on: bool, title: String, sub: String, c: Color, at: Vector3, car: String) -> void:
-	var to := Room.spot(at * (Vector3(0.93, 1.0, 0.87) if car == "wiesel" else Vector3.ONE))
+	var to := Room.spot(at * (Kit.CARS[car].shape.signs as Vector3))
 	var from := Vector2(r.end.x if r.position.x < 240 else r.position.x, r.position.y + 13)
 	p.line(from, to, 1, p.YELLOW if on else p.WHITE)
 	p.box(to.x - 2, to.y - 2, 5, 5, p.YELLOW if on else p.WHITE)
@@ -311,7 +311,10 @@ func _paint_garage(p: PixelCanvas) -> void:
 				var n := Kit.level(kit, c[1])
 				sub = "STUFE %d" % n
 				col = p.GREEN if n == Kit.MAX_LEVEL else p.GREY
-			_call(p, rect("GARAGE", i), i == menu.sel, c[0], sub, col, c[3], _car)
+			var at: Vector3 = c[3]
+			if Kit.CARS[_car].shape.hood[2] and c[0] in ["MOTOR", "TURBO"]:   # Mittelmotor
+				at = Vector3(0.62, 0.36, 0.95) if c[0] == "MOTOR" else Vector3(0.75, 0.26, 1.45)
+			_call(p, rect("GARAGE", i), i == menu.sel, c[0], sub, col, at, _car)
 	var on: bool = menu.sel == 8
 	p.text("< " + Kit.CARS[_car].title + " >", 240, 8, 2, p.YELLOW if on else p.WHITE, false, 1)
 	_garage_text(p, own)
@@ -402,7 +405,7 @@ func _paint_look(p: PixelCanvas) -> void:
 		var v: String = _pick if i == sel else Career.look_of(part)
 		var at: Vector3 = LOOKS[i][1]
 		if part == "wing" and v in ["bürzel", "lamellen", "finne", "ohne"]:   # Heckscheibe statt Flügel
-			at = Vector3(-0.4, 0.58, 1.0)
+			at = Vector3(-0.5, 0.25, 1.95) if v == "bürzel" else Vector3(-0.4, 0.58, 1.0)
 		var c: Color = p.GREY
 		if Look.PARTS[part].has("color"):
 			c = Look.color(v if v != "wagenfarbe" else Career.look_of("body"))
