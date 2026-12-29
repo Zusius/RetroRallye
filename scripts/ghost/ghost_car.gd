@@ -19,6 +19,7 @@ var fade_near_start: float = 6.0
 var fade_near_end: float = 1.5
 
 var _materials: Array[StandardMaterial3D] = []
+var _bases: Array[Color] = []           # Farbe des echten Autos je Material
 var _steer_nodes: Array[Node3D] = []    # FL, FR
 var _spin_front: Array[Node3D] = []
 var _spin_rear: Array[Node3D] = []
@@ -60,6 +61,15 @@ func apply_pose(xf: Transform3D, steer: float, spin_f: float, spin_r: float) -> 
 		s.rotation.x = spin_f
 	for s in _spin_rear:
 		s.rotation.x = spin_r
+
+
+func set_tint(tint: Color) -> void:
+	for i in _materials.size():
+		# Leicht aufhellen, damit dunkle Teile (Reifen) nicht schwarz bleiben.
+		var c := _bases[i].lerp(tint, TINT_MIX).lerp(Color.WHITE, 0.1)
+		_materials[i].emission = c * 0.35
+		c.a = maxf(_current_alpha, 0.0) if _current_alpha >= 0.0 else base_alpha
+		_materials[i].albedo_color = c
 
 
 func set_alpha_scale(a: float) -> void:
@@ -118,17 +128,12 @@ func _collect() -> void:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 			m.cull_mode = BaseMaterial3D.CULL_BACK
-			var c := base.lerp(TINT, TINT_MIX)
-			# Leicht aufhellen, damit dunkle Teile (Reifen) nicht schwarz bleiben.
-			c = c.lerp(Color.WHITE, 0.1)
-			c.a = base_alpha
-			m.albedo_color = c
 			# Eigenleuchten: bleibt auch im Schatten als blauer Ghost erkennbar.
 			m.emission_enabled = true
-			m.emission = c * 0.35
 			m.roughness = 1.0
 			cache[key] = m
 			_materials.append(m)
+			_bases.append(base)
 		mi.material_override = m
 	var wheels := find_child("Wheels", true, false)
 	if wheels:
@@ -142,6 +147,7 @@ func _collect() -> void:
 				_steer_nodes.append(steer)
 			if spin:
 				(_spin_front if wn.begins_with("F") else _spin_rear).append(spin)
+	set_tint(TINT)
 
 
 func _all_meshes(n: Node) -> Array[MeshInstance3D]:

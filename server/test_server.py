@@ -249,6 +249,28 @@ class Case(unittest.TestCase):
         q = "SELECT count(*), min(time_ms), max(time_ms) FROM runs WHERE ghost IS NOT NULL"
         self.assertEqual(self.store.db.execute(q).fetchone(), (10, 139000, 148000))
 
+    def test_fetch_ghost(self):
+        a, b = self.join("JÖRG R"), self.join("BEN")
+        self.post("/v1/runs", run(140000), a["key"])
+
+        def fetch(query, key):
+            c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=60)
+            c.request("GET", "/v1/ghost?" + query, headers={"Authorization": "Bearer " + key} if key else {})
+            r = c.getresponse()
+            raw = r.read()
+            c.close()
+            return r.status, json.loads(gzip.decompress(raw) if r.getheader("Content-Encoding") == "gzip" else raw)
+
+        status, out = fetch("stage=forstweg&name=J%C3%96RG%20R", b["key"])
+        self.assertEqual((status, out["ticks"], len(out["samples"])), (200, 16800, 4201))
+        self.assertEqual(out["samples"], ghost(140000)["samples"])
+        self.assertEqual(fetch("stage=forstweg&name=BEN", b["key"]), (404, {"error": "no_ghost"}))
+        self.assertEqual(fetch("stage=talrunde&name=J%C3%96RG%20R", b["key"])[0], 404)
+        self.assertEqual(fetch("stage=mond&name=BEN", b["key"])[0], 400)
+        self.assertEqual(fetch("stage=forstweg&name=%27--", b["key"])[0], 400)
+        self.assertEqual(fetch("stage=forstweg", b["key"])[0], 400)
+        self.assertEqual(fetch("stage=forstweg&name=J%C3%96RG%20R", "")[0], 401)   # nur für Angemeldete
+
     def test_delete(self):
         a = self.join("ANNA")
         self.post("/v1/runs", run(), a["key"])

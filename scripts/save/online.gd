@@ -10,6 +10,8 @@ extends Node
 signal submitted(stage: String, place: int, total: int)
 signal board_loaded(stage: String)
 
+const GhostRun := preload("res://scripts/ghost/ghost_run.gd")
+
 const SERVER_URL := "https://rallye.zusius.de"   ## ohne / am Ende; leer = Online ausgeblendet
 const NODE_NAME := "Online"
 const PASSWORD_MIN := 8
@@ -34,6 +36,7 @@ var _new_key := ""                 ## schon gespeichert, bevor die Anmeldung rau
 var sent := {}                      ## Kennung -> beste eingereichte Zeit in ms
 var queue := {}                     ## Kennung -> Lauf, der noch hoch muss
 var boards := {}                    ## Kennung -> Antwort des Servers, bei Fehler {"error": ...}
+var ghosts := {}                    ## Kennung/Name -> {time_ms, run}, schon geladene Ghosts anderer
 var lost := false                   ## Server kennt den Schlüssel nicht mehr: neu anmelden
 var _sending := ""
 var _retry := 0.0
@@ -242,22 +245,61 @@ func load_board(stage: String) -> void:
 		board_loaded.emit(stage))
 
 
+## Holt den Ghost zu einem Eintrag der Bestenliste. done(run), null = gibt es nicht (mehr).
+func load_ghost(stage: String, entry: Dictionary, done: Callable) -> void:
+	var id := "%s/%s" % [stage, entry.name]
+	var ms := int(entry.time_ms)
+	if ghosts.has(id) and ghosts[id].time_ms == ms:
+		done.call(ghosts[id].run)
+		return
+	if not joined():
+		done.call(null)
+		return
+	var http := _http(3000000)
+	http.request_completed.connect(func(result: int, status: int, _h: PackedStringArray, raw: PackedByteArray) -> void:
+		http.queue_free()
+		if result != HTTPRequest.RESULT_SUCCESS or status != 200:
+			done.call(null)
+			return
+		# Auspacken im Nebenthread, sonst ruckelt es beim Fahren
+		var task := [0]
+		task[0] = WorkerThreadPool.add_task(func() -> void:
+			var d: Variant = JSON.parse_string(raw.get_string_from_utf8())
+			var run: GhostRun = GhostRun.new((d as Dictionary).merged({"time_ms": ms}, true)) if typeof(d) == TYPE_DICTIONARY else null
+			(func() -> void:
+				WorkerThreadPool.wait_for_task_completion(task[0])
+				# Passt die Spur nicht zur Zeit, war der Lauf inzwischen ein anderer
+				var fits: bool = run != null and run.count() > 1 and absf(run.ticks * 1000.0 / 120.0 + float(entry.get("penalty_ms", 0)) - ms) < 50.0
+				if fits:
+					ghosts[id] = {"time_ms": ms, "run": run}
+				done.call(run if fits else null)).call_deferred()))
+	if http.request("%s/v1/ghost?stage=%s&name=%s" % [url, stage.uri_encode(), str(entry.name).uri_encode()],
+			["Authorization: Bearer " + key]) != OK:
+		http.queue_free()
+		done.call(null)
+
+
 # --- intern ----------------------------------------------------------------------
 
 func _error(status: int, d: Dictionary) -> String:
 	return "" if status == 200 else ("offline" if status == 0 else str(d.get("error", "server")))
 
 
-## done(status, antwort); status 0 = nicht erreicht
-func _send(method: HTTPClient.Method, route: String, data: Dictionary, done: Callable) -> void:
-	if not is_inside_tree():
-		await ready
+func _http(limit: int) -> HTTPRequest:
 	var http := HTTPRequest.new()
 	http.timeout = TIMEOUT_SEC
 	http.use_threads = true
 	http.max_redirects = 0
-	http.body_size_limit = 200000
+	http.body_size_limit = limit
 	add_child(http)
+	return http
+
+
+## done(status, antwort); status 0 = nicht erreicht
+func _send(method: HTTPClient.Method, route: String, data: Dictionary, done: Callable) -> void:
+	if not is_inside_tree():
+		await ready
+	var http := _http(200000)
 	var headers := PackedStringArray(["Content-Type: application/json"])
 	if key != "":
 		headers.append("Authorization: Bearer " + key)

@@ -29,12 +29,12 @@ enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY
 const ITEMS := {
 	Page.MAIN: ["ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
 	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "FAHRHILFEN", "BILD", "NAME", "ZURÜCK"],
-	Page.VIDEO: ["ANZEIGE", "SCHÄRFE", "ZURÜCK"],
+	Page.VIDEO: ["ANZEIGE", "SCHÄRFE", "GHOSTS", "ZURÜCK"],
 	Page.WORK: ["ÜBERSPRINGEN"],
 	Page.ASSISTS: ["LENKHILFE", "TRAKTION", "ZURÜCK"],
 	Page.DAILY: ["FAHREN", "ZURÜCK"],
 }
-const VIDEO_KEYS := ["window", "pixels"]
+const VIDEO_KEYS := ["window", "pixels", "ghosts"]
 const VOLUME_STEP := 26
 const VOLUME_KEYS := ["master", "engine", "world", "codriver"]
 const ASSIST_KEYS := ["steering", "traction"]
@@ -408,7 +408,7 @@ func _video_step(dir: int) -> void:
 	if sel >= VIDEO_KEYS.size():
 		return
 	var key: String = VIDEO_KEYS[sel]
-	var n := (Settings.WINDOW_NAMES if key == "window" else Settings.PIXEL_NAMES).size()
+	var n: int = Settings.VIDEO_NAMES[key].size()
 	settings.video[key] = posmod(int(settings.video[key]) + dir, n)
 	video_changed.emit()
 
@@ -684,7 +684,9 @@ func _layout() -> void:
 					_rects.append(Rect2(0, 206, 128, 21))
 			Page.WORK:
 				_rects.append(Rect2())
-			Page.ASSISTS, Page.VIDEO:
+			Page.VIDEO:
+				_rects.append(Rect2(0, 54 + i * 54, 170, 52) if i < 3 else Rect2(0, 226, 128, 21))
+			Page.ASSISTS:
 				_rects.append(Rect2(0, 62 + i * 76, 150, 66) if i < 2 else Rect2(0, 226, 128, 21))
 			Page.STAGES:
 				if i == Stages.ORDER.size():
@@ -820,24 +822,21 @@ func _option_y(i: int) -> int:
 
 func _paint_video(p: PixelCanvas) -> void:
 	p.text("BILD", 16, 16, 3, p.WHITE)
-	var names := [Settings.WINDOW_NAMES, Settings.PIXEL_NAMES]
-	var texts := [[["NORMALES FENSTER,", "GRÖSSE FREI ZIEHBAR"], ["FÜLLT DEN BILDSCHIRM,", "SCHNELL WECHSELN GEHT"],
-			["GEHÖRT DER BILDSCHIRM", "GANZ DEM SPIEL"]],
-		[["GROSSE PIXEL WIE BISHER", ""], ["PIXELIG, ABER DIE STRASSE", "IST WEITER ZU ERKENNEN"], ["KLEINE PIXEL,", "AM MEISTEN ZU SEHEN"]]]
-	for i in 2:
-		var y := 64 + i * 76
+	var texts := [["F11 SCHALTET AUF VOLLBILD", "SCHNELL WECHSELN GEHT", "BILDSCHIRM NUR FÜRS SPIEL"],
+		["GROSSE PIXEL", "PIXELIG, GUT ZU ERKENNEN", "AM MEISTEN ZU SEHEN"],
+		["DU FÄHRST ALLEIN", "DEINE BESTZEIT FÄHRT MIT", "DAZU DIE NÄCHSTEN VOR DIR" if online.joined() else "DAFÜR ONLINE ANMELDEN"]]
+	for i in VIDEO_KEYS.size():
+		var y := 58 + i * 54
 		var on := i == sel
 		var level: int = settings.video[VIDEO_KEYS[i]]
 		if on:
-			p.box(0, y - 1, 8, 62, p.YELLOW)
+			p.box(0, y - 2, 8, 50, p.YELLOW)
 		p.text(_items()[i], SLIDER_X, y, 1, p.YELLOW if on else p.WHITE)
-		p.text(names[i][level], SLIDER_X, y + 11, 2, p.WHITE)
+		p.text(Settings.VIDEO_NAMES[VIDEO_KEYS[i]][level], SLIDER_X, y + 10, 2, p.WHITE)
 		for n in 3:
-			p.box(SLIDER_X + n * ASSIST_STEP, y + 29, ASSIST_STEP - 2, 8, p.YELLOW if n == level else COL_OFF)
-		for n in 2:
-			p.text(texts[i][level][n], SLIDER_X, y + 42 + n * 10, 1, p.GREY)
-	p.text("F11: FENSTER / VOLLBILD", 16, 212, 1, p.GREY)
-	_item(p, 2, 230)
+			p.box(SLIDER_X + n * ASSIST_STEP, y + 27, ASSIST_STEP - 2, 7, p.YELLOW if n == level else COL_OFF)
+		p.text(texts[i][level], SLIDER_X, y + 38, 1, p.GREY)
+	_item(p, 3, 230)
 
 
 func _paint_online(p: PixelCanvas) -> void:

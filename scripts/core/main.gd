@@ -267,6 +267,9 @@ func start_stage() -> void:
 	get_tree().call_group("chase_camera", "make_current")
 	restart_stage()
 	_block_reset = true
+	var ghosts := get_node_or_null("GhostSystem")
+	if ghosts:
+		ghosts.load_rivals()
 
 
 func _on_stage_chosen(id: String, condition: String) -> void:
@@ -483,6 +486,9 @@ func _apply_assists() -> void:
 
 func _apply_video() -> void:
 	_menu.settings.apply_video(get_window(), get_node("GameView"))
+	var ghosts := get_node_or_null("GhostSystem")
+	if ghosts:
+		ghosts.set_mode(_menu.settings.video.ghosts)
 
 
 ## F11: zwischen Fenster und Vollbild wechseln

@@ -10,6 +10,7 @@ extends Node
 ## - Wiedergabe: Bestzeit-Fahrt der Etappe synchron zu StageTimer.ticks, interpoliert.
 ## - run_finished: Eintrag in die Bestenliste (user://leaderboard.json), Ghost-Datei
 ##   fuer die Top 3, Panel einblenden.
+## - Ghosts anderer Spieler: rival_ghosts.gd, abgespielt wird beides mit ghost_run.gd.
 ## - Taste G: Ghost an/aus, Tab: Bestenliste ein/aus.
 ##
 ## Ghost-Datei (user://ghosts/<stage>_<id>.json):
@@ -21,13 +22,15 @@ extends Node
 ## Sample k gehoert zum Lauf-Tick k * sample_ticks.
 
 const GhostCar := preload("res://scripts/ghost/ghost_car.gd")
+const GhostRun := preload("res://scripts/ghost/ghost_run.gd")
+const Rivals := preload("res://scripts/ghost/rival_ghosts.gd")
 const LBPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
 const Online := preload("res://scripts/save/online.gd")
 const Rally := preload("res://scripts/core/rally.gd")   # In der Rallye: kein Ghost, kein Eintrag bei der Zeitjagd
 
 const FIELDS := ["px", "py", "pz", "qx", "qy", "qz", "qw", "steer", "spin_f", "spin_r"]
-const STRIDE := 10
-const SAMPLE_TICKS := 4
+const STRIDE := GhostRun.STRIDE
+const SAMPLE_TICKS := GhostRun.SAMPLE_TICKS
 const DEFAULT_CAR_SCENE := "res://scenes/car/car.tscn"
 
 ## Spielername fuer neue Eintraege (spaeter Eingabe).
@@ -42,6 +45,9 @@ const DEFAULT_CAR_SCENE := "res://scenes/car/car.tscn"
 @export var end_fade_time: float = 1.5
 
 var leaderboard: Leaderboard
+var rivals: Rivals
+## Einstellung GHOSTS: 0 = aus, 1 = nur der eigene, 2 = auch andere Spieler
+var mode := 2
 var stage_id: String = ""
 ## Platz des letzten Ziellaufs (0 = nicht in Top 10), id des Eintrags.
 var last_place: int = 0
@@ -59,10 +65,8 @@ var _recording := false
 var _rec := PackedFloat32Array()
 var _rec_wheels: Array[Node3D] = []   # Steer FL, Spin FL, Spin RL des Autos
 
-var _play := PackedFloat32Array()     # aktuell wiedergegebener Ghost
-var _play_ticks: int = 0              # Laenge des Ghost-Laufs in Ticks
+var _play := GhostRun.new()           # aktuell wiedergegebener Ghost
 var _play_tick: float = 0.0
-var _play_penalty: float = 0.0        # Strafzeit des Ghost-Laufs in Ticks
 var _split := PackedFloat32Array()    # Ghost-Zeit (Ticks inkl. Strafe) je Streckenmeter
 var _play_active := false
 var _end_fade := 1.0
@@ -83,9 +87,13 @@ func _ready() -> void:
 	_panel.name = "LeaderboardPanel"
 	_layer.add_child(_panel)
 	_panel.visible = false
+	rivals = Rivals.new()
+	rivals.name = "Rivals"
+	add_child(rivals)
 	Online.of(get_tree()).submitted.connect(func(stage: String, place: int, _total: int) -> void:
 		if stage == stage_id:
-			_panel.online_place = place)
+			_panel.online_place = place
+			load_rivals())   # neue Bestzeit: jetzt sind andere vor mir
 	_bind()
 
 
@@ -117,6 +125,7 @@ func _process(_delta: float) -> void:
 	if _ghost and is_instance_valid(_ghost):
 		var cam := _ghost.get_viewport().get_camera_3d() if _ghost.is_inside_tree() else null
 		_ghost.update_fade(cam)
+		rivals.update_fade(cam, _car)
 
 
 # --- oeffentliche API -------------------------------------------------------
@@ -124,6 +133,44 @@ func _process(_delta: float) -> void:
 func set_ghost_enabled(on: bool) -> void:
 	ghost_enabled = on
 	_apply_alpha()
+
+
+func set_mode(m: int) -> void:
+	var others := m == 2 and mode != 2
+	mode = m
+	rivals.shown = m == 2
+	_apply_alpha()
+	if others:
+		load_rivals()
+
+
+## Gegner aus der Online-Bestenliste holen; main.gd ruft das vor dem Losfahren.
+func load_rivals() -> void:
+	if Rally.driving or stage_id == "":
+		return
+	var best := leaderboard.best_entry(stage_id)
+	rivals.shown = mode == 2
+	rivals.load_for(stage_id, int(best.time_ms) if not best.is_empty() else -1)
+
+
+func own_visible() -> bool:
+	return ghost_enabled and mode > 0 and has_ghost()
+
+
+func rivals_visible() -> bool:
+	return ghost_enabled and mode == 2 and not Rally.driving
+
+
+## Namen über den Autos für das HUD: {name, color, car}. Der eigene Ghost heißt DU, sobald andere mitfahren.
+func name_tags() -> Array[Dictionary]:
+	var out := rivals.tags()
+	if not out.is_empty() and own_visible() and is_instance_valid(_ghost) and _end_fade > 0.0:
+		out.append({"name": "DU", "color": GhostCar.TINT, "car": _ghost})
+	return out
+
+
+func ghost_world() -> Node3D:
+	return _find_world()
 
 
 func toggle_panel() -> void:
@@ -145,12 +192,12 @@ func get_ghost_node() -> Node3D:
 
 
 func has_ghost() -> bool:
-	return not Rally.driving and _play.size() >= STRIDE
+	return not Rally.driving and _play.count() > 0
 
 
 ## Ghost-Weltposition einer Lauf-Zeit (Ticks) - fuer Tests/HUD.
 func ghost_transform_at(tick: float) -> Transform3D:
-	return _sample_xf(_play, tick / SAMPLE_TICKS)
+	return _play.xf(tick / SAMPLE_TICKS)
 
 
 ## Beste gespeicherte Zeit dieser Etappe in Ticks (inkl. Strafe), -1 = keine.
@@ -177,12 +224,12 @@ func ghost_ticks_at(dist: float) -> float:
 
 
 func _build_split() -> void:
-	var n := _play.size() / STRIDE
+	var n := _play.count()
 	# Zuruecksetzer des Ghosts erkennen (Sprung), Strafe dort anrechnen
 	var jumps: Array[int] = []
-	var prev := Vector3(_play[0], _play[1], _play[2])
+	var prev := _play.pos(0)
 	for i in range(1, n):
-		var q := Vector3(_play[i * STRIDE], _play[i * STRIDE + 1], _play[i * STRIDE + 2])
+		var q := _play.pos(i)
 		if q.distance_to(prev) > 4.0:
 			jumps.append(i)
 		prev = q
@@ -190,11 +237,10 @@ func _build_split() -> void:
 	var last_d := 0.0
 	_split.append(0.0)
 	for i in range(0, n, 4):
-		var o := i * STRIDE
-		var d := float(_track.call("project_distance", Vector3(_play[o], _play[o + 1], _play[o + 2])))
+		var d := float(_track.call("project_distance", _play.pos(i)))
 		var t := float(i * SAMPLE_TICKS)
 		if not jumps.is_empty():
-			t += _play_penalty * jumps.filter(func(j: int) -> bool: return j <= i).size() / jumps.size()
+			t += _play.penalty * jumps.filter(func(j: int) -> bool: return j <= i).size() / jumps.size()
 		if d <= last_d:
 			continue
 		while _split.size() <= int(d):
@@ -301,9 +347,10 @@ func _on_run_started() -> void:
 	if _recording:
 		_append_sample()   # Sample 0 = Tick 0
 	_play_tick = 0.0
-	_play_active = has_ghost()
+	_play_active = not Rally.driving
 	_end_fade = 1.0
 	_panel.visible = false
+	rivals.start()
 	_apply_alpha()
 
 
@@ -349,6 +396,7 @@ func _on_run_reset() -> void:
 	_end_fade = 1.0
 	_panel.visible = false
 	_place_ghost_at_start()
+	rivals.to_start()
 
 
 func _make_ghost_dict(samples: PackedFloat32Array, run_ticks: int, time_ms: int) -> Dictionary:
@@ -392,63 +440,24 @@ func _adopt_pending() -> void:
 
 
 func _set_play(g: Dictionary) -> void:
-	_play = PackedFloat32Array()
-	_play_ticks = 0
-	_play_penalty = 0.0
+	_play = GhostRun.new(g)
 	_split = PackedFloat32Array()
-	if g.is_empty():
-		return
-	var st := int(g.get("sample_ticks", SAMPLE_TICKS))
-	var samples: Array = g.get("samples", [])
-	for s in samples:
-		if typeof(s) != TYPE_ARRAY or (s as Array).size() < 7:
-			_play = PackedFloat32Array()
-			return
-		var row := PackedFloat32Array()
-		row.resize(STRIDE)
-		for i in mini((s as Array).size(), STRIDE):
-			row[i] = float(s[i])
-		_play.append_array(row)
-	if st != SAMPLE_TICKS:
-		_play = _resample(_play, st)
-	_play_ticks = int(g.get("ticks", (_play.size() / STRIDE - 1) * SAMPLE_TICKS))
-	_play_penalty = maxf(0.0, float(g.get("time_ms", 0)) * Engine.physics_ticks_per_second / 1000.0 - _play_ticks)
-	if _play_penalty < 2.0:
-		_play_penalty = 0.0   # nur Rundung
-
-
-## Fremde Abtastraten auf SAMPLE_TICKS umrechnen (fuer spaetere Formate).
-func _resample(src: PackedFloat32Array, src_ticks: int) -> PackedFloat32Array:
-	var n := src.size() / STRIDE
-	var total := (n - 1) * src_ticks
-	var out := PackedFloat32Array()
-	var k := 0
-	while k * SAMPLE_TICKS <= total:
-		var f := float(k * SAMPLE_TICKS) / src_ticks
-		var i := mini(int(f), n - 1)
-		var j := mini(i + 1, n - 1)
-		var a := f - i
-		for c in STRIDE:
-			out.append(lerpf(src[i * STRIDE + c], src[j * STRIDE + c], a))
-		k += 1
-	return out
 
 
 func _update_ghost(st: int, t: int, delta: float) -> void:
-	if not is_instance_valid(_ghost) or not has_ghost():
-		return
-	var last_tick := float((_play.size() / STRIDE - 1) * SAMPLE_TICKS)
 	if st == StageTimer.State.RUNNING and _play_active:
 		_play_tick = float(t)
 	elif st == StageTimer.State.FINISHED and _play_active:
-		_play_tick += 1.0   # Spieler im Ziel: Ghost faehrt seinen Lauf zu Ende
+		_play_tick += 1.0   # Spieler im Ziel: Ghosts fahren ihren Lauf zu Ende
 	else:
 		return
-	if _play_tick >= last_tick:
-		_play_tick = last_tick
+	rivals.update(_play_tick, delta, end_fade_time)
+	if not is_instance_valid(_ghost) or not has_ghost():
+		return
+	if _play_tick >= _play.last_tick():
 		_end_fade = maxf(0.0, _end_fade - delta / maxf(end_fade_time, 0.01))
 		_apply_alpha()
-	_pose_at(_play_tick)
+	_play.pose(_ghost, minf(_play_tick, _play.last_tick()))
 
 
 func _place_ghost_at_start() -> void:
@@ -457,44 +466,12 @@ func _place_ghost_at_start() -> void:
 	_end_fade = 1.0
 	_apply_alpha()
 	if has_ghost():
-		_pose_at(0.0)
+		_play.pose(_ghost, 0.0)
 		_ghost.reset_physics_interpolation()
-
-
-func _pose_at(tick: float) -> void:
-	var f := tick / SAMPLE_TICKS
-	var n := _play.size() / STRIDE
-	var i := clampi(int(floor(f)), 0, n - 1)
-	var j := mini(i + 1, n - 1)
-	var a := clampf(f - i, 0.0, 1.0)
-	var oi := i * STRIDE
-	var oj := j * STRIDE
-	_ghost.apply_pose(_sample_xf(_play, f),
-			lerp_angle(_play[oi + 7], _play[oj + 7], a),
-			lerp_angle(_play[oi + 8], _play[oj + 8], a),
-			lerp_angle(_play[oi + 9], _play[oj + 9], a))
-
-
-func _sample_xf(data: PackedFloat32Array, f: float) -> Transform3D:
-	var n := data.size() / STRIDE
-	if n == 0:
-		return Transform3D.IDENTITY
-	var i := clampi(int(floor(f)), 0, n - 1)
-	var j := mini(i + 1, n - 1)
-	var a := clampf(f - i, 0.0, 1.0)
-	var oi := i * STRIDE
-	var oj := j * STRIDE
-	var pa := Vector3(data[oi], data[oi + 1], data[oi + 2])
-	var pb := Vector3(data[oj], data[oj + 1], data[oj + 2])
-	var qa := Quaternion(data[oi + 3], data[oi + 4], data[oi + 5], data[oi + 6]).normalized()
-	var qb := Quaternion(data[oj + 3], data[oj + 4], data[oj + 5], data[oj + 6]).normalized()
-	# Teleport (Zuruecksetzen) nicht interpolieren.
-	if pa.distance_to(pb) > 8.0:
-		a = 0.0
-	return Transform3D(Basis(qa.slerp(qb, a)), pa.lerp(pb, a))
 
 
 func _apply_alpha() -> void:
 	if is_instance_valid(_ghost):
-		_ghost.set_alpha_scale((1.0 if ghost_enabled and not Rally.driving else 0.0) * _end_fade)
+		_ghost.set_alpha_scale((1.0 if own_visible() else 0.0) * _end_fade)
 		_ghost.update_fade(_ghost.get_viewport().get_camera_3d() if _ghost.is_inside_tree() else null)
+	rivals.apply_alpha()

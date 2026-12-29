@@ -27,6 +27,8 @@ const WINDOW_MODES := [Window.MODE_WINDOWED, Window.MODE_FULLSCREEN, Window.MODE
 const PIXEL_NAMES := ["GROB", "MITTEL", "FEIN"]
 const PIXEL_SIZES := [Vector2(480, 270), Vector2(640, 360), Vector2(960, 540)]
 const PIXEL_BASE := 1
+const GHOST_NAMES := ["AUS", "EIGENER", "GEGNER"]
+const VIDEO_NAMES := {"window": WINDOW_NAMES, "pixels": PIXEL_NAMES, "ghosts": GHOST_NAMES}
 
 const NAME_MAX := 11               ## so viele Kacheln hat die Bestenliste
 const NAME_CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789-"
@@ -34,7 +36,7 @@ const NAME_CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789-"
 var player := ""                   ## leer = noch nie eingegeben
 var levels := {}
 var assists := {}
-var video := {"window": 0, "pixels": PIXEL_BASE}
+var video := {"window": 0, "pixels": PIXEL_BASE, "ghosts": 2}
 static var in_background := false  ## Fenster nicht im Vordergrund: kein Ton
 static var _base_db := {}          ## statisch: übersteht den Wechsel der Etappe
 
@@ -53,7 +55,7 @@ func _init() -> void:
 		_apply(key)
 	player = clean_name(str(cf.get_value("player", "name", "")))
 	for key: String in video:
-		var top := (WINDOW_NAMES if key == "window" else PIXEL_NAMES).size() - 1
+		var top: int = VIDEO_NAMES[key].size() - 1
 		var raw: Variant = cf.get_value("video", key, video[key])
 		video[key] = clampi(int(raw), 0, top) if (raw is int or raw is float) else video[key]
 	for key: String in ASSISTS:

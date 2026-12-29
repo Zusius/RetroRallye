@@ -43,9 +43,10 @@ Damit das greift, muss der Proxy die echte Adresse der Spieler sehen.
 | `POST /v1/name` * | `name` | `name` |
 | `POST /v1/runs` * | `stage`, `time_ms`, `penalty_ms`, `assisted`, `ghost` oder `legs` und `service_ms` | `place`, `total`, `time_ms` |
 | `GET /v1/board?stage=` | mit Schlüssel auch der eigene Platz | `entries`, `place`, `total` |
+| `GET /v1/ghost?stage=&name=` * | Spur eines der zehn Besten | gzip: `ticks`, `sample_ticks`, `samples` |
 | `POST /v1/delete` * | `{}` | löscht Name, Zeiten, Ghosts |
 
-Ghosts werden nur gespeichert und geprüft; ein Aufruf zum Abholen fehlt noch (geplant: gegen die Bestzeit anderer fahren).
+Ghosts gehen so gepackt raus, wie sie gespeichert sind (rund 100 KB), höchstens 300 je Stunde und Name.
 
 Den `key` erzeugt das Spiel, er hält einen PC angemeldet (höchstens fünf je Name). Passwörter haben 8 bis 64 Zeichen, groß
 oder klein ist egal; gespeichert wird nur ein scrypt-Hash. Für Testversion 2 gehen `register` ohne Passwort (liefert

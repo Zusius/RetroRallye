@@ -128,7 +128,8 @@ Einstellbar in den Optionen:
 
 - Eine Etappe, frisches Auto, beliebig viele Versuche
 - Sofortiger Neustart per Tastendruck
-- **Ghost-Auto** der eigenen Bestzeit
+- **Ghost-Auto** der eigenen Bestzeit (blau)
+- **Ghosts anderer Spieler (gebaut):** Wer online angemeldet ist, fährt gegen bis zu drei andere aus der Online-Bestenliste, jeder in eigener Farbe und mit Namen über dem Auto. Es sind die nächsten vor der eigenen Bestzeit, damit immer jemand in Reichweite ist. Unter Optionen, Bild wählbar: aus, nur der eigene, Gegner. Gilt auch fürs Daily
 - Schaden zählt nur für den aktuellen Lauf
 - Ergebnis: Etappen-Bestzeit für die Bestenliste
 
@@ -301,7 +302,7 @@ Einstellbar in den Optionen:
 1. **Prototyp:** ein Auto, eine Teststrecke, Fahrgefühl am Gamepad abstimmen
 2. **Vertical Slice:** eine fertige Etappe im Pixel-Look mit Schaden, Beifahrer und Zeitjagd
 3. **Version 1:** beide Schauplätze, 6 Etappen, Rallye-Modus mit Service, lokale Bestenliste, Eurobeat-Option
-4. **Online:** Bestenliste auf dem VPS (läuft); als Nächstes möglich: gegen die Ghosts anderer Spieler fahren
+4. **Online:** Bestenliste auf dem VPS (läuft) und Ghosts anderer Spieler (gebaut)
 5. **Daily:** täglich erzeugte Etappe mit zufälligem Zustand (Abschnitt 5.3, lokal gebaut)
 6. **Karriere:** Saison, Freischaltungen, weitere Autos
 7. **Optional:** Adaptive Trigger für den DualSense (Godot-Erweiterung), Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, Wetterwechsel während der Fahrt

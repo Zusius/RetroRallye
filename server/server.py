@@ -361,6 +361,15 @@ class Store:
                                         (stage, me[0], me[0], me[1])).fetchone()[0]
         return {"place": place, "total": total, "time_ms": me[0] if me else None}
 
+    def ghost(self, stage, name):
+        """Die Spur, gepackt wie gespeichert. Nur die Besten je Strecke haben eine."""
+        with self.lock:
+            row = self.db.execute("SELECT ghost FROM runs JOIN players ON players.id = player WHERE stage = ? AND name = ?",
+                                  (stage, name)).fetchone()
+        if not row or not row[0]:
+            raise Refused(404, "no_ghost")
+        return row[0]
+
     def board(self, stage, player):
         with self.lock:
             rows = self.db.execute("SELECT name, time_ms, penalty_ms, assisted, runs.created, player FROM runs "
@@ -457,6 +466,13 @@ class Handler(BaseHTTPRequestHandler):
             stage = parse_qs(url.query).get("stage", [""])[0]
             stage_length(stage)
             return self.store.board(stage, self.store.player(self.key()) if self.key() else -1)
+        if what == ("GET", "/v1/ghost"):
+            player = self.store.player(self.key())
+            self.limiter.check("ghosts", player, 300, 3600)
+            query = parse_qs(url.query)
+            stage = query.get("stage", [""])[0]
+            stage_length(stage)
+            return self.store.ghost(stage, clean_name(query.get("name", [""])[0]))
         if what == ("POST", "/v1/register"):
             data = self.body()
             name, key = clean_name(data.get("name")), clean_key(data.get("key"))
@@ -528,9 +544,12 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # nie Interna nach außen geben
             print("Fehler:", type(e).__name__, e, file=sys.stderr, flush=True)
             status, out = 500, {"error": "server"}
-        data = json.dumps(out, ensure_ascii=False).encode()
+        packed = isinstance(out, bytes)   # Ghosts liegen schon als gzip in der Datenbank
+        data = out if packed else json.dumps(out, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         if self.unread:   # Rest der Anfrage ungelesen: Verbindung nicht weiterverwenden

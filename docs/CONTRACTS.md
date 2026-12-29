@@ -251,3 +251,10 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `car.set_lights(on, strength)`: Scheinwerfer, eingeschaltet von `main.gd` bei Regen, Nebel und Sturm.
 - `Settings.set_background()` schaltet den Ton ab, wenn das Fenster nicht im Vordergrund ist. F11 wechselt Fenster/Vollbild.
 - `haptics.gd` sendet nur bei Änderungen und höchstens alle `SEND_MIN` Sekunden, damit beim Abreißen der Verbindung keine Pakete offen sind.
+
+## Ghosts anderer Spieler
+
+- `ghost_run.gd`: eine Spur zum Abspielen (`pose()`, `xf()`, `last_tick()`), für den eigenen Ghost und die anderen.
+- `rival_ghosts.gd` (Kind `Rivals` von `GhostSystem`): `load_for(stage, own_ms)` holt die Bestenliste, `choose()` wählt höchstens drei (die nächsten vor der eigenen Zeit), neue Gegner kommen erst beim nächsten Start auf die Strecke. `main.start_stage()` ruft `GhostSystem.load_rivals()`; nach einer neuen Online-Bestzeit wird neu gewählt. In der Rallye fährt niemand mit.
+- `GhostSystem.mode`: 0 aus, 1 eigener, 2 Gegner (`Settings.video.ghosts`). `name_tags()` liefert dem HUD Name, Farbe und Auto.
+- `Online.load_ghost(stage, entry, done)`: `GET /v1/ghost`, gemerkt bis zum Beenden, ausgepackt im Nebenthread. Kennt der Server den Aufruf noch nicht, fährt nur der eigene Ghost.

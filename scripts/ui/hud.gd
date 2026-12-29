@@ -18,6 +18,7 @@ extends Control
 ## damage {steering, engine, suspension, body} 0..1.
 
 const Rally := preload("res://scripts/core/rally.gd")
+const Stages := preload("res://scripts/track/stages.gd")
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 
 const COL_CYAN := Color("4cc9ff")
@@ -32,6 +33,8 @@ const RPM_POS := Vector2(421, 210)
 const RPM_FULL := 8000.0       ## Skalenende (Zahl 8)
 const BOOST_POS := Vector2(349, 236)
 const BOOST_FULL := 0.8        ## Zeigerstellung bei vollem Ladedruck (Beginn des roten Felds)
+const TAG_RANGE := 160.0       ## so weit weg steht noch ein Name über dem Ghost (m) ...
+const TAG_RANGE_FOG := 50.0    ## ... bei Nebel und Sturm, sonst verrät er die Strecke
 const DAMAGE_KEYS := ["steering", "engine", "suspension", "body"]
 const DAMAGE_MIN := 0.02       ## darunter bleibt die Schadensanzeige weg
 
@@ -59,6 +62,8 @@ var _live_delta := 0.0
 var _has_live_delta := false
 var _car_frac := 0.0
 var _ghost_frac := -1.0
+var _rival_fracs := []         ## [Anteil der Strecke, Farbe] je Gegner
+var _tags: Array = []          ## Namen über den Ghosts
 var _boost_shown := 0.0
 var _damage := {}
 var _damage_prev := {}
@@ -125,6 +130,8 @@ func _best_ticks() -> int:
 func _update_progress() -> void:
 	_has_live_delta = false
 	_ghost_frac = -1.0
+	_rival_fracs.clear()
+	_tags = []
 	if not is_instance_valid(_track) or not is_instance_valid(_car) or not _track.has_method("project_distance"):
 		return
 	var a := float(_track.get("start_dist"))
@@ -136,8 +143,12 @@ func _update_progress() -> void:
 	if not is_instance_valid(_ghosts):
 		return
 	var gn: Node3D = _ghosts.call("get_ghost_node")
-	if bool(_ghosts.call("has_ghost")) and bool(_ghosts.get("ghost_enabled")) and is_instance_valid(gn):
+	if bool(_ghosts.call("own_visible")) and is_instance_valid(gn):
 		_ghost_frac = clampf((float(_track.call("project_distance", gn.global_position)) - a) / (b - a), 0.0, 1.0)
+	_tags = _ghosts.call("name_tags") if timer.state != StageTimer.State.FINISHED else []
+	for t in _tags:
+		if t.car != gn:
+			_rival_fracs.append([clampf((float(_track.call("project_distance", t.car.global_position)) - a) / (b - a), 0.0, 1.0), t.color])
 	if timer.state == StageTimer.State.RUNNING:
 		var gt := float(_ghosts.call("ghost_ticks_at", d))
 		if gt >= 0.0:
@@ -184,6 +195,7 @@ func _paint(p: PixelCanvas) -> void:
 	var park: Node3D = _track.get("service_park") if is_instance_valid(_track) else null
 	if park and Rally.driving and timer.state == StageTimer.State.FINISHED:
 		_paint_service_way(p)
+	_paint_tags(p)
 	_paint_time(p)
 	_paint_progress(p)
 	if timer.state != StageTimer.State.FINISHED:   # Platz fuer die Bestenliste
@@ -206,6 +218,36 @@ func _paint_service_way(p: PixelCanvas) -> void:
 	else:
 		p.text("ZU WEIT!", 240, 38, 2, p.RED, true, 1)
 		p.text("ZURÜCKSETZEN BRINGT DICH VOR DIE BOX", 240, 56, 1, p.WHITE, true, 1)
+
+
+## Namen über den Ghosts. Stehen Autos hintereinander, rücken die Namen übereinander.
+func _paint_tags(p: PixelCanvas) -> void:
+	if _tags.is_empty() or not is_instance_valid(_tags[0].car):
+		return
+	var cam: Camera3D = _tags[0].car.get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var scale_to := Vector2(PixelCanvas.GRID) / Vector2(cam.get_viewport().get_visible_rect().size)
+	var reach := TAG_RANGE_FOG if Stages.condition in ["nebel", "sturm"] else TAG_RANGE
+	var used: Array[Rect2] = []
+	for t: Dictionary in _tags:
+		if not is_instance_valid(t.car):
+			continue
+		var at: Vector3 = t.car.get_global_transform_interpolated().origin + Vector3.UP * 1.5
+		var away := cam.global_position.distance_to(at)
+		if away > reach or away < 6.0 or cam.is_position_behind(at):
+			continue
+		var pos := (cam.unproject_position(at) * scale_to).round()
+		var w := PixelCanvas.text_width(t.name, 1)
+		var box := Rect2(pos.x - w / 2.0 - 1, pos.y - 9, w + 2, 9)
+		for u in used:
+			if box.intersects(u):
+				box.position.y = u.position.y - 9
+		if box.position.y < 64 or box.position.x < 2 or box.end.x > 462:
+			continue   # oben stehen die Ansagen, rechts die Streckenlinie
+		used.append(box)
+		used.sort_custom(func(m: Rect2, n: Rect2) -> bool: return m.position.y > n.position.y)
+		p.text(t.name, int(pos.x), int(box.position.y), 1, t.color, true, 1)
 
 
 func _paint_time(p: PixelCanvas) -> void:
@@ -243,6 +285,9 @@ func _paint_progress(p: PixelCanvas) -> void:
 	p.box(X, Y0, 1, H, p.WHITE)
 	p.text("Z", X - 2, Y0 - 14, 1, p.WHITE, true)
 	p.text("S", X - 2, Y0 + H + 7, 1, p.WHITE, true)
+	for r: Array in _rival_fracs:
+		_diamond(p, X, Y0 + roundi(H * (1.0 - r[0])), 3, p.INK)
+		_diamond(p, X, Y0 + roundi(H * (1.0 - r[0])), 2, r[1])
 	if _ghost_frac >= 0.0:
 		_diamond(p, X, Y0 + roundi(H * (1.0 - _ghost_frac)), 4, p.INK)
 		_diamond(p, X, Y0 + roundi(H * (1.0 - _ghost_frac)), 3, p.BLUE)
