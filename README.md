@@ -12,7 +12,18 @@ Retro-Rallye gegen die Zeit: pixelig, viel zu schnell und immer kurz vorm Baum.
 2. `GroupP.exe` starten. Installieren musst du nichts.
 3. Meldet Windows „Der Computer wurde durch Windows geschützt“: „Weitere Informationen“, dann „Trotzdem ausführen“. Das Spiel ist nicht signiert, deshalb kommt die Warnung.
 
-Du brauchst Windows (64 Bit) und eine Grafikkarte mit Vulkan oder DirectX 12. Am besten fährt es sich mit Controller.
+### [⬇ Group P für Linux herunterladen](https://github.com/Zusius/RetroRallye/releases/latest/download/GroupP-Linux.tar.gz)
+
+Im Download-Ordner entpacken und starten:
+
+```bash
+tar -xzf GroupP-Linux.tar.gz
+./GroupP/GroupP.x86_64
+```
+
+Die Linux-Version ist noch frisch und bisher nur auf einem Laptop mit Arch getestet. Controller am besten per USB-Kabel anschließen, Bluetooth ist unter Linux noch nicht bestätigt.
+
+Du brauchst Windows oder Linux (64 Bit, etwa ab Ubuntu 22.04) und eine Grafikkarte mit Vulkan, unter Windows geht auch DirectX 12. Am besten fährt es sich mit Controller.
 
 | | Controller (PS / Xbox) | Tastatur |
 |---|---|---|

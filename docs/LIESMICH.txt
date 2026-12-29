@@ -16,6 +16,8 @@ Linux: Archiv entpacken und GroupP.x86_64 starten. Passiert nichts, in den
 Eigenschaften der Datei das Ausführen erlauben oder im Terminal:
    chmod +x GroupP.x86_64
    ./GroupP.x86_64
+Controller unter Linux am besten per USB-Kabel anschließen, Bluetooth ist
+dort noch nicht bestätigt.
 
 Du brauchst Windows oder Linux (64 Bit) und eine Grafikkarte, die Vulkan
 oder unter Windows DirectX 12 kann. Das Laden einer Strecke dauert ein paar Sekunden.
