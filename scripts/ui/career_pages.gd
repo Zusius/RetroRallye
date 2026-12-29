@@ -8,29 +8,22 @@ const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 const FlipBoard := preload("res://scripts/ui/flip_board.gd")
 const Career := preload("res://scripts/core/career.gd")
 const Rally := preload("res://scripts/core/rally.gd")
+const CareerMap := preload("res://scripts/ui/career_map.gd")
 
-const SEA := Color("27465f")
 const DARK := Color("6a6d76")
 const PAPER := Color("f4f5f7")
-const WAY := Color(1, 1, 1, 0.5)
 const PART_NAMES := {"steering": "LENKUNG", "engine": "MOTOR", "suspension": "FEDERUNG", "body": "KAROSSERIE"}
 
-## Weltkarte: Umriss, Farbe, Schild, Untertitel
-const LANDS := [
-	[[[40, 128], [92, 104], [150, 118], [164, 160], [140, 204], [84, 212], [38, 180]], Color("5b7f45"), Vector2i(100, 160), "LOKAL"],
-	[[[172, 128], [226, 116], [262, 140], [262, 186], [214, 210], [176, 188]], Color("4f7a5f"), Vector2i(216, 146), "REGIONAL"],
-	[[[186, 52], [250, 34], [300, 50], [304, 92], [256, 108], [204, 98]], Color("6c7a58"), Vector2i(246, 54), "NATIONAL"],
-	[[[330, 34], [400, 28], [452, 50], [446, 88], [386, 100], [334, 78]], Color("dfe6ee"), Vector2i(390, 46), "INTERNATIONAL"],
-	[[[288, 130], [360, 114], [440, 126], [462, 166], [426, 204], [346, 208], [290, 178]], Color("d08a3e"), Vector2i(376, 150), "MARATHON"],
-]
-## Region Heimat: Ort und Kennung in career.gd, leer = noch nicht gebaut
+## Orte auf den Karten, in Kartenpunkten von career_map.gd
+const LANDS: Array[Vector2i] = [Vector2i(92, 150), Vector2i(222, 172), Vector2i(240, 88), Vector2i(392, 64), Vector2i(376, 164)]
+## Region Heimat: Name und Kennung in career.gd, leer = noch nicht gebaut
 const PINS := [
-	[Vector2i(62, 92), "BIRKENTAL", "birkental"], [Vector2i(146, 74), "FUCHSWALD", ""], [Vector2i(238, 78), "MÜHLBACH", ""],
-	[Vector2i(404, 78), "HIRSCHBERG", ""], [Vector2i(352, 180), "SEEUFER", "seeufer"], [Vector2i(236, 168), "ACKERSPRINT", "ackersprint"],
-	[Vector2i(112, 172), "HEIMATPOKAL", ""],
+	["BIRKENTAL", "birkental"], ["FUCHSWALD", ""], ["MÜHLBACH", ""], ["HIRSCHBERG", ""],
+	["SEEUFER", "seeufer"], ["ACKERSPRINT", "ackersprint"], ["HEIMATPOKAL", ""],
 ]
-const SHOP := Vector2i(300, 104)
-const ROAD := [[62, 92], [146, 74], [238, 78], [404, 78], [352, 172], [236, 168], [112, 168], [62, 92]]
+## Dieselbe Reihenfolge, am Ende die Werkstatt
+const PLACES: Array[Vector2i] = [Vector2i(62, 100), Vector2i(146, 78), Vector2i(240, 80), Vector2i(404, 84),
+	Vector2i(350, 178), Vector2i(236, 166), Vector2i(112, 168), Vector2i(300, 104)]
 
 var menu: Node                       ## main_menu.gd
 var rally := "ackersprint"           ## auf der Karte gewählt
@@ -38,17 +31,24 @@ var loaner := false
 var sponsor := 0
 var note := ""                       ## kurze Meldung, z. B. zu wenig Geld
 
-static var _shapes := {}
+var _map := CareerMap.new()
+var _lands: Array[Vector2i] = []     ## Bildpunkte zu LANDS
+var _places: Array[Vector2i] = []    ## und zu PLACES
 
 
 # --- Bedienen -----------------------------------------------------------------
+
+func attach(to: Node) -> void:
+	menu = to
+	menu.add_child(_map)
+
 
 func items(page: String) -> Array:
 	match page:
 		"WORLD":
 			return Career.REGIONS + ["NEU ANFANGEN", "ZURÜCK"]
 		"REGION":
-			return PINS.map(func(q: Array) -> String: return q[1]) + ["WERKSTATT", "KARTE"]
+			return PINS.map(func(q: Array) -> String: return q[0]) + ["WERKSTATT", "KARTE"]
 		"ENTRY":
 			return ["AUTO", "SPONSOR", "STARTEN", "ZURÜCK"]
 		"RECEIPT":
@@ -60,12 +60,12 @@ func rect(page: String, i: int) -> Rect2:
 	match page:
 		"WORLD":
 			if i < 5:
-				return Rect2(LANDS[i][2].x - 46, LANDS[i][2].y - 5, 92, 43)
-			return Rect2(248 if i == 5 else 384, 246, 130 if i == 5 else 88, 18)
+				return Rect2(_lands[i].x - 50, _lands[i].y - 25, 100, 40)
+			return Rect2(306 if i == 5 else 412, 245, 92 if i == 5 else 60, 17)
 		"REGION":
-			if i < PINS.size():
-				return Rect2(PINS[i][0].x - 34, PINS[i][0].y - 19, 68, 32)
-			return Rect2(SHOP.x - 30, SHOP.y - 19, 60, 32) if i == PINS.size() else Rect2(400, 249, 72, 18)
+			if i <= PINS.size():
+				return Rect2(_places[i].x - 32, _places[i].y - 21, 64, 34)
+			return Rect2(400, 249, 72, 18)
 		"ENTRY":
 			return [Rect2(8, 196, 146, 70), Rect2(160, 196, 190, 70), Rect2(356, 200, 116, 21), Rect2(356, 236, 116, 21)][i]
 		"RECEIPT":
@@ -77,8 +77,13 @@ func rect(page: String, i: int) -> Rect2:
 func opened(page: String) -> void:
 	note = ""
 	match page:
+		"WORLD":
+			_map.build("world")
+			_lands = _map.spots("world", LANDS)
 		"REGION":
-			var i := PINS.map(func(q: Array) -> String: return q[2]).find(rally)
+			_map.build("home")
+			_places = _map.spots("home", PLACES)
+			var i := PINS.map(func(q: Array) -> String: return q[1]).find(rally)
 			menu.sel = maxi(i, 0)
 			preview_requested.emit(Career.car_state)
 		"ENTRY":
@@ -143,8 +148,8 @@ func activate(page: String, item: String) -> void:
 				back(page)
 			elif item == "WERKSTATT":
 				menu._go(menu.Page.WORKSHOP)
-			elif PINS[menu.sel][2] != "":
-				rally = PINS[menu.sel][2]
+			elif PINS[menu.sel][1] != "":
+				rally = PINS[menu.sel][1]
 				menu._go(menu.Page.ENTRY)
 		"ENTRY":
 			match item:
@@ -243,99 +248,50 @@ func _top(p: PixelCanvas, title: String, extra := "") -> void:
 	money(p, Career.money_text(Career.money), 470, 7, 1, p.WHITE)
 
 
-## Weicher Umriss aus wenigen Punkten
-static func _shape(pts: Array) -> PackedVector2Array:
-	var key := hash(pts)
-	if not _shapes.has(key):
-		var out := PackedVector2Array()
-		var v := pts.map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))
-		var n := v.size()
-		for i in n:
-			for k in 6:
-				out.append(v[i].cubic_interpolate(v[(i + 1) % n], v[(i - 1 + n) % n], v[(i + 2) % n], k / 6.0))
-		_shapes[key] = out
-	return _shapes[key]
-
-
-static func _land(p: PixelCanvas, pts: Array, c: Color, shade := Color("1a2f42")) -> void:
-	p.g.draw_set_transform(Vector2(0, 5))
-	p.g.draw_colored_polygon(_shape(pts), shade)
-	p.g.draw_set_transform(Vector2.ZERO)
-	p.g.draw_colored_polygon(_shape(pts), c)
-
-
-static func _tree(p: PixelCanvas, x: int, y: int) -> void:
-	p.box(x, y, 1, 3, p.INK)
-	for k in 3:
-		p.box(x - 1 - k, y - 6 + k * 2, 3 + k * 2, 2, Color("2f5a33"))
-
-
-static func _way(p: PixelCanvas, pts: Array) -> void:
-	for i in pts.size() - 1:
-		var a := Vector2(pts[i][0], pts[i][1])
-		var b := Vector2(pts[i + 1][0], pts[i + 1][1])
-		var n := int(a.distance_to(b) / 6.0)
-		for k in n:
-			var q := a.lerp(b, k / float(n))
-			p.box(q.x, q.y, 3, 1, WAY)
-
-
 func _paint_world(p: PixelCanvas) -> void:
-	p.box(0, 0, 480, 270, SEA)
-	for l: Array in LANDS:
-		_land(p, l[0], l[1])
-	for q in [[70, 142], [82, 152], [62, 160], [120, 136], [132, 148], [100, 190], [112, 182], [54, 176], [352, 60], [362, 68], [430, 66], [422, 76]]:
-		_tree(p, q[0], q[1])
-	for q in [[204, 84, 12], [222, 100, 9], [288, 86, 13]]:
-		p.g.draw_colored_polygon(PackedVector2Array([Vector2(q[0] - q[2], q[1]), Vector2(q[0], q[1] - q[2] * 1.3), Vector2(q[0] + q[2], q[1])]), Color("7c828e"))
-		p.g.draw_colored_polygon(PackedVector2Array([Vector2(q[0] - q[2] * 0.3, q[1] - q[2] * 0.91), Vector2(q[0], q[1] - q[2] * 1.3), Vector2(q[0] + q[2] * 0.3, q[1] - q[2] * 0.91)]), p.WHITE)
-	for i in 8:
-		p.box(310 + (i * 41) % 126, 142 + (i * 17) % 52, 12, 1, Color("a9682a"))
-	_way(p, [[108, 160], [214, 158], [246, 92], [386, 64], [376, 160]])
+	p.g.draw_texture(_map.texture("world"), Vector2.ZERO)
 	var level := Career.level()
 	var finished := Career.RALLIES.keys().filter(func(id: String) -> bool: return Career.done(id)).size()
 	for i in LANDS.size():
-		var r := rect("WORLD", i)
-		var at: Vector2i = LANDS[i][2]
+		var at := _lands[i]
+		var on: bool = i == menu.sel
 		var open := i < Career.BUILT_REGIONS
-		p.box(r.position.x - 1, r.position.y - 1, r.size.x + 2, r.size.y + 2, p.YELLOW if i == menu.sel else p.INK)
-		p.box(r.position.x, r.position.y, r.size.x, r.size.y, p.INK)
-		p.text(Career.REGIONS[i], at.x, at.y, 2, p.YELLOW if i == menu.sel else (p.WHITE if open else p.GREY), false, 1)
-		p.text(LANDS[i][3], at.x, at.y + 17, 1, p.WHITE if open else DARK, false, 1)
-		p.text("%d/%d" % [finished, Career.RALLIES.size()] if open else ("KOMMT BALD" if level > i else "AB RUF %d" % (i + 1)), at.x, at.y + 28, 1, p.GREEN if open else p.RED, false, 1)
+		var title: String = Career.REGIONS[i]
+		var w := PixelCanvas.text_width(title, 2) + 12
+		p.box(at.x - 1, at.y - 6, 3, 8, p.INK)
+		p.box(at.x - w / 2 - 1, at.y - 25, w + 2, 20, p.INK)
+		p.box(at.x - w / 2, at.y - 24, w, 18, p.YELLOW if on else Color("26272e"))
+		p.text(title, at.x + 1, at.y - 21, 2, p.INK if on else (p.WHITE if open else p.GREY), false, 1)
+		p.box(at.x - 2, at.y + 1, 5, 2, p.YELLOW if on else p.WHITE)
+		var t := "%d/%d GEFAHREN" % [finished, Career.RALLIES.size()] if open else ("KOMMT BALD" if level > i else "AB RUF %d" % (i + 1))
+		p.text(t, at.x + (0 if open else 5), at.y + 6, 1, p.WHITE, true, 1)
+		if not open:
+			var x := at.x - PixelCanvas.text_width(t, 1) / 2 - 3
+			p.box(x - 5, at.y + 4, 9, 10, p.INK)
+			_lock(p, x - 1, at.y + 8, p.GREY)
 	_top(p, "KARRIERE")
-	p.box(0, 226, 480, 44, p.INK)
-	p.box(0, 226, 480, 2, p.YELLOW)
+	p.box(0, 238, 480, 32, p.INK)
+	p.box(0, 238, 480, 2, p.YELLOW)
 	var pts := Career.points()
 	var from: int = Career.LEVELS[level - 1]
 	var to: int = Career.LEVELS[mini(level, Career.LEVELS.size() - 1)]
-	p.text("RUF %d" % level, 12, 234, 2, p.YELLOW)
-	bar(p, 80, 235, pts - from, maxi(to - from, 1), p.YELLOW, 10)
-	p.text("NOCH %d PUNKTE BIS RUF %d" % [to - pts, level + 1] if to > pts else "HÖCHSTER RUF", 12, 254, 1, p.GREY)
+	p.text("RUF %d" % level, 12, 246, 2, p.YELLOW)
+	bar(p, 74, 246, pts - from, maxi(to - from, 1), p.YELLOW, 10 if to - from <= 12 else 6)
+	p.text("NOCH %d PUNKTE BIS RUF %d" % [to - pts, level + 1] if to > pts else "HÖCHSTER RUF", 74, 257, 1, p.GREY)
 	_button(p, "WORLD", 5)
 	_button(p, "WORLD", 6)
 
 
 func _paint_region(p: PixelCanvas) -> void:
-	p.box(0, 0, 480, 270, SEA)
-	_land(p, [[-30, 60], [60, 22], [180, 40], [300, 16], [440, 34], [520, 110], [470, 190], [330, 214], [180, 206], [50, 226], [-30, 170]], Color("5b7f45"))
-	for i in 46:
-		var x := 14 + (i * 97) % 440
-		var y := 44 + (i * 61) % 156
-		if not (x > 262 and x < 402 and y > 80 and y < 156 or x > 190 and x < 300 and y > 130):
-			_tree(p, x, y)
-	p.box(196, 142, 92, 40, Color("c9a24a"))
-	p.box(212, 158, 60, 30, Color("a8b04a"))
-	_land(p, [[322, 128], [346, 108], [388, 114], [386, 142], [348, 152], [322, 146]], Color("4a89b8"), Color("35688f"))
-	_way(p, ROAD)
+	p.g.draw_texture(_map.texture("home"), Vector2.ZERO)
 	for i in PINS.size():
 		_pin(p, i)
 	_shop(p)
 	_top(p, "HEIMAT", "%d VON %d GEFAHREN" % [Career.RALLIES.keys().filter(func(id: String) -> bool: return Career.done(id)).size(), Career.RALLIES.size()])
 	p.box(0, 212, 480, 58, p.INK)
 	p.box(0, 212, 480, 2, p.YELLOW)
-	if menu.sel < PINS.size() and PINS[menu.sel][2] != "":
-		var id: String = PINS[menu.sel][2]
+	if menu.sel < PINS.size() and PINS[menu.sel][1] != "":
+		var id: String = PINS[menu.sel][1]
 		var def: Dictionary = Career.RALLIES[id]
 		p.text(def.title, 12, 219, 2, p.YELLOW)
 		p.text("%d ETAPPEN, %d KM" % [def.legs.size(), def.km], 24 + PixelCanvas.text_width(def.title, 2), 224, 1, p.WHITE)
@@ -352,7 +308,7 @@ func _paint_region(p: PixelCanvas) -> void:
 		var cost := Career.repair_total()
 		p.text("DEIN FALKE IST HEIL" if cost == 0 else "SCHADEN FÜR %s REPARIEREN" % Career.money_text(cost), 12, 239, 1, p.GREEN if cost == 0 else p.ORANGE)
 	elif menu.sel < PINS.size():
-		p.text(PINS[menu.sel][1], 12, 219, 2, p.GREY)
+		p.text(PINS[menu.sel][0], 12, 219, 2, p.GREY)
 		p.text("DIESE RALLYE KOMMT BALD", 12, 239, 1, p.WHITE)
 	else:
 		p.text("WELTKARTE", 12, 219, 2, p.YELLOW)
@@ -360,33 +316,33 @@ func _paint_region(p: PixelCanvas) -> void:
 	_button(p, "REGION", PINS.size() + 1)
 
 
+## Fähnchen am Ort
 func _pin(p: PixelCanvas, i: int) -> void:
-	var q: Array = PINS[i]
+	var id: String = PINS[i][1]
 	var on: bool = i == menu.sel
-	var ready: bool = q[2] != ""
-	var done := ready and Career.done(q[2])
-	var c := p.YELLOW if on else (p.GREEN if done else (p.WHITE if ready else menu_off()))
-	var s := 1 if on else 0
-	var x: int = q[0].x
-	var y: int = q[0].y
-	p.box(x - 7 - s, y - 18 - s, 15 + 2 * s, 14 + 2 * s, p.INK)
-	p.box(x - 6 - s, y - 17 - s, 13 + 2 * s, 12 + 2 * s, c)
-	p.box(x - 1, y - 4 + s, 3, 5, p.INK)
+	var done := id != "" and Career.done(id)
+	var at := _places[i]
+	p.box(at.x - 1, at.y - 20, 2, 21, p.INK)
+	p.box(at.x - 1, at.y - 21, 16, 12, p.INK)
+	p.box(at.x + 1, at.y - 20, 13, 10, p.YELLOW if on else (p.GREEN if done else (p.WHITE if id != "" else menu_off())))
 	if done:
-		p.text(str(Career.results[q[2]].place), x + 1, y - 14, 1, p.INK, false, 1)
-	elif not ready:   # Schloss
-		var lock := p.INK if on else p.GREY
-		p.box(x - 3, y - 12, 7, 5, lock)
-		p.box(x - 2, y - 15, 5, 1, lock)
-		p.box(x - 2, y - 14, 1, 2, lock)
-		p.box(x + 2, y - 14, 1, 2, lock)
-	p.text(q[1], x, y + 4, 1, p.YELLOW if on else (p.WHITE if ready else p.GREY), true, 1)
+		p.text(str(Career.results[id].place), at.x + 8, at.y - 18, 1, p.INK, false, 1)
+	elif id == "":
+		_lock(p, at.x + 7, at.y - 15, p.INK if on else p.GREY)
+	p.text(PINS[i][0], at.x, at.y + 4, 1, p.YELLOW if on else (p.WHITE if id != "" else p.GREY), true, 1)
+
+
+static func _lock(p: PixelCanvas, x: int, y: int, c: Color) -> void:
+	p.box(x - 3, y, 7, 5, c)
+	p.box(x - 2, y - 3, 5, 1, c)
+	p.box(x - 2, y - 2, 1, 2, c)
+	p.box(x + 2, y - 2, 1, 2, c)
 
 
 func _shop(p: PixelCanvas) -> void:
 	var on: bool = menu.sel == PINS.size()
-	var x := SHOP.x
-	var y := SHOP.y
+	var x := _places[PINS.size()].x
+	var y := _places[PINS.size()].y
 	p.box(x - 12, y - 14, 25, 16, p.INK)
 	p.box(x - 11, y - 9, 23, 10, p.YELLOW if on else p.WHITE)
 	p.box(x - 11, y - 13, 23, 4, p.RED)

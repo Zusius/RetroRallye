@@ -112,7 +112,7 @@ func _ready() -> void:
 	_bind_pad("ui_accept", JOY_BUTTON_A)   # X am PS5-Controller
 	_bind_pad("ui_cancel", JOY_BUTTON_B)   # O
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	career.menu = self
+	career.attach(self)
 	var canvas := PixelCanvas.new()
 	canvas.name = "Pixels"
 	canvas.painter = _paint
@@ -134,6 +134,8 @@ func open(home: Page) -> void:
 	_open_t = 0.0
 	_wait_release = true
 	_asked_first = home == Page.MAIN and settings.player == ""
+	if home == Page.MAIN:
+		CareerPages.CareerMap.prepare()
 	_go(Page.NAME if _asked_first else home)
 	visible = true
 

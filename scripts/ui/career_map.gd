@@ -1,0 +1,493 @@
+extends Node
+## Die Karten der Karriere als kleines 3D-Modell: Weltkarte und Region Heimat.
+## Höhen, Farben und Bäume rechnet Land einmal im Hintergrund aus (prepare()), das Modell wird
+## daraus gebaut und einmal in einen SubViewport gezeichnet. spots() sagt, wo ein Ort im Bild liegt.
+
+const W := 480
+const H := 270
+const CELL := 3                      ## Kantenlänge der Dreiecke
+const VIEW := {
+	"world": {"tall": 40.0, "eye": Vector3(243, 455, 505), "aim": Vector3(243, 0, 137), "fov": 26.5},
+	"home": {"tall": 50.0, "eye": Vector3(240, 420, 480), "aim": Vector3(240, 0, 137), "fov": 25.5},
+}
+const TOWNS := [[70, 108], [152, 86], [250, 88], [344, 186], [246, 176], [120, 176], [396, 94], [308, 110]]
+
+static var _lands := {}              ## Name -> Land, bleibt über Szenenwechsel erhalten
+static var _task := -1
+
+var _views := {}                     ## Name -> SubViewport
+
+
+## Rechnet beide Karten im Hintergrund; mehrfach aufrufen schadet nicht.
+static func prepare() -> void:
+	if _task < 0 and _lands.is_empty():
+		_lands = {"world": Land.new("world"), "home": Land.new("home")}
+		_task = WorkerThreadPool.add_task(func() -> void:
+			for l: Land in _lands.values():
+				l.make(), false, "Karrierekarten")
+
+
+## Muss vor texture() und spots() gelaufen sein.
+func build(key: String) -> void:
+	if _views.has(key):
+		return
+	prepare()
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+	_views[key] = _model(_lands[key])
+
+
+func texture(key: String) -> Texture2D:
+	return (_views[key] as SubViewport).get_texture()
+
+
+## Bildpunkte zu Kartenpunkten. Selbst gerechnet: Camera3D.unproject_position() stimmt erst ein Bild
+## nach dem Bauen.
+func spots(key: String, places: Array) -> Array[Vector2i]:
+	var view: Dictionary = VIEW[key]
+	var eye: Vector3 = view.eye
+	var cam := Transform3D(Basis.IDENTITY, eye).looking_at(view.aim).affine_inverse()
+	var zoom := H * 0.5 / tan(deg_to_rad(view.fov) * 0.5)
+	var out: Array[Vector2i] = []
+	for p: Vector2i in places:
+		var q := cam * (_lands[key] as Land).ground(p.x, p.y)
+		out.append(Vector2i(roundi(W * 0.5 - q.x / q.z * zoom), roundi(H * 0.5 + q.y / q.z * zoom)))
+	return out
+
+
+func _model(l: Land) -> SubViewport:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(W, H)
+	vp.own_world_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(vp)
+
+	var ground := _mat(Color.WHITE)
+	ground.albedo_texture = ImageTexture.create_from_image(l.colors)
+	ground.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	_mesh(vp, _from_arrays(l.ground_mesh), ground, Vector3.ZERO)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(1600, 1200)
+	var water := _mat(Color(0.18, 0.42, 0.58, 0.72))
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mesh(vp, plane, water, Vector3(240, -0.4, 135))
+	_mesh(vp, plane, _mat(Color("1b3550")), Vector3(240, -6.2, 135))
+	for r: Array in l.road_meshes:
+		var m := _mat(r[1])
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mesh(vp, _from_arrays(r[0]), m, Vector3.ZERO).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for leafy: bool in [false, true]:
+		_forest(vp, l, leafy)
+	if l.key == "home":
+		var wall := BoxMesh.new()
+		wall.size = Vector3(4, 3, 3.4)
+		var roof := PrismMesh.new()
+		roof.size = Vector3(4.6, 2.2, 4)
+		for t: Array in TOWNS:
+			for o: Vector2 in [Vector2(0, 0), Vector2(7, 2), Vector2(-6, 4), Vector2(2, 7)]:
+				var p := l.ground(t[0] + o.x, t[1] + o.y)
+				if p.y > 0.0:
+					_mesh(vp, wall, _mat(Color("e8e6e0")), p + Vector3.UP * 1.5)
+					_mesh(vp, roof, _mat(Color("b8402e")), p + Vector3.UP * 4.0)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38, -58, 0)
+	sun.light_energy = 1.25
+	sun.light_color = Color("fff2dc")
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 900
+	vp.add_child(sun)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("27465f")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("a8c0dc")
+	env.ambient_light_energy = 0.55
+	var world := WorldEnvironment.new()
+	world.environment = env
+	vp.add_child(world)
+	var cam := Camera3D.new()
+	cam.fov = VIEW[l.key].fov
+	cam.far = 3000
+	vp.add_child(cam)
+	cam.look_at_from_position(VIEW[l.key].eye, VIEW[l.key].aim)
+	cam.make_current()
+	return vp
+
+
+static func _from_arrays(a: Array) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
+
+static func _mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 1.0
+	return m
+
+
+static func _mesh(parent: Node, mesh: Mesh, mat: Material, at: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = at
+	parent.add_child(mi)
+	return mi
+
+
+func _forest(vp: SubViewport, l: Land, leafy: bool) -> void:
+	var cone := CylinderMesh.new()
+	cone.radial_segments = 6
+	cone.rings = 1
+	cone.top_radius = 1.2 if leafy else 0.0
+	cone.bottom_radius = 1.9
+	cone.height = 3.6 if leafy else 6.0
+	var trees := l.trees.filter(func(t: Dictionary) -> bool: return t.leafy == leafy)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = cone
+	mm.instance_count = trees.size()
+	for i in trees.size():
+		var t: Dictionary = trees[i]
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * t.size), l.ground(t.x, t.y) + Vector3.UP * 2.6 * t.size))
+		mm.set_instance_color(i, t.color)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var mat := _mat(Color.WHITE)
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mmi.material_override = mat
+	vp.add_child(mmi)
+
+
+## Gelände einer Karte. make() läuft im Hintergrund: nur rechnen, keine Knoten.
+class Land:
+	const BAYER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+	## Weltkarte: Landstücke als Mitte und Radien
+	const LOBES := [
+		[92, 150, 92, 70], [160, 158, 50, 40], [222, 168, 62, 48], [240, 82, 86, 50], [170, 105, 50, 40], [318, 78, 52, 32],
+		[392, 62, 84, 42], [378, 162, 96, 52], [318, 122, 44, 40], [286, 200, 14, 12], [268, 214, 9, 7], [462, 22, 20, 14], [30, 60, 20, 13],
+	]
+	const CENTERS := [[92, 150], [222, 172], [240, 80], [392, 58], [376, 160]]   ## Regionen
+	const RUGGED := [0.16, 0.12, 1.0, 0.5, 0.2]
+	const GROUND := [
+		["4c7a3a", "5b8a42", "6c9a4c", "80a858"], ["4a8060", "5a9068", "74a274", "8cb084"], ["5a7048", "6c7a5a", "7c8078", "8f939c"],
+		["b8c8d6", "ccd8e2", "dfe7ee", "f2f6f9"], ["b8702e", "cc8438", "dc9a4a", "e8b064"],
+	]
+	const SEA := ["1b3550", "20405f", "284e70", "336384", "458099"]
+	const FIELDS := ["c9a84a", "a8b04a", "d8bc62", "8a9a44", "b8953e", "93b052"]
+	const ROADS := {
+		"world": [
+			[[92, 152], [150, 150], [222, 172]], [[150, 150], [186, 118], [240, 88]],
+			[[240, 88], [318, 82], [392, 64]], [[318, 82], [322, 124], [376, 164]],
+		],
+		"home": [
+			[[62, 100], [146, 78], [240, 80], [330, 78], [404, 84]],
+			[[404, 84], [418, 130], [398, 166], [350, 178], [236, 166], [112, 168], [58, 140], [62, 100]],
+			[[240, 80], [300, 104], [292, 140], [236, 166]], [[146, 78], [150, 120], [112, 168]],
+		],
+	}
+	const RIVERS := {
+		"world": [[[238, 92], [196, 118], [176, 150], [168, 206]], [[262, 92], [292, 140], [282, 178]], [[110, 110], [70, 140], [20, 170]]],
+		"home": [
+			[[402, 40], [330, 62], [268, 66], [238, 92], [262, 118], [318, 126]], [[366, 148], [402, 172], [420, 200], [430, 236]],
+			[[20, 30], [90, 52], [120, 112], [178, 128], [186, 176], [150, 236]],
+		],
+	}
+
+	var key: String
+	var colors: Image
+	var ground_mesh: Array
+	var road_meshes := []            ## [Arrays, Farbe]
+	var trees := []
+	var roads := []                  ## je Straße eine Punktliste
+	var _world: bool
+	var _tall: float
+	var _h := PackedFloat32Array()   ## Höhe je Bildpunkt, bis 0 = Meer
+	var _region := PackedByteArray()
+	var _wet := PackedByteArray()    ## Bach
+	var _coast: FastNoiseLite
+	var _hill: FastNoiseLite
+	var _ridge: FastNoiseLite
+	var _fine: FastNoiseLite
+
+	func _init(k: String) -> void:
+		key = k
+		_world = k == "world"
+		_tall = VIEW[k].tall
+
+	func make() -> void:
+		_coast = _noise(5 if _world else 21, 0.018, 4)
+		_hill = _noise(8, 0.02, 4)
+		_ridge = _noise(11, 0.022 if _world else 0.016, 4)
+		_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+		_fine = _noise(17, 0.035, 2)
+		_h.resize(W * H)
+		_region.resize(W * H)
+		_wet.resize(W * H)
+		for y in H:
+			for x in W:
+				_h[y * W + x] = _world_height(x, y) if _world else _home_height(x, y)
+		for r: Array in ROADS[key]:
+			roads.append(_curve(r, 7.0))
+		_clear_roads()
+		_paint()
+		_plant()
+		ground_mesh = _build_ground()
+		road_meshes = [
+			[_build_roads(1.5 if _world else 2.4, 0.5), Color("35352f")],
+			[_build_roads(0.75 if _world else 1.3, 0.9), Color("ece6d6")],
+		]
+
+	## Punkt auf dem Boden im Modell
+	func ground(x: float, y: float) -> Vector3:
+		var v := _at(int(x), int(y))
+		return Vector3(x, v * _tall if v > 0.0 else maxf(v * 20.0, -5.0) - 1.0, y)
+
+	func _at(x: int, y: int) -> float:
+		return _h[clampi(y, 0, H - 1) * W + clampi(x, 0, W - 1)]
+
+	static func _noise(s: int, f: float, octaves: int) -> FastNoiseLite:
+		var n := FastNoiseLite.new()
+		n.seed = s
+		n.frequency = f
+		n.fractal_octaves = octaves
+		return n
+
+	func _world_height(x: int, y: int) -> float:
+		var wx := x + _fine.get_noise_2d(x + 900, y) * 16.0
+		var wy := y + _fine.get_noise_2d(x, y + 900) * 16.0
+		var sea := 1.0
+		for l: Array in LOBES:
+			sea *= 1.0 - clampf(1.15 - Vector2((wx - l[0]) / l[2], (wy - l[1]) / l[3]).length(), 0.0, 1.0)
+		var m := 1.0 - sea + _coast.get_noise_2d(x, y) * 0.34 - 0.24
+		var best := INF
+		var rugged := 0.0
+		var sum := 0.0
+		for k in CENTERS.size():
+			var d := Vector2((wx - CENTERS[k][0]) * 0.8, wy - CENTERS[k][1]).length()
+			if d < best:
+				best = d
+				_region[y * W + x] = k
+			var w := pow(maxf(0.0, 1.0 - d / 130.0), 4.0) + 1e-6
+			sum += w
+			rugged += w * RUGGED[k]
+		if m <= 0.0:
+			return m
+		var peaks := pow(_ridge.get_noise_2d(x, y) * 0.5 + 0.5, 1.6) * 0.85 + _hill.get_noise_2d(x, y) * 0.2
+		return 0.03 + minf(m, 0.5) * 0.3 + smoothstep(0.0, 0.35, m) * rugged / sum * peaks
+
+	func _home_height(x: int, y: int) -> float:
+		var n := _coast.get_noise_2d(x, y)
+		var m := clampf((236.0 - y + n * 46.0 - maxf(0.0, 60.0 - x) * 0.5) / 60.0, -1.0, 1.0)
+		if m <= 0.0:
+			return m
+		var rise := smoothstep(300, 440, x) * smoothstep(150, 50, y) + smoothstep(170, 60, x) * smoothstep(80, 20, y) * 0.8 \
+			+ 0.1 + 0.25 * smoothstep(70, 20, y)
+		var v := 0.04 + m * 0.1 + rise * pow(_ridge.get_noise_2d(x, y) * 0.5 + 0.5, 1.5) * 0.8 + maxf(0.0, _hill.get_noise_2d(x, y)) * 0.22
+		v = lerpf(v, 0.09, 1.0 - smoothstep(40, 80, Vector2((x - 240) * 0.8, (y - 164) * 1.3).length()))   # Felder
+		var lake := Vector2((x - 350) / 38.0, (y - 134) / 17.0).length() + n * 0.7
+		if lake < 1.0:
+			return -0.12 * (1.0 - lake) - 0.01
+		return lerpf(v, 0.05, 1.0 - smoothstep(1.0, 1.9, lake))
+
+	## Geschwungene Linie durch die Punkte, etwa alle 0,7 Bildpunkte ein Punkt
+	func _curve(c: Array, wobble: float) -> PackedVector2Array:
+		var curve := Curve2D.new()
+		curve.bake_interval = 0.7
+		for k in c.size():
+			var a := Vector2(c[maxi(k - 1, 0)][0], c[maxi(k - 1, 0)][1])
+			var b := Vector2(c[mini(k + 1, c.size() - 1)][0], c[mini(k + 1, c.size() - 1)][1])
+			curve.add_point(Vector2(c[k][0], c[k][1]), (a - b) / 6.0, (b - a) / 6.0)
+		var out := PackedVector2Array()
+		for q in curve.get_baked_points():
+			out.append(q + Vector2(_hill.get_noise_2d(q.x * 1.5, q.y * 1.5), _hill.get_noise_2d(q.x * 1.5 + 500.0, q.y * 1.5)) * wobble * 1.6)
+		return out
+
+	## Legt die Straßen auf weiche Höhen und nimmt alles weg, was zwischen ihnen und der Kamera steht.
+	func _clear_roads() -> void:
+		var eye: Vector3 = VIEW[key].eye
+		var levels := []
+		for r: PackedVector2Array in roads:
+			var level := PackedFloat32Array()
+			for q in r:
+				level.append(maxf(_at(int(q.x), int(q.y)), 0.05))
+			for pass_ in 2:
+				var soft := level.duplicate()
+				for i in level.size():
+					var sum := 0.0
+					for k in range(-14, 15):
+						sum += level[clampi(i + k, 0, level.size() - 1)]
+					soft[i] = sum / 29.0
+				level = soft
+			levels.append(level)
+			for i in r.size():
+				for dy in range(-6, 7):
+					for dx in range(-6, 7):
+						var x := int(r[i].x) + dx
+						var y := int(r[i].y) + dy
+						if x < 0 or y < 0 or x >= W or y >= H:
+							continue
+						var near := 1.0 - smoothstep(3.0, 6.5, Vector2(dx, dy).length())
+						if near > 0.0:
+							var v := _h[y * W + x]
+							# Mehrere Straßenpunkte wirken auf dieselbe Stelle, deshalb nur ein Teil
+							_h[y * W + x] = lerpf(v, level[i], near if near >= 1.0 else near * 0.12) if v > 0.0 or near >= 1.0 else v
+		for k in roads.size():
+			var r: PackedVector2Array = roads[k]
+			for i in range(0, r.size(), 2):
+				var top: float = levels[k][i] * _tall
+				var to := Vector2(eye.x, eye.z) - r[i]
+				var climb := (eye.y - top) / to.length() * 0.75
+				var dir := to.normalized()
+				for d in range(1, 34):
+					for lat in range(-9, 10):
+						var q := r[i] + dir * d + dir.orthogonal() * lat
+						var x := int(q.x)
+						var y := int(q.y)
+						if x < 0 or y < 0 or x >= W or y >= H:
+							continue
+						var cap := (top + d * climb + maxf(0.0, absf(lat) - 3.0) * 1.3) / _tall
+						if _h[y * W + x] > cap:
+							_h[y * W + x] = cap
+
+	static func _pick(list: Array, t: float) -> Color:
+		return Color(list[clampi(int(t * list.size()), 0, list.size() - 1)])
+
+	func _paint() -> void:
+		colors = Image.create_empty(W, H, false, Image.FORMAT_RGB8)
+		for y in H:
+			for x in W:
+				var v := _h[y * W + x]
+				var dither: float = (BAYER[(y % 4) * 4 + x % 4] + 0.5) / 16.0 - 0.5
+				colors.set_pixel(x, y, _sea_color(x, y, v, dither) if v <= 0.0 else _ground_color(x, y, v, dither))
+		if not _world:
+			_paint_fields()
+		for c: Array in RIVERS[key]:
+			for q in _curve(c, 9.0):
+				var x := int(q.x)
+				var y := int(q.y)
+				if x < 0 or y < 0 or x >= W - 1 or y >= H - 1 or _at(x, y) <= 0.0:
+					continue
+				for o: Array in [[0, 0]] if _world else [[0, 0], [1, 0], [0, 1]]:
+					colors.set_pixel(x + o[0], y + o[1], Color("4a90b4"))
+					_wet[(y + o[1]) * W + x + o[0]] = 1
+
+	func _sea_color(x: int, y: int, v: float, dither: float) -> Color:
+		var near := clampf(1.0 + v * (3.2 if _world else 2.2), 0.0, 0.999)
+		if near > 0.93 and (y * 3 + x) % 7 < 5:
+			return Color("8fc0cc")   # Brandung
+		return _pick(SEA, near * near + dither * 0.16)
+
+	func _ground_color(x: int, y: int, v: float, dither: float) -> Color:
+		var r := _region[y * W + x]
+		var n := _hill.get_noise_2d(x * 2.4 + 300.0, y * 2.4) * 0.5 + 0.5
+		if r == 4:   # Wüste mit Dünen
+			if v < 0.055:
+				return Color("eac684")
+			var c := _pick(GROUND[4], n * 0.9 + dither * 0.22)
+			return c.darkened(0.13) if sin((x * 0.35 + y * 1.1) * 0.55 + _fine.get_noise_2d(x, y) * 7.0) > 0.75 else c
+		if v > 0.56 + dither * 0.12 + (0.0 if _world else 0.1):
+			return Color("eef2f6")
+		if v < 0.055 and r != 3 and _world:
+			return Color("e0cd92")
+		if v > 0.40 + dither * 0.1 and r != 3:
+			return _pick(["70747e", "7f838d", "9297a0"], n + dither * 0.3)
+		return _pick(GROUND[r], n * 0.9 + dither * 0.22 + v * 0.4)
+
+	func _paint_fields() -> void:
+		for y in range(128, 206):
+			for x in range(170, 318):
+				var q := Vector2(x - 240, y - 166).rotated(-0.22)
+				if Vector2(q.x / 64.0, q.y / 33.0).length() + _fine.get_noise_2d(x * 0.8, y * 0.8) * 0.5 > 1.0 or _at(x, y) <= 0.0:
+					continue
+				var cx := floori(q.x / 21.0)
+				var shift := (cx % 2) * 5
+				var cy := floori((q.y + shift) / 13.0)
+				var in_x := fposmod(q.x, 21.0)
+				var in_y := fposmod(q.y + shift, 13.0)
+				var c := Color(FIELDS[posmod(cx * 7 + cy * 3, 6)])
+				if in_x < 1.1 or in_y < 1.1:
+					c = Color("4f7a3a")
+				elif int(in_y if posmod(cx + cy, 2) == 0 else in_x) % 3 == 0:
+					c = c.darkened(0.1)
+				colors.set_pixel(x, y, c)
+
+	func _plant() -> void:
+		# Neben den Straßen frei, zur Kamera hin etwas weiter
+		var free := PackedByteArray()
+		free.resize(W * H)
+		for r: PackedVector2Array in roads:
+			for q in r:
+				for dy in range(-3, 9):
+					for dx in range(-4, 5):
+						free[clampi(int(q.y) + dy, 0, H - 1) * W + clampi(int(q.x) + dx, 0, W - 1)] = 1
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4
+		var step := 5 if _world else 6
+		for gy in range(8, H - 2, step - 1):
+			for gx in range(4, W - 4, step):
+				var x := clampi(gx + rng.randi_range(-2, 2), 3, W - 4)
+				var y := gy + rng.randi_range(-1, 1)
+				var roll := rng.randf()
+				var keep := rng.randf()
+				var i := y * W + x
+				var v := _h[i]
+				var r := _region[i]
+				if r == 4 or v < 0.045 or v > (0.5 if r == 3 else 0.36) or free[i] or _wet[i] or _wet[i - 2] or _wet[i + 2]:
+					continue
+				if _fine.get_noise_2d(x * 1.1 + 40.0, y * 1.1) < [0.02, 0.10, -0.06, 0.06][r] - (0.0 if _world else 0.06):
+					continue
+				if not _world and Vector2((x - 240) / 74.0, (y - 166) / 40.0).length() < 1.0 and keep < 0.93:
+					continue
+				var leafy := roll > 0.75 and r < 2
+				trees.append({"x": x, "y": y, "leafy": leafy, "size": (0.75 if _world else 1.15) * (0.8 + roll * 0.4),
+					"color": Color("6f9a3c") if leafy else Color(["2f6034", "33705a", "33583c", "c8d6de"][r]).lightened(roll * 0.1)})
+
+	func _build_ground() -> Array:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for y in range(0, H - CELL, CELL):
+			for x in range(0, W - CELL, CELL):
+				var v := [ground(x, y), ground(x + CELL, y), ground(x, y + CELL), ground(x + CELL, y + CELL)]
+				for t: Array in [[0, 1, 2], [1, 3, 2]]:
+					st.set_normal((v[t[2]] - v[t[0]]).cross(v[t[1]] - v[t[0]]).normalized())
+					for k: int in t:
+						st.set_uv(Vector2(v[k].x / W, v[k].z / H))
+						st.add_vertex(v[k])
+		return st.commit_to_arrays()
+
+	## Höhe des gebauten Netzes, das gröber ist als die Karte
+	func _mesh_y(q: Vector2) -> float:
+		var x := int(q.x / CELL) * CELL
+		var y := int(q.y / CELL) * CELL
+		var f := (q - Vector2(x, y)) / CELL
+		var b := ground(x + CELL, y).y
+		var c := ground(x, y + CELL).y
+		if f.x + f.y <= 1.0:
+			var a := ground(x, y).y
+			return a + (b - a) * f.x + (c - a) * f.y
+		var d := ground(x + CELL, y + CELL).y
+		return d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y)
+
+	func road_point(q: Vector2, lift: float) -> Vector3:
+		return Vector3(q.x, maxf(_mesh_y(q), 0.2) + lift, q.y)
+
+	func _build_roads(half: float, lift: float) -> Array:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for r: PackedVector2Array in roads:
+			for i in range(0, r.size() - 2, 2):
+				var j := mini(i + 2, r.size() - 1)
+				var n0 := (r[j] - r[maxi(i - 2, 0)]).normalized().orthogonal() * half
+				var n1 := (r[mini(j + 2, r.size() - 1)] - r[i]).normalized().orthogonal() * half
+				var v := [road_point(r[i] - n0, lift), road_point(r[i] + n0, lift), road_point(r[j] - n1, lift), road_point(r[j] + n1, lift)]
+				for k in [0, 1, 2, 1, 3, 2]:
+					st.set_normal(Vector3.UP)
+					st.add_vertex(v[k])
+		return st.commit_to_arrays()

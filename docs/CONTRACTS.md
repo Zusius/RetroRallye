@@ -230,6 +230,7 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `Career.settle()` bucht sofort nach der letzten Etappe, Kassenbon und Endstand zeigen nur noch an. `abandon()` beim Aufgeben: Startgeld weg, Schaden bleibt.
 - Karriere-Etappen (`k_…`) stehen in `scripts/track/career_stages.gd` und entstehen mit den Bausteinen aus `daily.gd` aus festen Startwerten. Änderungen am Generator ändern auch sie.
 - Seiten in `scripts/ui/career_pages.gd` (`WORLD`, `REGION`, `ENTRY`, `RECEIPT`, `WORKSHOP`, dazu `paint_standing()`); `main_menu.gd` reicht Eingaben und Zeichnen durch.
+- Karten: `scripts/ui/career_map.gd` rechnet Gelände, Farben und Wald aus festen Startwerten (`prepare()` im Hintergrund, sobald das Hauptmenü offen ist) und zeichnet das 3D-Modell einmal in einen SubViewport. Orte stehen als Kartenpunkte in `career_pages.gd` (`LANDS`, `PLACES`), `spots()` liefert die Bildpunkte. Neue Straßen nur in `Land.ROADS` eintragen: `_clear_roads()` trägt alles ab, was sie aus Sicht der Kamera verdecken würde.
 - Karrierezeiten gehen nicht in Bestenlisten und nicht ins Netz.
 
 ## Gelände auf mehreren Kernen
