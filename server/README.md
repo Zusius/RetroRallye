@@ -24,8 +24,10 @@ Grenzen im Dienst: 40 Verbindungen gleichzeitig (5 s ohne Daten = Abbruch, 20 s 
 40 je Tag von einer Adresse, 300 je Tag insgesamt. Namen ohne eine einzige Zeit werden nach 30 Tagen wieder frei.
 Damit das greift, muss der Proxy die echte Adresse der Spieler sehen.
 
-- Namen entfernen: `docker compose exec bestenliste python /app/server.py --delete NAME`
-- Sichern: Volume `daten` (`bestenliste.db` samt `-wal`)
+- Namen entfernen: `docker compose exec bestenliste python /app/server.py --delete NAME`; ohne Docker als Benutzer des
+  Dienstes `DB=/pfad/bestenliste.db python3 server.py --delete NAME`
+- Sichern: nicht die Datei kopieren (im WAL-Modus fehlen dann womöglich die neuesten Zeiten), sondern im laufenden Betrieb
+  `python3 -c "import sqlite3; sqlite3.connect('bestenliste.db').backup(sqlite3.connect('kopie.db'))"`
 
 ## Schnittstelle
 

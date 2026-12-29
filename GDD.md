@@ -33,7 +33,7 @@ Ein pixeliges 3D-Rallyespiel im Geist der wilden Group-B-Ära. Man fährt allein
 
 **Nicht-Ziele (Version 1)**
 - Karrieremodus, Freischaltungen, mehrere Autos (später, siehe Roadmap)
-- Online-Bestenliste (später, siehe Abschnitt 9)
+- Online-Bestenliste, freiwillig (siehe Abschnitt 9)
 - Mehrspieler auf der Strecke, Gegner-KI
 - Fahrzeug-Setup oder Tuning
 - Echte Autos, Marken oder Lizenzmusik
@@ -161,7 +161,7 @@ Einstellbar in den Optionen:
 - Beliebig viele Versuche mit Ghost der Bestzeit. Die Zeit des **allerersten Versuchs** wird extra festgehalten; wer ihn abbricht, hat „nicht im Ziel“ stehen
 - Jeder Tag hat eine eigene Bestenliste, vergangene Tage kann man dort durchblättern. Fahren kann man nur die Strecke von heute; Ghosts vergangener Tage werden gelöscht
 - Zeiten hängen an der Version des Generators, damit ein Update keine alten Zeiten verfälscht
-- Später: gemeinsame Online-Bestenliste, weil alle dieselbe Strecke fahren
+- Wer online mitmacht, steht auch dort in der Tagesliste: Alle fahren dieselbe Strecke
 
 ## 6. Inhalte (Version 1)
 
@@ -265,7 +265,7 @@ Einstellbar in den Optionen:
 - Rallye: Übersicht der sechs Etappen, Starten oder Weiterfahren; danach Zwischenstand als Tafel; Service als Liste neben dem Auto im Teamzelt
 - Daily: Datum, Name, Länge und Wetter der Tagesstrecke, erster Versuch und Bestzeit
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
-- Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, später auch online
+- Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, für Mitmacher auch online
 - Beim ersten Start fragt das Spiel nach dem Namen für die Bestenliste (bis 11 Zeichen; tippen oder Buchstabenfeld am Controller), später änderbar in den Optionen
 - Optionen: Lautstärken, Fahrhilfen und Name (gebaut); später Steuerung, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
 - Wenig Klicks bis zur Strecke
@@ -286,7 +286,7 @@ Einstellbar in den Optionen:
 1. **Prototyp:** ein Auto, eine Teststrecke, Fahrgefühl am Gamepad abstimmen
 2. **Vertical Slice:** eine fertige Etappe im Pixel-Look mit Schaden, Beifahrer und Zeitjagd
 3. **Version 1:** beide Schauplätze, 6 Etappen, Rallye-Modus mit Service, lokale Bestenliste, Eurobeat-Option
-4. **Online:** Bestenliste auf dem VPS (Server und Spielseite gebaut, VPS noch nicht eingerichtet)
+4. **Online:** Bestenliste auf dem VPS (läuft); als Nächstes möglich: gegen die Ghosts anderer Spieler fahren
 5. **Daily:** täglich erzeugte Etappe mit zufälligem Zustand (Abschnitt 5.3, lokal gebaut)
 6. **Karriere:** Saison, Freischaltungen, weitere Autos
 7. **Optional:** Adaptive Trigger für den DualSense (Godot-Erweiterung), Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, Wetterwechsel während der Fahrt

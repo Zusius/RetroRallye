@@ -9,11 +9,12 @@ extends Node
 signal submitted(stage: String, place: int, total: int)
 signal board_loaded(stage: String)
 
-const SERVER_URL := ""              ## z. B. "https://rallye.example.org", ohne / am Ende
+const SERVER_URL := "https://rallye.zusius.de"   ## ohne / am Ende; leer = Online ausgeblendet
 const NODE_NAME := "Online"
 const CODE_LENGTH := 12
 const RETRY_SEC := 60.0
 const TIMEOUT_SEC := 12.0
+const MAX_SAMPLES := 30000          ## rund 16 Minuten Fahrt, mehr nimmt der Server nicht an
 const ERROR_TEXTS := {
 	"offline": "KEINE VERBINDUNG", "name_taken": "NAME IST VERGEBEN", "bad_name": "NAME BRAUCHT 2 ZEICHEN",
 	"bad_code": "CODE STIMMT NICHT", "slow_down": "ZU VIELE VERSUCHE", "bad_key": "BITTE NEU MITMACHEN",
@@ -159,6 +160,8 @@ func submit(stage: String, entry: Dictionary, ghost: Dictionary = {}) -> void:
 	if not joined():
 		return
 	var ms := int(entry.time_ms)
+	if ghost.has("samples") and ghost.samples.size() > MAX_SAMPLES:
+		return   # Der Server bricht so einen Upload ab, das sähe aus wie „keine Verbindung“ und käme endlos wieder
 	if sent.has(stage) and int(sent[stage]) <= ms or queue.has(stage) and int(queue[stage].time_ms) <= ms:
 		return
 	var run := {"stage": stage, "time_ms": ms, "penalty_ms": int(entry.penalty_ms), "assisted": entry.assisted}
@@ -185,8 +188,8 @@ func flush() -> void:
 		_sending = ""
 		if with_key != key:
 			return   # inzwischen anders angemeldet
-		if status == 200 or status == 400:
-			# 400: Der Server will diesen Lauf nie (z. B. Tag vorbei), also nicht weiter versuchen
+		if status in [200, 400, 413]:
+			# 400, 413: Der Server will diesen Lauf nie (z. B. Tag vorbei, zu groß), also nicht weiter versuchen
 			if int(queue.get(stage, {}).get("time_ms", -1)) == int(run.time_ms):
 				queue.erase(stage)
 				_save_queue()

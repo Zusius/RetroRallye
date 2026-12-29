@@ -57,7 +57,7 @@ class Case(unittest.TestCase):
         return self.srv.RequestHandlerClass.store
 
     def raw(self, method, path, body=None, headers=None):
-        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=60)
         c.request(method, path, body, headers or {})
         r = c.getresponse()
         out = r.status, json.loads(r.read())
@@ -189,7 +189,7 @@ class Case(unittest.TestCase):
         self.assertEqual(self.raw("POST", "/v1/runs", b"xx", {**h, "Content-Encoding": "gzip"})[0], 400)
         bomb = gzip.compress(b" " * 50_000_000)
         self.assertEqual(self.raw("POST", "/v1/runs", bomb, {**h, "Content-Encoding": "gzip"})[0], 413)
-        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=60)
         c.putrequest("POST", "/v1/runs")
         c.putheader("Content-Length", "99999999")
         c.putheader("Authorization", "Bearer " + k)

@@ -38,13 +38,27 @@ WAS DU FAHREN KANNST
 --------------------
 Zeitjagd   Eine Strecke gegen die Uhr, das Wetter ist wählbar.
 Daily      Jeden Tag eine neue Strecke, für alle dieselbe.
-           Gut zum Vergleichen: Schickt euch Screenshots eurer Zeiten.
+           Gut zum Vergleichen, am besten mit der Online-Bestenliste.
 Rallye     Sechs Etappen, der Schaden bleibt. Dazwischen zwei Service-Halte.
 
 Oben im Bild sagt der Beifahrer die Kurven an: 1 ist sehr eng,
 6 fast gerade, H eine Haarnadel. Grün geht schnell, bei Rot bremsen.
 
 Zu rutschig? Unter Optionen, Fahrhilfen die Lenkhilfe auf Mittel stellen.
+
+
+ONLINE-BESTENLISTE (FREIWILLIG)
+-------------------------------
+Mitmachen: Hauptmenü, Optionen, Online, Mitmachen. Danach gehen neue
+Bestzeiten von selbst raus. Die Liste steht unter Bestenliste, Online.
+
+Dein Name gehört dir, ein Passwort gibt es nicht. Schreib dir den Code
+auf, der dort steht: Nur damit bekommst du den Namen auf einem anderen
+PC zurück.
+
+Gesendet werden dein Name, deine Bestzeiten und die gefahrene Spur, und
+alle Mitspieler sehen Name und Zeiten. Nimm also ruhig einen Spitznamen.
+Unter Optionen, Online kannst du alles wieder löschen.
 
 
 WAS UNS INTERESSIERT
@@ -59,6 +73,7 @@ WAS UNS INTERESSIERT
 
 GUT ZU WISSEN
 -------------
-Deine Zeiten liegen nur auf deinem PC, das Spiel sendet nichts ins Internet.
+Solange du online nicht mitmachst, sendet das Spiel nichts ins Internet.
+Neue Version: alten Ordner GroupP ersetzen, Zeiten und Name bleiben.
 Löschen: den Ordner GroupP löschen. Zeiten und Einstellungen liegen in
 %APPDATA%\Godot\app_userdata\Group P

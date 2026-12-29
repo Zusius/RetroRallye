@@ -220,7 +220,7 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `scripts/save/online.gd` hängt als Knoten `Online` unter `/root` (`Online.of(tree)`) und übersteht den Szenenwechsel. `SERVER_URL` leer = alles Online ausgeblendet; nicht angemeldet = es wird nichts gesendet.
 - `submit(stage, entry, ghost)` reicht nur Verbesserungen ein, wartende Läufe liegen in `user://online_queue.json`. Meldet `submitted` (Platz auf der Zieltafel) und `board_loaded`.
 - Den Schlüssel erzeugt das Spiel und speichert ihn vor dem Senden (`_prepare_key`), damit eine verlorene Antwort niemanden aus seinem Namen aussperrt.
-- Antwortet der Server mit 401, meldet sich das Spiel ab (`lost`), behält aber Schlüssel und wartende Läufe: „Mitmachen“ stellt alles wieder her. Ein Lauf, der am Server scheitert, stellt sich hinten an.
+- Antwortet der Server mit 401, meldet sich das Spiel ab (`lost`), behält aber Schlüssel und wartende Läufe: „Mitmachen“ stellt alles wieder her. Ein Lauf, der am Server scheitert, stellt sich hinten an; 400 und 413 verwerfen ihn, Läufe über `MAX_SAMPLES` gehen gar nicht erst raus.
 - Server, Prüfregeln und Schnittstelle: `server/README.md`. Neue Etappen dort eintragen, sonst lehnt der Server sie ab.
 
 ## Etappen und Landschaft
