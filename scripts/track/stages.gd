@@ -24,8 +24,8 @@ extends RefCounted
 ## peaks: große Gipfel [von Lauflänge m aus, Grad zur Fahrtrichtung (+ = rechts), Abstand m, Höhe m].
 ## meadows: [von m, bis m] offene Wiesen statt Wald. fences: [von, bis, Seite].
 
-## Nicht in ORDER: "service" = Zufahrt zum Serviceplatz der Rallye, ohne Zeitmessung
-##   (service_at = Mitte der Box, Lauflänge m).
+## with_service = true (Rallye, Etappe vor einem Service): hinter dem Ziel geht die Straße
+##   gerade weiter bis ins Teamzelt (service_at = Mitte der Box, finish_at = Ziellinie, Lauflänge m).
 const ORDER := ["forstweg", "talrunde", "moorpfad", "seestrasse", "passstrasse", "talfahrt", "test_track"]
 
 ## Zustände: Winter wie gebaut, Sommer = trockener Asphalt statt Schnee, Regen = alles nass.
@@ -38,6 +38,7 @@ const Daily := preload("res://scripts/track/daily.gd")
 
 static var current := "forstweg"
 static var condition := "winter"
+static var with_service := false
 static var autostart := false     ## nach dem Szenenwechsel direkt losfahren
 
 
@@ -69,7 +70,25 @@ static func run_title(run: String) -> String:
 
 ## Etappendaten, auch für die Tagesstrecke
 static func get_def(id: String) -> Dictionary:
-	return Daily.data(id) if Daily.is_daily(id) else DATA[id]
+	if Daily.is_daily(id):
+		return Daily.data(id)
+	return _add_service(DATA[id]) if with_service else DATA[id]
+
+
+const SERVICE_ROAD := 210.0        ## so weit geht die Straße hinter dem alten Ende weiter
+const SERVICE_AT := 140.0          ## davon bis zur Box, der Rest ist Auslauf
+
+static func _add_service(base: Dictionary) -> Dictionary:
+	var def := base.duplicate(true)
+	var length := 0.0
+	for seg: Array in def.layout:
+		length += float(seg[0])
+	var last: Array = def.layout.back()
+	def.layout.append([SERVICE_ROAD, 0.0, last[2], last[3]])
+	def["finish_at"] = length - 20.0
+	def["service_at"] = length + SERVICE_AT
+	def.meadows.append([length - 10.0, length + SERVICE_ROAD])
+	return def
 
 
 static func title(id: String) -> String:
@@ -444,24 +463,6 @@ const DATA := {
 			[150.0, -60.0, "snow", 1.0],
 			[130.0, 40.0, "snow", 1.0],
 			[240.0, 0.0, "snow", 0.0],
-		],
-	},
-	"service": {
-		"title": "SERVICEPLATZ", "length_km": "0.5", "seed": 1212, "terrain": "open", "menu_dist": 428.0,
-		"service_at": 428.0, "junction": 4, "cones": 2, "birch": 0.1,
-		"spectators": [[5, 18.0, 20.0, -1]], "hay": [],
-		"houses": [[40.0, 1.0, 22.0, "house"], [70.0, -1.0, 23.0, "barn"], [150.0, 1.0, 24.0, "house"], [205.0, -1.0, 23.0, "house"],
-			[120.0, -1.0, 46.0, "church"]],
-		"props": [], "peaks": [[0.0, 8.0, 1300.0, 560.0], [430.0, 10.0, 1300.0, 600.0]],
-		"meadows": [[300.0, 470.0]], "fences": [],
-		"layout": [
-			# --- Durchs Dorf, dann rechts auf die Festwiese ---
-			[80.0, 0.0, "snow", 0.0],
-			[90.0, -30.0, "snow", 0.0],
-			[90.0, 35.0, "snow", 0.0],
-			[50.0, 0.0, "snow", 0.0],
-			[40.0, -75.0, "gravel", 0.0],
-			[110.0, 0.0, "gravel", 0.0],
 		],
 	},
 	"test_track": {

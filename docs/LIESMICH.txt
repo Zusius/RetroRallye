@@ -30,6 +30,7 @@ Neustart              Create / View halten     R halten
 Pause                 Options / Menu           Esc
 Bestenliste           -                        Tab
 Ghost an/aus          -                        G
+Fenster / Vollbild    -                        F11
 
 Am besten fährt es sich mit Controller.
 
@@ -39,10 +40,15 @@ WAS DU FAHREN KANNST
 Zeitjagd   Eine Strecke gegen die Uhr, das Wetter ist wählbar.
 Daily      Jeden Tag eine neue Strecke, für alle dieselbe.
            Gut zum Vergleichen, am besten mit der Online-Bestenliste.
-Rallye     Sechs Etappen, der Schaden bleibt. Dazwischen zwei Service-Halte.
+Rallye     Sechs Etappen, der Schaden bleibt. Zweimal geht es hinter dem
+           Ziel direkt in den Service: 12 Minuten, die du verteilst.
+
+Saubere Drifts geben Punkte und danach einen kurzen Turbo-Schub.
 
 Oben im Bild sagt der Beifahrer die Kurven an: 1 ist sehr eng,
 6 fast gerade, H eine Haarnadel. Grün geht schnell, bei Rot bremsen.
+
+Zu pixelig, oder lieber Vollbild? Unter Optionen, Bild umstellen.
 
 Zu rutschig? Unter Optionen, Fahrhilfen die Lenkhilfe auf Mittel stellen.
 

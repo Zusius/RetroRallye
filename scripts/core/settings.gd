@@ -21,12 +21,21 @@ const ASSISTS := {
 	"traction": [0.0, 0.3, 0.65, 1.0],
 }
 
+## Anzeige und Bildschärfe (interne Auflösung der 3D-Welt)
+const WINDOW_NAMES := ["FENSTER", "VOLLBILD IM FENSTER", "VOLLBILD"]
+const WINDOW_MODES := [Window.MODE_WINDOWED, Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+const PIXEL_NAMES := ["GROB", "MITTEL", "FEIN"]
+const PIXEL_SIZES := [Vector2(480, 270), Vector2(640, 360), Vector2(960, 540)]
+const PIXEL_BASE := 1
+
 const NAME_MAX := 11               ## so viele Kacheln hat die Bestenliste
 const NAME_CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789-"
 
 var player := ""                   ## leer = noch nie eingegeben
 var levels := {}
 var assists := {}
+var video := {"window": 0, "pixels": PIXEL_BASE}
+static var in_background := false  ## Fenster nicht im Vordergrund: kein Ton
 static var _base_db := {}          ## statisch: übersteht den Wechsel der Etappe
 
 
@@ -43,6 +52,10 @@ func _init() -> void:
 				_base_db[bus] = AudioServer.get_bus_volume_db(i)
 		_apply(key)
 	player = clean_name(str(cf.get_value("player", "name", "")))
+	for key: String in video:
+		var top := (WINDOW_NAMES if key == "window" else PIXEL_NAMES).size() - 1
+		var raw: Variant = cf.get_value("video", key, video[key])
+		video[key] = clampi(int(raw), 0, top) if (raw is int or raw is float) else video[key]
 	for key: String in ASSISTS:
 		var raw: Variant = cf.get_value("assists", key, ASSIST_BASE)
 		assists[key] = clampi(int(raw), 0, ASSIST_NAMES.size() - 1) if (raw is int or raw is float) else ASSIST_BASE
@@ -75,9 +88,37 @@ func save() -> void:
 	cf.set_value("player", "name", player)
 	for key: String in assists:
 		cf.set_value("assists", key, assists[key])
+	for key: String in video:
+		cf.set_value("video", key, video[key])
 	var err := cf.save(PATH)
 	if err != OK:
 		push_warning("Einstellungen nicht gespeichert: %s" % error_string(err))
+
+
+## Fenster oder Vollbild und interne Auflösung übernehmen.
+func apply_video(win: Window, view: SubViewportContainer) -> void:
+	var size: Vector2 = PIXEL_SIZES[video.pixels]
+	view.stretch_shrink = 1
+	view.grow_horizontal = Control.GROW_DIRECTION_END
+	view.grow_vertical = Control.GROW_DIRECTION_END
+	view.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	view.position = Vector2.ZERO
+	view.size = size
+	view.scale = Vector2(960.0, 540.0) / size
+	if DisplayServer.get_name() == "headless":
+		return
+	var mode: Window.Mode = WINDOW_MODES[video.window]
+	if win.mode == mode or (video.window == 0 and win.mode == Window.MODE_MAXIMIZED):
+		return
+	win.mode = mode
+	if video.window == 0:
+		win.size = Vector2i(1280, 720)
+		win.move_to_center()
+
+
+func set_background(on: bool) -> void:
+	in_background = on
+	_apply("master")
 
 
 func _apply(key: String) -> void:
@@ -86,6 +127,6 @@ func _apply(key: String) -> void:
 		var i := AudioServer.get_bus_index(bus)
 		if i < 0:
 			continue
-		AudioServer.set_bus_mute(i, level == 0)
+		AudioServer.set_bus_mute(i, level == 0 or (key == "master" and in_background))
 		if level > 0:
 			AudioServer.set_bus_volume_db(i, _base_db[bus] + linear_to_db(float(level) / BASE_LEVEL))

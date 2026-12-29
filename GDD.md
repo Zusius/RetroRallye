@@ -58,6 +58,8 @@ Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
 
 - **Echtes Gewicht:** Das Auto hat spürbare Masse, Schwung und Gewichtsverlagerung beim Bremsen, Beschleunigen und Einlenken.
 - **Vereinfachte Physik:** Reifen und Fahrwerk sind nicht vollständig simuliert. Kleine Fehler werden verziehen, große nicht.
+- **Gas zieht um die Kurve:** Wer quer steht und Gas gibt, wird zur Fahrzeugnase hin gezogen, statt geradeaus weiterzurutschen.
+- **Drifts lohnen sich (gebaut):** Saubere Drifts geben Punkte nach Tempo und Winkel und am Ende einen kurzen Turbo-Schub (bis 1,8 s). Ein Treffer oder Abflug lässt den Drift verfallen. Die Punkte ändern die Zeit nicht; der Rekord je Etappe wird gemerkt.
 - **Drift muss gehalten werden:** Ein Drift entsteht durch Einlenken, Gewichtsverlagerung oder Handbremse und wird mit Gas und Gegenlenken kontrolliert.
 - **Untergründe fühlen sich unterschiedlich an:**
   - *Matsch:* träge, rutscht weit, das Auto „schwimmt“
@@ -101,6 +103,7 @@ Treffer (Bäume, Felsen, Zäune, Überschläge) beschädigen das Auto. Der Schad
 
 - **Kein Totalschaden** im Standardspiel: Man kann immer ins Ziel humpeln.
 - **Optional später:** Hardcore-Modus mit Totalschaden und Ausfall.
+- **Bäume und Masten:** Nach einem Treffer rutscht man mit Gas daran vorbei; beim Rangieren an derselben Stelle gibt es keinen neuen Schaden.
 - **Zurücksetzen:** Wer feststeckt, wird auf die Strecke gesetzt und bekommt eine Zeitstrafe (Vorschlag: 5 s).
 
 ### 4.5 Beifahrer (Pacenotes)
@@ -144,10 +147,11 @@ Einstellbar in den Optionen:
 | 5 | Talfahrt | Winter |
 | 6 | Passstraße | Sturm (schwer) |
 
-- **Fahrt zum Service:** Nach dem Zwischenstand fährt man ohne Zeitmessung rund 400 m durchs Dorf zum Serviceplatz, im Wetter der Etappe davor und mit dem kaputten Auto. Im Teamzelt in der Box anhalten, dann steht die Mannschaft am Auto. Schaden unterwegs zählt mit. Wer durchs Zelt schießt, landet im Heuballen; Zurücksetzen kostet hier nichts
-- **Service-Halt:** 20 Minuten Zeit. Ein ganz kaputtes Teil kostet: Motor 15, Lenkung 10, Federung 10, Karosserie 5 Minuten; weniger Schaden kostet anteilig weniger. Jede Minute über dem Budget kostet 10 Strafsekunden. Kern-Entscheidung: *Was repariere ich, und womit fahre ich weiter?*
+- **Service direkt nach dem Ziel:** Vor einem Service steht kein Heuballen hinter dem Ziel, die Straße geht gerade weiter. Nach rund 160 m hält man im Teamzelt an, ohne neu zu starten; Entfernung und Hinweis stehen groß im Bild. Schaden auf dem Weg zählt mit, Zurücksetzen kostet hier nichts. Wer im Service aufhört, macht später im Zelt weiter
+- **Service-Halt:** 12 Minuten, die man frei auf die Teile verteilt. Ein ganz kaputtes Teil braucht: Motor 18, Lenkung 14, Federung 14, Karosserie 6 Minuten. Jede Minute repariert ihren Anteil, Teile lassen sich also auch nur halb richten. Überziehen geht nicht: Sind Motor und Lenkung beide kaputt, bleibt etwas übrig. Kern-Entscheidung: *Was repariere ich, und womit fahre ich weiter?*
+- **Reparatur als Zeitraffer** (überspringbar): Auto auf Böcke, Räder ab oder Haube auf, Funken, Ausbeulen, dann der Zwischenstand
 - **Jede Etappe zählt beim ersten Versuch:** kein Neustart. Zurücksetzen auf die Strecke geht und kostet Strafzeit
-- **Zwischenstand** nach jeder Etappe: Etappenzeiten, Gesamtzeit, Abstand zur eigenen besten Rallye
+- **Zwischenstand** nach jeder Etappe (vor einem Service erst nach der Reparatur): Etappenzeiten, Gesamtzeit, Abstand zur eigenen besten Rallye
 - **Speichern:** Zwischen den Etappen kann man aufhören und später weiterfahren. Wer mitten in einer Etappe abbricht, hat aufgegeben
 - Eigene Bestenliste mit der Gesamtzeit; Zeitjagd-Zeiten und Ghosts bleiben unberührt, in der Rallye fährt kein Ghost mit
 - Idee für später: zufällig gemischte Rallye, passt zum Daily
@@ -190,8 +194,9 @@ Einstellbar in den Optionen:
 - **Talfahrt** (gebaut, Schneepass, 2,9 km, gut 2 Minuten): Start im Bergdorf auf 96 m, lange schnelle Rampen und drei Kehren hinunter, Bergwald mit Sprung, Matschkehren am Hangfuß
 - **Zustände** (gebaut): Jede Etappe gibt es im Winter (Schnee auf der Landstraße), im Sommer (trockener Asphalt, mehr Grip) und im Regen (nasser Asphalt, alles rutschiger, trüber Himmel). Der Verlauf bleibt gleich. Weitere Zustände (z. B. Nacht, Herbst) sind möglich
 - **Schwere Verhältnisse** (im Menü rot als „schwer“ gekennzeichnet):
+  - **Licht** (gebaut): Bei Regen, Nebel und Sturm ist es düster, das Auto fährt mit Scheinwerfern. Kaputte Zusatzlampen kosten Licht
   - **Nebel** (gebaut): nach knapp 60 m ist alles weg, Straße feucht wie im Regen. Der Beifahrer zeigt die Kurven früher an
-  - **Sturm** (gebaut): Schneetreiben, nach gut 65 m ist alles weiß, alles zugeschneit, weniger Grip als im Winter. Böen drücken das Auto spürbar zur Seite, auf der Passhöhe am stärksten. Verwehungen ragen von einer Seite in die Fahrbahn, daneben bleibt eine freie Spur. Böen und Verwehungen liegen immer an denselben Stellen, damit Zeiten vergleichbar sind
+  - **Sturm** (gebaut): Schneetreiben, nach gut 65 m ist alles weg, alles zugeschneit, weniger Grip als im Winter. Böen drücken das Auto spürbar zur Seite, auf der Passhöhe am stärksten. Verwehungen ragen von einer Seite in die Fahrbahn, daneben bleibt eine freie Spur. Böen und Verwehungen liegen immer an denselben Stellen, damit Zeiten vergleichbar sind
   - **Weitere Ideen:** Gewitter mit Starkregen und tiefen Pfützen (Aquaplaning), Glatteis mit einzelnen spiegelnden Eisplatten, Tauwetter mit Schneematsch, Nacht mit Zusatzscheinwerfern
   - Regeln: eigene Bestenliste je Zustand, im Menü als „schwer“ gekennzeichnet, im Daily seltener als die normalen Zustände. Die Sicht darf nie so schlecht sein, dass man ohne Beifahrer-Symbole raten muss
 - **Auslauf hinter dem Ziel:** Ein riesiger weicher Heuballen fängt das Auto auf. Er staucht sich, rutscht mit und verursacht keinen Schaden
@@ -208,6 +213,8 @@ Einstellbar in den Optionen:
 ## 7. Grafik
 
 - **3D in niedriger Auflösung:** Die Welt wird intern in niedriger Auflösung gerendert und scharfkantig (Nearest-Neighbor) auf die Bildschirmauflösung hochskaliert
+- Interne Auflösung wählbar: grob (480x270), mittel (640x360, Standard) oder fein (960x540)
+- Straßen bleiben auch weit weg erkennbar: Fahrbahn in der Ferne ruhiger und dunkler, rote Schneestangen im Winter
 - Wenige Polygone, grobe Texturen ohne Filterung
 - Optional: begrenzte Farbpalette, leichtes Dithering, Wackeln der Vertices im Stil früher 3D-Konsolen
 - Partikel als Pixel: Matsch- und Schneefontänen, Funken, Abgasflammen
@@ -267,7 +274,8 @@ Einstellbar in den Optionen:
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
 - Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, für Mitmacher auch online
 - Beim ersten Start fragt das Spiel nach dem Namen für die Bestenliste (bis 11 Zeichen; tippen oder Buchstabenfeld am Controller), später änderbar in den Optionen
-- Optionen: Lautstärken, Fahrhilfen und Name (gebaut); später Steuerung, Beifahrer, Kamera, Musik, Grafik (interne Auflösung, Pixel-Effekte)
+- Optionen: Lautstärken, Fahrhilfen, Bild (Fenster, Vollbild im Fenster, Vollbild; Schärfe) und Name (gebaut); später Steuerung, Beifahrer, Kamera, Musik
+- Im Hintergrund ist das Spiel stumm; fällt der Controller aus, geht es in die Pause
 - Wenig Klicks bis zur Strecke
 
 ## 11. Technik
@@ -329,7 +337,7 @@ Einstellbar in den Optionen:
 - Godot 4 als Engine
 - Ein fiktives Group-B-artiges Auto statt echter Modelle
 - Umfang V1: 2 Schauplätze × 3 Etappen, Etappenlänge 2–4 Minuten
-- Service-Halt mit Zeitbudget und Strafsekunden
+- Service-Halt mit festem Zeitbudget
 - Kein Totalschaden im Standardspiel; Zeitstrafe beim Zurücksetzen
 - Ghost-Auto in der Zeitjagd
 - Kameraperspektiven und Sound-Gestaltung

@@ -47,6 +47,7 @@ var _main: Node
 var _track: Node
 var _ghosts: Node
 var _audio: Node
+var _drift: Node
 var _debug_panel: PanelContainer
 var _debug_label: Label
 
@@ -182,11 +183,11 @@ func _on_penalty_added(seconds: float, _total: float) -> void:
 
 func _paint(p: PixelCanvas) -> void:
 	var park: Node3D = _track.get("service_park") if is_instance_valid(_track) else null
-	if park:
-		_paint_service_way(p, park)
-	else:
-		_paint_time(p)
-		_paint_progress(p)
+	if park and Rally.driving and timer.state == StageTimer.State.FINISHED:
+		_paint_service_way(p)
+	_paint_time(p)
+	_paint_progress(p)
+	_paint_drift(p)
 	if timer.state != StageTimer.State.FINISHED:   # Platz fuer die Bestenliste
 		_paint_boost(p)
 	_paint_rpm(p)
@@ -194,8 +195,8 @@ func _paint(p: PixelCanvas) -> void:
 	_paint_center(p)
 
 
-## Zufahrt zum Service: keine Zeit, nur wohin
-func _paint_service_way(p: PixelCanvas, park: Node3D) -> void:
+## Hinter dem Ziel weiter ins Teamzelt: wohin und wie weit noch
+func _paint_service_way(p: PixelCanvas) -> void:
 	var m := 0.0
 	if is_instance_valid(_car):
 		m = float(_track.get("def").service_at) - float(_track.call("project_distance", _car.global_position))
@@ -234,6 +235,25 @@ func _paint_time(p: PixelCanvas) -> void:
 			p.text(_penalty_text, 9, y, 2, p.RED, true)
 	elif timer.penalty_ticks > 0:
 		p.text("STRAFE %s S" % _fmt_sec(timer.penalty_seconds()), 9, y, 1, p.RED, true)
+
+
+## Punkte des laufenden Drifts unter dem Auto, beim Gutschreiben groß mit Schub
+func _paint_drift(p: PixelCanvas) -> void:
+	_drift = _lookup(_drift, "drift_score")
+	if _drift == null:
+		return
+	if timer.state == StageTimer.State.FINISHED:
+		if _drift.total > 0:
+			p.text("DRIFT %d" % _drift.total, 9, 50, 1, p.YELLOW, true)
+			p.text("REKORD!" if _drift.is_record else "BEST %d" % _drift.best, 9, 61, 1, p.GREEN if _drift.is_record else p.WHITE, true)
+		return
+	if _drift.running >= 30.0:
+		p.text("DRIFT", 240, 226, 1, p.WHITE, true, 1)
+		p.text(str(roundi(_drift.running)), 240, 237, 3, p.YELLOW, true, 1)
+	elif _drift.message_t > 0.0:
+		p.text(_drift.message, 240, 232, 2, p.GREEN if _drift.message_good else p.RED, true, 1)
+		if is_instance_valid(_car) and float(_car.get("drift_kick")) > 0.0:
+			p.text("TURBO-SCHUB", 240, 250, 1, p.BLUE, true, 1)
 
 
 func _paint_progress(p: PixelCanvas) -> void:
@@ -345,6 +365,8 @@ func _paint_center(p: PixelCanvas) -> void:
 		p.text("NEUSTART", 240, 74, 2, p.WHITE, true, 1)
 		p.box(178, 91, 124, 10, p.INK)
 		p.box(180, 93, 120 * hold, 6, p.YELLOW)
+	elif timer.state == StageTimer.State.FINISHED and Rally.driving and Rally.service_due:
+		p.text("ZIEL! GERADEAUS WEITER INS ZELT", 240, 58, 1, p.WHITE, true, 1)
 	elif timer.state == StageTimer.State.FINISHED:
 		var record := _ref_best < 0 or timer.total_ticks() < _ref_best
 		# Hartes Blinken statt Fade - passt zum Retro-Look.

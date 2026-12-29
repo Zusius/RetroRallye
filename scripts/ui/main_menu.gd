@@ -12,6 +12,8 @@ signal volume_changed(key: String)
 signal assists_changed
 signal name_changed
 signal rally_leg_requested          ## nächste Etappe der Rallye fahren
+signal service_requested(plan: Dictionary)   ## Reparatur starten: Teil -> Minuten
+signal video_changed
 
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 const FlipBoard := preload("res://scripts/ui/flip_board.gd")
@@ -22,14 +24,18 @@ const Online := preload("res://scripts/save/online.gd")
 const Rally := preload("res://scripts/core/rally.gd")
 const ResultPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
 
-enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME, ONLINE }
+enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME, ONLINE, VIDEO, WORK }
 
 const ITEMS := {
 	Page.MAIN: ["ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
-	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "FAHRHILFEN", "NAME", "ZURÜCK"],
+	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "FAHRHILFEN", "BILD", "NAME", "ZURÜCK"],
+	Page.VIDEO: ["ANZEIGE", "SCHÄRFE", "ZURÜCK"],
+	Page.WORK: ["ÜBERSPRINGEN"],
 	Page.ASSISTS: ["LENKHILFE", "TRAKTION", "ZURÜCK"],
 	Page.DAILY: ["FAHREN", "ZURÜCK"],
 }
+const VIDEO_KEYS := ["window", "pixels"]
+const VOLUME_STEP := 26
 const VOLUME_KEYS := ["master", "engine", "world", "codriver"]
 const ASSIST_KEYS := ["steering", "traction"]
 ## Was die Stufe beim Fahren macht, je zwei Zeilen
@@ -77,7 +83,8 @@ var _online_view := false                  ## Bestenliste zeigt den Server statt
 var _fetch_in := -1.0                      ## Zeit bis zum Abruf, damit Blättern nicht jede Seite lädt
 var _asked_first := false                  ## Frage nach dem Namen beim allerersten Start
 var _name := ""                            ## Name, der gerade eingegeben wird
-var _repairs := {}                         ## im Service angekreuzte Teile
+var _repairs := {}                         ## im Service verteilte Minuten je Teil
+var work: Node3D                           ## laufende Reparatur (service_show.gd)
 var _confirm := ""                         ## Menüpunkt, der noch einmal bestätigt werden muss
 var _scroll := 0
 var _loading_sub := ""
@@ -161,13 +168,13 @@ func _items() -> Array:
 		Page.STANDING:
 			return ["HAUPTMENÜ"] if Rally.finished() else [_next_label(), "HAUPTMENÜ"]
 		Page.SERVICE:
-			return Rally.PARTS + [_next_label(), "HAUPTMENÜ"]
+			return Rally.PARTS + ["REPARIEREN" if Rally.minutes(_repairs) > 0 else ("FERTIG" if _all_fine() else "SO WEITER"), "HAUPTMENÜ"]
 	return ITEMS[page]
 
 
 ## Was nach dem Zwischenstand bzw. Service kommt
 func _next_label() -> String:
-	return "ZUM SERVICE" if Rally.service_due and page != Page.SERVICE else "ETAPPE %d" % (Rally.legs.size() + 1)
+	return "ZUM SERVICE" if Rally.service_due else "ETAPPE %d" % (Rally.legs.size() + 1)
 
 
 func _go(p: Page, item := 0) -> void:
@@ -228,10 +235,14 @@ func _process(delta: float) -> void:
 		_board_step(1)
 	elif page == Page.BOARD and Input.is_action_just_pressed("ui_left"):
 		_board_step(-1)
-	elif page in [Page.STANDING, Page.SERVICE] and Input.is_action_just_pressed("ui_right"):
+	elif page == Page.STANDING and Input.is_action_just_pressed("ui_right"):
 		_move(1)
-	elif page in [Page.STANDING, Page.SERVICE] and Input.is_action_just_pressed("ui_left"):
+	elif page == Page.STANDING and Input.is_action_just_pressed("ui_left"):
 		_move(-1)
+	elif page == Page.VIDEO and Input.is_action_just_pressed("ui_right"):
+		_video_step(1)
+	elif page == Page.VIDEO and Input.is_action_just_pressed("ui_left"):
+		_video_step(-1)
 	elif page == Page.STAGES and Input.is_action_just_pressed("ui_right"):
 		_cond_step(1)
 	elif page == Page.STAGES and Input.is_action_just_pressed("ui_left"):
@@ -393,6 +404,25 @@ func _leave_name() -> void:
 		_go(Page.OPTIONS, ITEMS[Page.OPTIONS].find("NAME"))
 
 
+func _video_step(dir: int) -> void:
+	if sel >= VIDEO_KEYS.size():
+		return
+	var key: String = VIDEO_KEYS[sel]
+	var n := (Settings.WINDOW_NAMES if key == "window" else Settings.PIXEL_NAMES).size()
+	settings.video[key] = posmod(int(settings.video[key]) + dir, n)
+	video_changed.emit()
+
+
+func _all_fine() -> bool:
+	return Rally.PARTS.all(func(p: String) -> bool: return Rally.minutes_for(p) == 0)
+
+
+## Minuten für das gewählte Teil, höchstens so viele, wie es braucht und noch übrig sind
+func _repair_to(part: String, mins: int) -> void:
+	var others := Rally.minutes(_repairs) - int(_repairs.get(part, 0))
+	_repairs[part] = clampi(mins, 0, mini(Rally.minutes_for(part), Rally.BUDGET - others))
+
+
 func _assist_step(dir: int) -> void:
 	if sel < ASSIST_KEYS.size():
 		_set_assist(sel, int(settings.assists[ASSIST_KEYS[sel]]) + dir)
@@ -441,7 +471,8 @@ func _days() -> Array:
 
 
 func _slide_input(delta: float) -> void:
-	if not visible or page != Page.OPTIONS or sel >= VOLUME_KEYS.size():
+	var minutes := page == Page.SERVICE and sel < Rally.PARTS.size()
+	if not visible or not (minutes or page == Page.OPTIONS and sel < VOLUME_KEYS.size()):
 		return
 	var dir := int(Input.is_action_pressed("ui_right")) - int(Input.is_action_pressed("ui_left"))
 	if dir == 0:
@@ -454,6 +485,9 @@ func _slide_input(delta: float) -> void:
 		if _repeat > 0.0:
 			return
 		_repeat = 0.09
+	if minutes:
+		_repair_to(Rally.PARTS[sel], int(_repairs.get(Rally.PARTS[sel], 0)) + dir)
+		return
 	_set_volume(sel, int(settings.levels[VOLUME_KEYS[sel]]) + dir)
 
 
@@ -492,6 +526,8 @@ func _input(event: InputEvent) -> void:
 			_volume_at(hit, m.x)
 		elif page == Page.ASSISTS and hit < ASSIST_KEYS.size():
 			_set_assist(hit, int((m.x - SLIDER_X) / ASSIST_STEP))
+		elif page == Page.SERVICE and hit < Rally.PARTS.size() and m.x > 150.0:
+			_repair_to(Rally.PARTS[hit], int(_repairs.get(Rally.PARTS[hit], 0)) + (1 if m.x > 178.0 else -1))
 		else:
 			_activate()
 
@@ -516,6 +552,11 @@ func _back() -> void:
 		Page.ASSISTS:
 			settings.save()
 			_go(Page.OPTIONS, ITEMS[Page.OPTIONS].find("FAHRHILFEN"))
+		Page.VIDEO:
+			settings.save()
+			_go(Page.OPTIONS, ITEMS[Page.OPTIONS].find("BILD"))
+		Page.WORK:
+			_activate()
 		Page.BOARD:
 			_go(_home)
 			sel = _items().find("BESTENLISTE")
@@ -540,8 +581,10 @@ func _activate() -> void:
 		return
 	if page == Page.SERVICE and sel < Rally.PARTS.size():
 		var part: String = Rally.PARTS[sel]
-		if Rally.minutes_for(part) > 0:
-			_repairs[part] = not _repairs.get(part, false)
+		_repair_to(part, 0 if int(_repairs.get(part, 0)) > 0 else Rally.BUDGET)
+		return
+	if page == Page.VIDEO and sel < VIDEO_KEYS.size():
+		_video_step(1)
 		return
 	if page == Page.ASSISTS and sel < ASSIST_KEYS.size():
 		_set_assist(sel, (int(settings.assists[ASSIST_KEYS[sel]]) + 1) % Settings.ASSIST_NAMES.size())
@@ -558,12 +601,19 @@ func _activate() -> void:
 	if item in ["AUFGEBEN", "NEUE RALLYE", "KONTO LÖSCHEN"] and _confirm != item:
 		_confirm = item
 		return
-	if page in [Page.STANDING, Page.SERVICE] and item == _next_label():
-		if page == Page.SERVICE:
-			Rally.do_service(_planned())
-			rally_leg_requested.emit()
-		else:
-			rally_leg_requested.emit()   # steht ein Service an, führt das erst dorthin
+	if page == Page.STANDING and item == _next_label():
+		rally_leg_requested.emit()
+		return
+	if item in ["REPARIEREN", "SO WEITER", "FERTIG"]:
+		# Wer mit ungenutzten Minuten losfahren will, bestätigt das
+		if item == "SO WEITER" and _confirm != item:
+			_confirm = item
+			return
+		service_requested.emit(_repairs.duplicate())
+		return
+	if item == "ÜBERSPRINGEN":
+		if is_instance_valid(work):
+			work.skip()
 		return
 	match item:
 		"ONLINE", "LOKAL":
@@ -593,15 +643,12 @@ func _activate() -> void:
 		"OPTIONEN": _go(Page.OPTIONS)
 		"FAHRHILFEN": _go(Page.ASSISTS)
 		"NAME": _go(Page.NAME)
+		"BILD": _go(Page.VIDEO)
 		"BEENDEN": quit_requested.emit()
 		"WEITER": resume_requested.emit()
 		"NEUSTART": restart_requested.emit()
 		"HAUPTMENÜ": menu_requested.emit()
 		"ZURÜCK": _back()
-
-
-func _planned() -> Array:
-	return Rally.PARTS.filter(func(p: String) -> bool: return _repairs.get(p, false))
 
 
 func _volume_at(i: int, x: float) -> void:
@@ -624,7 +671,7 @@ func _layout() -> void:
 	for i in _items().size():
 		match page:
 			Page.OPTIONS:
-				_rects.append(Rect2(0, 58 + i * 29, 150, 28) if i < 4 else Rect2(0, _option_y(i) - 4, 144, 21 if _items().size() < 8 else 17))
+				_rects.append(Rect2(0, 58 + i * VOLUME_STEP, 150, VOLUME_STEP) if i < 4 else Rect2(0, _option_y(i) - 4, 144, 17))
 			Page.ONLINE:
 				_rects.append(Rect2(0, _rally_y(i) - 4, 170, 20))
 			Page.NAME:
@@ -635,7 +682,9 @@ func _layout() -> void:
 					_rects.append(Rect2(14 + (i - n) * 52, 180, 48 if i == n else 60, 17))
 				else:
 					_rects.append(Rect2(0, 206, 128, 21))
-			Page.ASSISTS:
+			Page.WORK:
+				_rects.append(Rect2())
+			Page.ASSISTS, Page.VIDEO:
 				_rects.append(Rect2(0, 62 + i * 76, 150, 66) if i < 2 else Rect2(0, 226, 128, 21))
 			Page.STAGES:
 				if i == Stages.ORDER.size():
@@ -649,7 +698,7 @@ func _layout() -> void:
 			Page.STANDING:
 				_rects.append(Rect2(180, 243, 120, 21) if _items().size() == 1 else Rect2(116 + i * 128, 243, 120, 21))
 			Page.SERVICE:
-				_rects.append(Rect2(0, 44 + i * 32, 206, 30) if i < 4 else Rect2(0, 210 + (i - 4) * 21, 160, 21))
+				_rects.append(Rect2(0, 46 + i * 32, 206, 30) if i < 4 else Rect2(0, 206 + (i - 4) * 21, 190, 21))
 			Page.BOARD:
 				_rects.append(Rect2(180, 243, 120, 21) if _items()[i] == "ZURÜCK" else Rect2(54, 243, 120, 21))
 			_:
@@ -671,6 +720,9 @@ func _paint(p: PixelCanvas) -> void:
 	if page == Page.STANDING:
 		_paint_standing(p)
 		return
+	if page == Page.WORK:
+		_paint_work(p)
+		return
 	var k := 1.0 - clampf(_open_t / SLIDE_TIME, 0.0, 1.0)
 	p.g.draw_set_transform(Vector2(roundf(-340.0 * k * k), 0))
 	_band(p, -260, 274, p.INK)
@@ -690,6 +742,8 @@ func _paint(p: PixelCanvas) -> void:
 		_paint_daily(p)
 	elif page == Page.ASSISTS:
 		_paint_assists(p)
+	elif page == Page.VIDEO:
+		_paint_video(p)
 	elif page == Page.NAME:
 		_paint_name(p)
 	elif page == Page.ONLINE:
@@ -721,11 +775,12 @@ func _band(p: PixelCanvas, x0: float, x1: float, c: Color) -> void:
 		Vector2(x1 - d, PixelCanvas.GRID.y), Vector2(x0 - d, PixelCanvas.GRID.y)]), c)
 
 
-func _item(p: PixelCanvas, i: int, y: int, w := 128) -> void:
+## h = Höhe des Balkens; steht die Liste enger, passt er sich an
+func _item(p: PixelCanvas, i: int, y: int, w := 128, h := 21) -> void:
 	var on := i == sel
 	var sure: bool = _confirm == _items()[i]
 	if on:
-		p.box(0, y - 4, w, 21, p.RED if sure else p.YELLOW)
+		p.box(0, y - (h - 14) / 2.0, w, h, p.RED if sure else p.YELLOW)
 	p.text("SICHER?" if sure else _items()[i], 16, y, 2, p.WHITE if sure or not on else p.INK)
 
 
@@ -742,7 +797,7 @@ func _paint_options(p: PixelCanvas) -> void:
 	p.text("OPTIONEN", 16, 16, 3, p.WHITE)
 	p.text("LAUTSTÄRKE", 16, 44, 1, p.GREY)
 	for i in VOLUME_KEYS.size():
-		var y := 60 + i * 29
+		var y := 60 + i * VOLUME_STEP
 		var on := i == sel
 		var level: int = settings.levels[VOLUME_KEYS[i]]
 		if on:
@@ -755,12 +810,34 @@ func _paint_options(p: PixelCanvas) -> void:
 				c = p.RED if n >= 8 else (p.YELLOW if on else p.WHITE)
 			p.box(SLIDER_X + n * SLIDER_STEP, y + 11, SLIDER_STEP - 2, 12, c)
 	for i in range(4, _items().size()):
-		_item(p, i, _option_y(i), 144)
+		_item(p, i, _option_y(i), 144, 18)
 
 
-## Punkte unter den Lautstärken; mit ONLINE sind es vier und rücken enger zusammen
+## Punkte unter den Lautstärken
 func _option_y(i: int) -> int:
-	return 188 + (i - 4) * 21 if _items().size() < 8 else 186 + (i - 4) * 17
+	return 169 + (i - 4) * 17
+
+
+func _paint_video(p: PixelCanvas) -> void:
+	p.text("BILD", 16, 16, 3, p.WHITE)
+	var names := [Settings.WINDOW_NAMES, Settings.PIXEL_NAMES]
+	var texts := [[["NORMALES FENSTER,", "GRÖSSE FREI ZIEHBAR"], ["FÜLLT DEN BILDSCHIRM,", "SCHNELL WECHSELN GEHT"],
+			["GEHÖRT DER BILDSCHIRM", "GANZ DEM SPIEL"]],
+		[["GROSSE PIXEL WIE BISHER", ""], ["PIXELIG, ABER DIE STRASSE", "IST WEITER ZU ERKENNEN"], ["KLEINE PIXEL,", "AM MEISTEN ZU SEHEN"]]]
+	for i in 2:
+		var y := 64 + i * 76
+		var on := i == sel
+		var level: int = settings.video[VIDEO_KEYS[i]]
+		if on:
+			p.box(0, y - 1, 8, 62, p.YELLOW)
+		p.text(_items()[i], SLIDER_X, y, 1, p.YELLOW if on else p.WHITE)
+		p.text(names[i][level], SLIDER_X, y + 11, 2, p.WHITE)
+		for n in 3:
+			p.box(SLIDER_X + n * ASSIST_STEP, y + 29, ASSIST_STEP - 2, 8, p.YELLOW if n == level else COL_OFF)
+		for n in 2:
+			p.text(texts[i][level][n], SLIDER_X, y + 42 + n * 10, 1, p.GREY)
+	p.text("F11: FENSTER / VOLLBILD", 16, 212, 1, p.GREY)
+	_item(p, 2, 230)
 
 
 func _paint_online(p: PixelCanvas) -> void:
@@ -952,35 +1029,50 @@ func _gap_color(p: PixelCanvas, ms: int) -> Color:
 ## Links die Liste, rechts steht das Auto im Teamzelt.
 func _paint_service(p: PixelCanvas) -> void:
 	p.text("SERVICE %d/%d" % [Rally.service_ms.size() + 1, Rally.SERVICE_AFTER.size()], 16, 12, 3, p.WHITE)
-	p.text("DU HAST %d MINUTEN" % Rally.BUDGET, 16, 35, 1, p.GREY)
+	var used := Rally.minutes(_repairs)
+	p.text("NOCH %d VON %d MINUTEN" % [Rally.BUDGET - used, Rally.BUDGET], 16, 35, 1, p.YELLOW if used < Rally.BUDGET else p.GREY)
 	for i in Rally.PARTS.size():
 		var part: String = Rally.PARTS[i]
-		var y := 44 + i * 32
+		var y := 46 + i * 32
 		var need := Rally.minutes_for(part)
 		var dmg := Rally.damage_of(part) if need > 0 else 0.0
-		var on: bool = _repairs.get(part, false)
+		var mins := int(_repairs.get(part, 0))
+		var left := Rally.left_after(part, mins)
 		if i == sel:
 			p.box(0, y, 206, 30, p.YELLOW)
 			p.box(0, y + 2, 204, 26, Color("26272e"))
+		p.text(PART_NAMES[part], 12, y + 4, 2, p.WHITE)
 		if need > 0:
-			p.box(8, y + 5, 14, 14, p.GREY)
-			p.box(9, y + 6, 12, 12, p.GREEN if on else p.INK)
-		p.text(PART_NAMES[part], 28, y + 4, 2, p.WHITE)
-		p.text("%d MIN" % need if need > 0 else "HEIL", 198, y + 8, 1, p.WHITE if need > 0 else p.GREEN, false, 2)
-		for k in 10:
+			p.text("< %d >" % mins if i == sel else str(mins), 178, y + 4, 2, p.GREEN if mins > 0 else p.WHITE, false, 1)
+			p.text("VON %d MIN" % need, 200, y + 20, 1, p.GREY, false, 2)
+		else:
+			p.text("HEIL", 200, y + 8, 1, p.GREEN, false, 2)
+		# Balken: rot bleibt kaputt, grün wird repariert
+		for k in 20:
 			var c := COL_OFF
-			if k < ceili(dmg * 10.0):
-				c = p.GREEN if on else (p.RED if dmg >= 0.5 else p.ORANGE)
-			p.box(28 + k * 7, y + 21, 6, 5, c)
-		if need > 0:
-			p.text(PART_EFFECTS[part], 102, y + 20, 1, p.GREY)
-	var used := Rally.minutes(_planned())
-	var over := Rally.service_penalty_ms(_planned()) / 1000
-	p.text("GEPLANT %d MIN" % used, 16, 177, 1, p.RED if over > 0 else p.WHITE)
-	p.text("STRAFE +%d S" % over, 182, 177, 1, p.RED if over > 0 else p.GREY, false, 2)
-	p.text("JE MINUTE ÜBER %d: +%d S" % [Rally.BUDGET, Rally.PENALTY_PER_MINUTE], 16, 190, 1, p.GREY)
+			if k < ceili(dmg * 20.0):
+				c = p.GREEN if k >= ceili(left * 20.0) else (p.RED if dmg >= 0.5 else p.ORANGE)
+			p.box(12 + k * 6, y + 21, 5, 5, c)
+	p.text("LINKS/RECHTS: MEHR ZEIT", 16, 180, 1, p.GREY)
+	if Rally.PARTS.reduce(func(sum: int, q: String) -> int: return sum + Rally.minutes_for(q), 0) > Rally.BUDGET:
+		p.text("FÜR ALLES REICHT ES NICHT", 16, 191, 1, p.GREY)
 	for i in [4, 5]:
-		_item(p, i, 214 + (i - 4) * 21, 160)
+		_item(p, i, 210 + (i - 4) * 21, 190)
+
+
+## Während der Reparatur: Teil, Uhr und Balken über dem Bild
+func _paint_work(p: PixelCanvas) -> void:
+	if not is_instance_valid(work):
+		return
+	p.box(0, 0, 480, 20, p.INK)
+	p.box(0, 236, 480, 34, p.INK)
+	p.box(0, 233, 480, 3, p.RED)
+	var part: String = work.part
+	p.text(PART_NAMES[part] if part != "" else "SERVICE", 16, 245, 2, p.YELLOW)
+	for k in 20:
+		p.box(150 + k * 9, 246, 7, 12, p.GREEN if part != "" and k < int(work.progress * 20.0) else COL_OFF)
+	p.text("%d MIN" % ceili(work.minutes_done), 464, 245, 2, p.WHITE, false, 2)
+	p.text("X: ÜBERSPRINGEN" if not Input.get_connected_joypads().is_empty() else "ENTER: ÜBERSPRINGEN", 464, 7, 1, p.GREY, false, 2)
 
 
 func _paint_board(p: PixelCanvas) -> void:

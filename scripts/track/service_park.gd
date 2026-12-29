@@ -1,11 +1,11 @@
 extends Node3D
-## Serviceplatz am Ende der Zufahrt: Teamzelt über der Fahrbahn, Transporter, Reifen,
+## Serviceplatz hinter dem Ziel (nur in der Rallye vor einem Service): Teamzelt über der Fahrbahn, Transporter, Reifen,
 ## Werkzeug und die Mannschaft. Hält das Auto in der Box, öffnet main.gd die Service-Seite.
 ## Ursprung = Mitte der Box, -Z = Fahrtrichtung. set_working() stellt die Leute
 ## vom Fahrbahnrand ans Auto; sie bewegen nur die Arme, zwei Pixelbilder im Wechsel.
 
 const TrackBuilder := preload("res://scripts/track/track_builder.gd")
-const HALF := Vector2(4.8, 4.6)      ## halbe Zeltgröße (quer, längs); die Fahrbahn bleibt frei
+const HALF := Vector2(5.4, 4.6)      ## halbe Zeltgröße (quer, längs); die Fahrbahn bleibt frei
 const BOX := Vector2(2.2, 3.4)       ## halbe Größe der Box, in der das Auto stehen muss
 const STOP_KMH := 8.0
 const JACKET := Color(0.80, 0.13, 0.11)
@@ -22,6 +22,7 @@ var tb: TrackBuilder
 var _crew: Array[Sprite3D] = []
 var _frames: Array = []              ## je Person zwei Bilder
 var _working := false
+var _goal: Array[Vector3] = []       ## wohin jeder gerade läuft
 var _t := 0.0
 
 
@@ -50,6 +51,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	for i in _crew.size():
 		var busy: bool = _working or CREW[i][0] == "wave"
+		_crew[i].position = _crew[i].position.move_toward(_goal[i], 5.0 * delta)
 		_crew[i].texture = _frames[i][int(_t / (0.28 + 0.07 * i)) % 2 if busy else 0]
 
 
@@ -62,9 +64,22 @@ func holds(car: RigidBody3D) -> bool:
 ## true = Mannschaft am Auto, false = sie wartet am Rand.
 func set_working(on: bool) -> void:
 	_working = on
+	_goal.resize(_crew.size())
 	for i in _crew.size():
-		var p: Vector3 = CREW[i][2 if on else 1]
-		_crew[i].position = p + Vector3.UP * (_ground(p) + _crew[i].texture.get_height() * 0.055)
+		_send(i, CREW[i][2 if on else 1])
+		if not on and _t == 0.0:
+			_crew[i].position = _goal[i]
+
+
+## Einzelne Leute an andere Plätze schicken: {Nummer in CREW -> Platz}
+func place_crew(places: Dictionary) -> void:
+	_working = true
+	for i: int in places:
+		_send(i, places[i])
+
+
+func _send(i: int, p: Vector3) -> void:
+	_goal[i] = p + Vector3.UP * (_ground(p) + _crew[i].texture.get_height() * 0.055)
 
 
 func _ground(p: Vector3) -> float:

@@ -19,10 +19,10 @@ const LEGS := [["forstweg", "sommer"], ["moorpfad", "regen"], ["seestrasse", "wi
 const SERVICE_AFTER := [2, 4]
 
 const PARTS := ["steering", "engine", "suspension", "body"]
-## Minuten für ein ganz kaputtes Teil; weniger Schaden kostet anteilig weniger.
-const FULL_MINUTES := {"steering": 10, "engine": 15, "suspension": 10, "body": 5}
-const BUDGET := 20
-const PENALTY_PER_MINUTE := 10       ## Strafsekunden je Minute über dem Budget
+## Minuten für ein ganz kaputtes Teil. Jede Minute repariert ihren Anteil, Teile lassen
+## sich also auch nur halb richten. Mehr als BUDGET Minuten gibt es nicht.
+const FULL_MINUTES := {"steering": 14, "engine": 18, "suspension": 14, "body": 6}
+const BUDGET := 12
 const DAMAGE_MIN := 0.02             ## darunter gilt ein Teil als heil
 
 static var path := PATH              ## Tests schreiben woanders hin
@@ -67,9 +67,9 @@ static func leg_condition() -> String:
 	return LEGS[legs.size()][1]
 
 
-## Zustand auf der Zufahrt zum Service: wie auf der Etappe davor.
-static func service_condition() -> String:
-	return LEGS[legs.size() - 1][1]
+## Steht nach der Etappe i (ab 0) ein Service an?
+static func service_after(i: int) -> bool:
+	return i + 1 in SERVICE_AFTER
 
 
 static func leg_title(i: int) -> String:
@@ -105,27 +105,45 @@ static func minutes_for(part: String) -> int:
 	return 0 if d < DAMAGE_MIN else ceili(d * int(FULL_MINUTES[part]))
 
 
-static func minutes(parts: Array) -> int:
+## plan: Teil -> Minuten
+static func minutes(plan: Dictionary) -> int:
 	var sum := 0
-	for p: String in parts:
-		sum += minutes_for(p)
+	for p: String in plan:
+		sum += int(plan[p])
 	return sum
 
 
-static func service_penalty_ms(parts: Array) -> int:
-	return maxi(0, minutes(parts) - BUDGET) * PENALTY_PER_MINUTE * 1000
+## Schaden, der nach so vielen Minuten übrig bleibt
+static func left_after(part: String, mins: int) -> float:
+	if mins >= minutes_for(part):
+		return 0.0
+	return maxf(damage_of(part) - float(mins) / float(FULL_MINUTES[part]), 0.0)
 
 
-static func do_service(parts: Array) -> void:
-	service_ms.append(service_penalty_ms(parts))
-	for p: String in parts:
-		car_state.damage[p] = 0.0
-		match p:
-			"steering": car_state.pull = 0.0
-			"suspension": car_state.corners = [0.0, 0.0, 0.0, 0.0]
-			"body":
+static func repair(part: String, mins: int) -> void:
+	var before := damage_of(part)
+	if mins <= 0 or before <= 0.0:
+		return
+	var left := left_after(part, mins)
+	var k := left / before
+	car_state.damage[part] = left
+	match part:
+		"steering":
+			if left == 0.0:
+				car_state.pull = 0.0
+		"suspension":
+			car_state.corners = car_state.get("corners", [0.0, 0.0, 0.0, 0.0]).map(func(v: float) -> float: return v * k)
+		"body":
+			var dents: Dictionary = car_state.get("dents", {})
+			for n: String in dents:
+				dents[n] = dents[n].map(func(v: float) -> float: return v * k)
+			if left == 0.0:
 				car_state.dents = {}
 				car_state.lamps = []
+
+
+static func finish_service() -> void:
+	service_ms.append(0)   # Feld aus der Zeit mit Strafsekunden, Bestenliste und Server kennen es
 	service_due = false
 	save()
 

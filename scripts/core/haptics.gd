@@ -40,6 +40,12 @@ extends Node
 
 const TELEPORT_DISTANCE := 5.0  ## Sprung pro Tick, der als Zurücksetzen gilt
 const FALLBACK_MAX_RPM := 7500.0
+## Jeder Befehl geht als eigenes Paket an den Controller. Reißt die Verbindung ab, wartet
+## Windows auf jedes noch offene Paket; deshalb nur bei echter Änderung und nicht je Tick senden.
+const SEND_MIN := 0.08             ## Mindestabstand (s), harte Treffer gehen sofort raus
+const SEND_KEEP := 0.35            ## so oft wird ein gleichbleibender Effekt erneuert
+const SEND_LENGTH := 0.5
+const LIGHT_MIN := 0.15
 
 var _device := -1
 var _last_velocity := Vector3.ZERO
@@ -48,6 +54,9 @@ var _has_last := false
 var _impact_strength := 0.0
 var _impact_time_left := 0.0
 var _last_light := Color.BLACK
+var _sent := Vector2.ZERO          ## zuletzt gesendet: schwacher, starker Motor
+var _since := 1.0
+var _light_since := 1.0
 
 
 func _ready() -> void:
@@ -65,6 +74,8 @@ func _exit_tree() -> void:
 func _input(event: InputEvent) -> void:
 	# Der zuletzt benutzte Controller bekommt die Rückmeldung.
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if event.device != _device:
+			_sent = Vector2.ZERO
 		_device = event.device
 
 
@@ -74,13 +85,37 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	elif not connected and device == _device:
 		var pads := Input.get_connected_joypads()
 		_device = pads[0] if not pads.is_empty() else -1
+		_sent = Vector2.ZERO
+		_last_light = Color.BLACK
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and _device >= 0:
+		_send(0.0, 0.0)
+
+
+func _send(weak: float, strong: float) -> void:
+	var want := Vector2(weak, strong)
+	if want.x < 0.01 and want.y < 0.01:
+		if _sent != Vector2.ZERO:
+			_sent = Vector2.ZERO
+			Input.stop_joy_vibration(_device)
+		return
+	var hit := strong > _sent.y + 0.08
+	var changed := absf(want.x - _sent.x) > 0.02 or absf(want.y - _sent.y) > 0.02
+	if hit or (changed and _since >= SEND_MIN) or _since >= SEND_KEEP:
+		_sent = want
+		_since = 0.0
+		Input.start_joy_vibration(_device, weak, strong, SEND_LENGTH)
 
 
 func _physics_process(delta: float) -> void:
+	_since += delta
+	_light_since += delta
 	var car := get_tree().get_first_node_in_group("player_car") as RigidBody3D
-	if car == null or _device < 0 or not enabled or get_tree().paused:
+	if car == null or _device < 0 or not enabled:
 		if _device >= 0:
-			Input.stop_joy_vibration(_device)
+			_send(0.0, 0.0)
 		_has_last = false
 		return
 
@@ -111,11 +146,7 @@ func _physics_process(delta: float) -> void:
 
 	weak = clampf(weak * intensity, 0.0, 1.0)
 	strong = clampf(strong * intensity, 0.0, 1.0)
-	if weak < 0.01 and strong < 0.01:
-		Input.stop_joy_vibration(_device)
-	else:
-		# Kurze Dauer, wird jeden Tick erneuert, endet also sofort mit dem Effekt.
-		Input.start_joy_vibration(_device, weak, strong, 0.1)
+	_send(weak, strong)
 
 	_update_light(rpm_ratio)
 
@@ -157,7 +188,7 @@ func _is_on_ground(car: RigidBody3D) -> bool:
 
 
 func _update_light(rpm_ratio: float) -> void:
-	if not lightbar_enabled or not Input.has_joy_light(_device):
+	if not lightbar_enabled or _light_since < LIGHT_MIN or not Input.has_joy_light(_device):
 		return
 	var c: Color
 	if rpm_ratio < 0.6:
@@ -166,8 +197,9 @@ func _update_light(rpm_ratio: float) -> void:
 		c = light_idle.lerp(light_mid, (rpm_ratio - 0.6) / 0.25)
 	else:
 		c = light_mid.lerp(light_high, clampf((rpm_ratio - 0.85) / 0.1, 0.0, 1.0))
-	if rpm_ratio >= rpm_limiter_start and Time.get_ticks_msec() % 200 < 100:
+	if rpm_ratio >= rpm_limiter_start and Time.get_ticks_msec() % 400 < 200:
 		c = Color.WHITE  # Schaltblitz
-	if not c.is_equal_approx(_last_light):
+	if absf(c.r - _last_light.r) + absf(c.g - _last_light.g) + absf(c.b - _last_light.b) > 0.1:
+		_light_since = 0.0
 		Input.set_joy_light(_device, c)
 		_last_light = c

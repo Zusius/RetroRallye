@@ -126,7 +126,7 @@ var assists_used := Vector2.ZERO
 ## Globaler Grip-Multiplikator auf alle Untergruende.
 @export var tire_grip: float = 1.0
 ## Grip-Faktor Vorderachse (hoeher = mehr Biss beim Einlenken).
-@export var front_grip_factor: float = 1.0
+@export var front_grip_factor: float = 1.05
 ## Grip-Faktor Hinterachse (niedriger = Heck kommt eher).
 @export var rear_grip_factor: float = 1.03
 ## Grip-Abfall nach dem Peak: Breite in Vielfachen des Peak-Schraeglaufs.
@@ -151,6 +151,12 @@ var assists_used := Vector2.ZERO
 ## Voller Gegenlenk-Ausschlag im Power-Slide = Schwimmwinkel + dieser Wert (Grad);
 ## kleiner = zu viel Gegenlenken reisst den Drift nicht mehr ab.
 @export var power_slide_countersteer_deg: float = -4.0
+## Quer mit Gas: Der Antrieb zieht das Auto zur Nase hin um die Kurve (m/s² bei Grip 1).
+## slide_push beschleunigt entlang der Nase, slide_turn dreht nur die Flugrichtung mit.
+@export var slide_push: float = 1.5
+@export var slide_turn: float = 5.0
+## Lohn für einen sauberen Drift (drift_score.gd): so viel mehr Drehmoment, solange der Schub anhält.
+@export var drift_kick_torque: float = 0.22
 ## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.
 @export_range(0.0, 0.5) var load_sensitivity: float = 0.08
 ## Nasse Reifen nach dem Durchfahren von Wasser: so viel Grip fehlt (Anteil) ...
@@ -163,16 +169,17 @@ var assists_used := Vector2.ZERO
 ## Untergruende: grip (Reibwert), peak_slip (Grad, vorne), peak_slip_rear (Grad, hinten;
 ## kleiner = Heck kommt frueher), tail (Grip weit nach dem Peak, hoeher = Drift haltbarer),
 ## rolling (Rollwiderstand), drag (geschwindigkeitsabh. Zusatzbremsung, Matsch),
-## power_slide (so viel Quergrip verliert das Heck im Drift bei Vollgas).
+## power_slide (so viel Quergrip verliert das Heck im Drift bei Vollgas),
+## brake (Anteil des Grips für die Fußbremse, sonst brake_grip_limit).
 @export var surfaces: Dictionary = {
 	"gravel": {"grip": 1.33, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.015, "drag": 0.0, "power_slide": 0.32},
 	"mud": {"grip": 1.02, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.04, "drag": 0.003},
-	"snow": {"grip": 0.86, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.02, "drag": 0.0},
+	"snow": {"grip": 1.04, "brake": 0.95, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.02, "drag": 0.0},
 	"asphalt": {"grip": 1.5, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.86, "rolling": 0.012, "drag": 0.0, "power_slide": 0.32},
 	"asphalt_wet": {"grip": 1.1, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.86, "rolling": 0.014, "drag": 0.0, "power_slide": 0.32},
 	"gravel_wet": {"grip": 1.12, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.88, "rolling": 0.02, "drag": 0.001, "power_slide": 0.32},
-	"snow_storm": {"grip": 0.8, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.025, "drag": 0.001},
-	"snow_deep": {"grip": 0.6, "peak_slip": 7.0, "peak_slip_rear": 5.5, "tail": 0.9, "tail_rear": 0.8, "rolling": 0.05, "drag": 0.004},
+	"snow_storm": {"grip": 0.96, "brake": 0.95, "peak_slip": 6.5, "peak_slip_rear": 5.0, "tail": 0.88, "tail_rear": 0.78, "rolling": 0.025, "drag": 0.001},
+	"snow_deep": {"grip": 0.75, "brake": 0.95, "peak_slip": 7.0, "peak_slip_rear": 5.5, "tail": 0.9, "tail_rear": 0.8, "rolling": 0.05, "drag": 0.004},
 	"gravel_snow": {"grip": 1.08, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.88, "rolling": 0.02, "drag": 0.001, "power_slide": 0.32},
 	"mud_snow": {"grip": 0.9, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.045, "drag": 0.004},
 	"mud_wet": {"grip": 0.88, "peak_slip": 8.5, "peak_slip_rear": 8.0, "tail": 0.9, "rolling": 0.045, "drag": 0.004},
@@ -180,9 +187,9 @@ var assists_used := Vector2.ZERO
 
 @export_group("Lenkung")
 ## Maximaler Radeinschlag bei niedrigem Tempo (Grad).
-@export var max_steer_low_deg: float = 34.0
+@export var max_steer_low_deg: float = 40.0
 ## Maximaler Radeinschlag bei hohem Tempo (Grad).
-@export var max_steer_high_deg: float = 7.5
+@export var max_steer_high_deg: float = 9.5
 ## Tempo, ab dem max_steer_high gilt (km/h).
 @export var steer_high_speed_kmh: float = 135.0
 ## Beim Gegenlenken darf der Einschlag bis Schwimmwinkel + Rand gehen (Grad).
@@ -310,6 +317,14 @@ var assists_used := Vector2.ZERO
 @export var collision_min_impact: float = 1.0
 ## Mindestabstand (s) zwischen zwei Signalen fuer denselben Koerper.
 @export var collision_cooldown: float = 0.2
+## Baum, Mast, Schild: Wer dagegen steht und Gas gibt, rutscht mit diesem Tempo (m/s) daran vorbei ...
+@export var pole_slip_speed: float = 1.6
+## ... solange er langsamer ist als das (km/h).
+@export var pole_slip_max_kmh: float = 25.0
+## So lange (s) nach einem Treffer gibt es an derselben Stelle keinen neuen Schaden,
+## außer man rammt sie mit mehr als pole_rehit_speed (m/s).
+@export var pole_rehit_time: float = 4.0
+@export var pole_rehit_speed: float = 8.0
 ## Feste Hindernisse (Wand, Leitplanke, Baum): maximale Abprallgeschwindigkeit weg vom Hindernis (m/s) ...
 @export var obstacle_max_separation: float = 0.5
 ## ... bzw. dieser Anteil der Aufprallgeschwindigkeit entlang der Normalen, falls groesser (Restitution) ...
@@ -374,6 +389,13 @@ class Wheel:
 var _wheels: Array[Wheel] = []
 var _static_load: float = 2700.0
 var _wheelbase: float = 2.55
+var _pole_time := -10.0            # letzter Kontakt mit Baum, Mast oder Schild
+var _pole_front := false            # Baum steht vor bzw. hinter der Stoßstange, nicht an der Flanke
+var _pole_side := 0.0              # wohin das Auto daran vorbeirutscht (+1 = nach rechts)
+var _hit_pos := Vector3.INF        # Stelle und Zeit des letzten Treffers mit Schaden
+var _hit_time := -100.0
+## Restzeit des Drift-Schubs (s), siehe drift_score.gd.
+var drift_kick := 0.0
 var _obstacle_time: float = -10.0   # letzter Kontakt mit einem festen Hindernis
 var _track: Node = null            # fuer water_at()
 var _slide_power: float = 0.0      # 0..1, Power-Slide im letzten Tick
@@ -446,6 +468,11 @@ func _input(event: InputEvent) -> void:
 		_keyboard_mode = false
 
 
+## Zuletzt mit der Tastatur gesteuert?
+func is_on_keyboard() -> bool:
+	return _keyboard_mode
+
+
 func _physics_process(delta: float) -> void:
 	_reset_grace = maxf(_reset_grace - delta, 0.0)
 	_emit_pending_collisions()
@@ -453,6 +480,7 @@ func _physics_process(delta: float) -> void:
 	if use_player_input:
 		_read_player_input(delta)
 	max_rpm = redline_rpm
+	drift_kick = maxf(drift_kick - delta, 0.0)
 
 	var b := global_transform.basis
 	var up := b.y
@@ -647,7 +675,7 @@ func _physics_process(delta: float) -> void:
 		var brake := brake_input * max_brake_force * (brake_bias_front if w.front else 1.0 - brake_bias_front) * 0.5
 		# Fussbremse blockiert nicht: auf einen Teil des Laengsgrips begrenzt (Handbremse ausgenommen)
 		var brake_steer := smoothstep(0.05, 0.8, absf(input_steer))
-		var brake_max := fmax * lerpf(brake_grip_limit, brake_grip_limit_steering, brake_steer)
+		var brake_max := fmax * lerpf(float(surf.get("brake", brake_grip_limit)), brake_grip_limit_steering, brake_steer)
 		if drive * vx < 0.0:
 			brake_max -= absf(drive) * brake_steer   # Motorbremse zaehlt mit
 		brake = clampf(brake, 0.0, maxf(brake_max, 0.0))
@@ -727,6 +755,16 @@ func _physics_process(delta: float) -> void:
 		apply_torque(up * t_slide)
 		_ext_yaw_torque += t_slide
 
+	# --- Quer mit Gas: um die Kurve ziehen statt geradeaus rutschen ---------
+	if is_grounded and not _reversing and planar_speed > 5.0 and drive_input > 0.0:
+		var a := absf(beta_fwd_deg)
+		var pull_w := drive_input * smoothstep(6.0, 16.0, a) * (1.0 - smoothstep(50.0, 75.0, a)) \
+				* (1.0 - 0.7 * input_handbrake) * tc_keep * _surface_grip() * tire_grip * mass
+		var nose := (fwd_body - Vector3.UP * fwd_body.y).normalized()
+		var way := Vector3(vel.x, 0.0, vel.z).normalized()
+		var across := (nose - way * nose.dot(way)).normalized()
+		apply_central_force((nose * slide_push + across * slide_turn) * pull_w)
+
 	# --- Lenkhilfe: Uebersteuern daempfen ----------------------------------
 	# Mit gezogener Handbremse will der Fahrer das Heck bewusst rumwerfen -> Hilfe aus.
 	var assist := steering_assist * (1.0 - input_handbrake)
@@ -783,9 +821,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 				n_in = -n_in   # Normale zeigt vom Hindernis zum Auto
 			hard_normals.append(n_in)
 			hard_impacts.append(impact)
+			if col.has_meta("bendable"):
+				_touch_pole(state, p)
 
 		# Reibung an Hindernissen (Karosserie-Material selbst ist reibungsfrei -> Boden gleitet)
-		if obstacle_friction > 0.0:
+		if obstacle_friction > 0.0 and _phys_time - _pole_time > 0.0:
 			var v_now := state.linear_velocity + state.angular_velocity.cross(p - com) - col_vel
 			var v_t := v_now - nrm * v_now.dot(nrm)
 			var vt_len := v_t.length()
@@ -809,9 +849,49 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if not hard_normals.is_empty():
 		_obstacle_time = _phys_time
 		_soften_obstacle_contact(state, hard_normals, hard_impacts)
+	if _phys_time - _pole_time < 0.1:
+		_slip_past_pole(state)
 	_contacts_prev = now
 	_prev_lin_vel = state.linear_velocity
 	_prev_ang_vel = state.angular_velocity
+
+
+## Merkt sich, auf welcher Seite der Baum im Weg steht. Trifft er die Mitte, entscheidet die Lenkung.
+func _touch_pole(state: PhysicsDirectBodyState3D, p: Vector3) -> void:
+	var lp := state.transform.affine_inverse() * p
+	var x := lp.x
+	_pole_front = absf(lp.z) > 1.4
+	if _phys_time - _pole_time > 0.5 or _pole_side == 0.0:
+		_pole_side = -signf(x)
+	if absf(x) < 0.45 and absf(input_steer) > 0.3:
+		_pole_side = signf(input_steer)
+	_pole_time = _phys_time
+
+
+## Langsam am Baum mit Gas oder rückwärts: seitlich daran vorbeirutschen statt hängen bleiben.
+func _slip_past_pole(state: PhysicsDirectBodyState3D) -> void:
+	var push := maxf(input_throttle, input_brake if _reversing else 0.0)
+	if push < 0.2 or state.linear_velocity.length() * MS_TO_KMH > pole_slip_max_kmh:
+		return
+	var right := state.transform.basis.x
+	right = (right - Vector3.UP * right.y).normalized() * _pole_side
+	var v := state.linear_velocity.dot(right)
+	if v < pole_slip_speed * push:
+		state.linear_velocity += right * minf(pole_slip_speed * push - v, 40.0 * state.step)
+	if _pole_front:   # die Nase schwenkt mit vom Baum weg
+		var turn := -_pole_side * (-1.0 if _reversing else 1.0) * 0.6 * push
+		var w := state.angular_velocity.y
+		if (turn - w) * signf(turn) > 0.0:
+			state.angular_velocity.y = move_toward(w, turn, 12.0 * state.step)
+
+
+## Derselbe Baum noch einmal beim Rangieren: kein neuer Schaden.
+func _is_rehit(p: Vector3, impact: float) -> bool:
+	var again := _phys_time - _hit_time < pole_rehit_time and p.distance_to(_hit_pos) < 3.0 and impact < pole_rehit_speed
+	if not again and impact > damage_min_impact:
+		_hit_pos = p
+		_hit_time = _phys_time
+	return again
 
 
 ## Unelastischer Kontakt mit festen Hindernissen: Abprallen begrenzen und Dreh-Kicks
@@ -874,7 +954,8 @@ func _emit_pending_collisions() -> void:
 	_pending_collisions = []
 	for c in list:
 		if is_instance_valid(c[0]):
-			_damage_from_impact(to_local(c[1]), float(c[3]), soft_damage_factor if (c[0] as Node).has_meta("soft") else 1.0)
+			if not _is_rehit(c[1], float(c[3])):
+				_damage_from_impact(to_local(c[1]), float(c[3]), soft_damage_factor if (c[0] as Node).has_meta("soft") else 1.0)
 			collided.emit(c[0], c[1], c[2], c[3])
 
 
@@ -1178,7 +1259,89 @@ func _restore_body_visuals() -> void:
 	_lamps_out.clear()
 
 
+## Scheinwerfer für Regen, Nebel und Sturm. Kaputte Zusatzlampen kosten Licht.
+const LIGHT_ENERGY := 7.0
+var _lights: Node3D
+var _light_strength := 1.0
+var _beams: Array[SpotLight3D] = []
+
+
+func set_lights(on: bool, strength := 1.0) -> void:
+	_light_strength = strength
+	if on == (_lights != null):
+		return
+	if not on:
+		_lights.queue_free()
+		_lights = null
+		_beams.clear()
+		return
+	_lights = Node3D.new()
+	_lights.name = "Lights"
+	$Visual.add_child(_lights)
+	# Fernlicht schmal und weit, Zusatzlampen breit auf den Straßenrand
+	for e: Array in [[Vector3(-0.45, 0.05, -2.0), 19.0, 110.0, 1.0], [Vector3(0.45, 0.05, -2.0), 19.0, 110.0, 1.0],
+			[Vector3(0.0, 0.3, -1.95), 58.0, 45.0, 0.45]]:
+		var s := SpotLight3D.new()
+		s.position = e[0]
+		s.rotation_degrees = Vector3(0.5 if float(e[3]) == 1.0 else -4.0, -4.0 * signf(s.position.x), 0.0)
+		s.spot_angle = e[1]
+		s.spot_range = e[2]
+		s.spot_attenuation = 0.35
+		s.spot_angle_attenuation = 0.8
+		s.light_color = Color(1.0, 0.90, 0.68)
+		s.light_specular = 0.3
+		s.set_meta("share", e[3])
+		_lights.add_child(s)
+		_beams.append(s)
+		if float(e[3]) == 1.0:
+			_lights.add_child(_light_cone(e[0]))
+	var tail := OmniLight3D.new()
+	tail.position = Vector3(0.0, -0.1, 3.1)
+	tail.omni_range = 3.0
+	tail.light_energy = 0.25
+	tail.light_color = Color(1.0, 0.12, 0.08)
+	_lights.add_child(tail)
+	_update_lights()
+
+
+func _update_lights() -> void:
+	for s in _beams:
+		s.light_energy = LIGHT_ENERGY * _light_strength * float(s.get_meta("share")) * (1.0 - 0.2 * _lamps_out.size())
+
+
+## Sichtbarer Lichtkegel in der trüben Luft
+func _light_cone(at: Vector3) -> MeshInstance3D:
+	var c := CylinderMesh.new()
+	c.top_radius = 0.09
+	c.bottom_radius = 2.4
+	c.height = 13.0
+	c.radial_segments = 12
+	c.rings = 1
+	c.cap_top = false
+	c.cap_bottom = false
+	var img := Image.create(1, 16, false, Image.FORMAT_RGBA8)
+	for y in 16:
+		img.set_pixel(0, y, Color(1.0, 0.92, 0.72, 0.07 * pow(1.0 - y / 15.0, 1.5)))
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.disable_fog = true
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.uv1_scale = Vector3(1.0, 2.0, 1.0)   # der Mantel nutzt nur die obere Hälfte der Textur
+	m.texture_repeat = false
+	c.material = m
+	var mi := MeshInstance3D.new()
+	mi.mesh = c
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.basis = Basis(Vector3.RIGHT, deg_to_rad(86.5))
+	mi.position = at + mi.basis * Vector3(0.0, -6.5, 0.0)
+	return mi
+
+
 func _update_damage_visuals() -> void:
+	_update_lights()
 	if _crack_node:
 		_crack_node.visible = float(damage["body"]) >= 0.5
 	if _smoke:
@@ -1220,6 +1383,9 @@ func reset_to(t: Transform3D) -> void:
 	_reversing = false
 	_reverse_timer = 0.0
 	_shift_timer = 0.0
+	drift_kick = 0.0
+	_pole_time = -10.0
+	_hit_time = -100.0
 	_prev_lin_vel = Vector3.ZERO
 	_prev_ang_vel = Vector3.ZERO
 	_contacts_prev = {}
@@ -1297,6 +1463,8 @@ func _update_drivetrain(delta: float, fwd_speed: float, drive_input: float) -> f
 	boost = move_toward(boost, boost_target, rate * delta)
 
 	var torque := max_torque * _sample_torque(engine_rpm) * lerpf(1.0 - turbo_share, 1.0, boost) * drive_input
+	if drift_kick > 0.0:
+		torque *= 1.0 + drift_kick_torque
 	# Motorschaden: weniger Leistung, unter Last kurze Zuendaussetzer
 	torque *= 1.0 - engine_power_loss * eng_dmg
 	is_misfiring = false
@@ -1372,7 +1540,7 @@ func _blend_surface(w: Wheel, old_surface: String, road: bool, moved: float) -> 
 		return
 	var k := smoothstep(0.0, 1.0, w.blend)
 	var mixed := {}
-	for key: String in ["grip", "rolling", "drag", "peak_slip", "tail", "peak_slip_rear", "tail_rear", "power_slide"]:
+	for key: String in ["grip", "brake", "rolling", "drag", "peak_slip", "tail", "peak_slip_rear", "tail_rear", "power_slide"]:
 		mixed[key] = lerpf(_surface_value(w.blend_from, key), _surface_value(target, key), k)
 	w.params = mixed
 
@@ -1380,6 +1548,7 @@ func _blend_surface(w: Wheel, old_surface: String, road: bool, moved: float) -> 
 func _surface_value(s: Dictionary, key: String) -> float:
 	match key:
 		"grip": return float(s.get(key, 1.0))
+		"brake": return float(s.get(key, brake_grip_limit))
 		"rolling": return float(s.get(key, 0.015))
 		"drag", "power_slide": return float(s.get(key, 0.0))
 		"peak_slip": return float(s.get(key, 8.0))

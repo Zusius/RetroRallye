@@ -79,6 +79,13 @@ void fragment() {
 		c = ground(pos.xz, max(s.rg / max(s.b, 0.01), vec2(snow_cover * 1.1, 0.0)), mix(grain, patches, 0.45)) * UV2.x;
 		c = mix(c, to_linear(COLOR.rgb) * texture(far_grain, pos.xz / 12.0).rgb, COLOR.a);
 	}
+	// In der Ferne werden die Pixel der Fahrbahn zu Rauschen: dort ruhiger und auf Schnee
+	// dunkler als das Feld daneben, damit man sieht, wo die Straße hinführt
+	if (road) {
+		float away = smoothstep(18.0, 80.0, -VERTEX.z);
+		vec3 calm = mix(c * 0.8, mix(c, vec3(0.12, 0.15, 0.21), 0.75), clamp(COLOR.r, 0.0, 1.0));
+		c = mix(c, calm, away);
+	}
 	ROUGHNESS = 1.0;
 	if (wet > 0.0) {
 		c *= mix(1.0, road ? 0.66 : 0.80, wet);

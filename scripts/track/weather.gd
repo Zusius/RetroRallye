@@ -6,12 +6,12 @@ const SynthUtil := preload("res://scripts/audio/synth_util.gd")
 const LOOK := {
 	"sommer": {"top": Color(0.24, 0.47, 0.80), "horizon": Color(0.74, 0.84, 0.92), "fog": Color(0.70, 0.80, 0.89),
 		"density": 0.50, "far": 2800.0, "sun": Color(1.0, 0.93, 0.80), "energy": 1.25, "ambient": 1.0},
-	"regen": {"top": Color(0.33, 0.37, 0.42), "horizon": Color(0.55, 0.59, 0.62), "fog": Color(0.53, 0.57, 0.60),
+	"regen": {"top": Color(0.22, 0.25, 0.30), "horizon": Color(0.40, 0.44, 0.48), "fog": Color(0.38, 0.42, 0.46),
 		"density": 0.88, "far": 1300.0, "sun": Color(0.80, 0.86, 0.95), "energy": 0.40, "ambient": 1.05},
-	"nebel": {"top": Color(0.66, 0.69, 0.71), "horizon": Color(0.66, 0.69, 0.71), "fog": Color(0.66, 0.69, 0.71),
-		"density": 1.0, "near": 4.0, "far": 58.0, "sun": Color(0.90, 0.93, 0.95), "energy": 0.22, "ambient": 0.95},
-	"sturm": {"top": Color(0.70, 0.74, 0.80), "horizon": Color(0.70, 0.74, 0.80), "fog": Color(0.70, 0.74, 0.80),
-		"density": 1.0, "near": 3.0, "far": 66.0, "sun": Color(0.86, 0.90, 1.0), "energy": 0.32, "ambient": 0.95},
+	"nebel": {"top": Color(0.25, 0.28, 0.31), "horizon": Color(0.25, 0.28, 0.31), "fog": Color(0.25, 0.28, 0.31),
+		"density": 1.0, "near": 4.0, "far": 58.0, "sun": Color(0.90, 0.93, 0.95), "energy": 0.10, "ambient": 0.9},
+	"sturm": {"top": Color(0.24, 0.28, 0.36), "horizon": Color(0.24, 0.28, 0.36), "fog": Color(0.24, 0.28, 0.36),
+		"density": 1.0, "near": 3.0, "far": 66.0, "sun": Color(0.86, 0.90, 1.0), "energy": 0.10, "ambient": 0.8},
 }
 
 var condition := "winter"
@@ -67,7 +67,7 @@ func _build_rain() -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.80, 0.87, 0.94, 0.38)
+	m.albedo_color = Color(0.70, 0.77, 0.85, 0.34)
 	# Tropfen direkt vor der Kamera ausblenden, sie wären dicke Balken
 	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
 	m.distance_fade_min_distance = 2.5
@@ -154,7 +154,7 @@ func _build_storm() -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.97, 0.98, 1.0, 0.9)
+	m.albedo_color = Color(0.66, 0.71, 0.80, 0.85)
 	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
 	m.distance_fade_min_distance = 1.5
 	m.distance_fade_max_distance = 3.5

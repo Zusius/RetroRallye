@@ -11,7 +11,7 @@ Engine: Godot 4.8, GDScript. Konvention: Fahrzeug-Vorwärts = **-Z**, oben = +Y,
 | Physik-Ticks | 120/s (`_physics_process` läuft mit delta ≈ 1/120) |
 | Renderer | Forward+ |
 | Basis-Canvas | 960x540, Stretch `canvas_items`, Aspect `keep`, Fenster 1280x720 |
-| Interne 3D-Auflösung | 480x270 (SubViewportContainer `stretch_shrink = 2`), Nearest-Filter |
+| Interne 3D-Auflösung | wählbar, Standard 640x360 (`Settings.apply_video()` setzt Größe und Skalierung von `GameView`), Nearest-Filter |
 
 ## Szenenbaum `main.tscn`
 
@@ -205,7 +205,8 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `Rally.driving` = diese Fahrt gehört zur Rallye. Dann: kein Neustart, kein Ghost, kein Eintrag bei der Zeitjagd, `best_ticks()` liefert die Etappenzeit der besten Rallye.
 - `Rally.on_stage` steht ab der Startlinie in der Datei; wird sie so geladen, ist die Rallye verworfen.
 - Schaden: `Car.get_damage_state()` / `set_damage_state()` (JSON-tauglich, samt Dellen).
-- Zufahrt zum Service: Etappe `"service"` in `Stages.DATA` (nicht in `ORDER`) mit `service_at` = Mitte der Box. `track.service_park` (`service_park.gd`) ist nur dort gesetzt: keine Start-/Ziellinie, kein Beifahrer, HUD zeigt den Weg. `holds(car)` = steht in der Box, dann öffnet `main.gd` (`_arrive_at_service`) die Service-Seite.
+- Service: `Stages.with_service = true` hängt in `get_def()` hinter das Ziel ein gerades Stück Straße (`finish_at`, `service_at`). `track.service_park` ist nur dann gesetzt. `holds(car)` = steht in der Box, dann öffnet `main.gd` (`_arrive_at_service`) die Service-Seite. Steht beim Laden noch ein Service an, setzt `start_stage()` das Auto direkt ins Zelt.
+- Reparatur: Plan = Teil -> Minuten. `Rally.repair()` und `finish_service()` speichern sofort, `service_show.gd` zeigt danach nur die Szene (`part_done`, `finished`, `skip()`). `service_ms` bleibt als Feld bestehen (immer 0), weil Bestenliste und Server es kennen.
 - Ablauf in `main.gd` (`_on_rally_leg`, `_on_run_finished`, `_show_standing`), Seiten `RALLY`, `STANDING`, `SERVICE` in `main_menu.gd`. Eintrag in der Bestenliste mit `legs` und `service_ms`.
 
 ## Daily
@@ -241,3 +242,12 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `surface.gdshader`: Untergründe laufen auf Fahrbahn und Boden pixelweise ineinander aus (`SURFACE_BLEND` m vor und hinter dem Wechsel). Reine Optik; `current_surface` und Geräusche wechseln am Körper (`metadata/surface`). Der Grip jedes Rads gleicht sich über `surface_blend_length` (12 m, `car.gd`) an, aber nur beim Wechsel zwischen Fahrbahnkörpern (`metadata/road`); neben der Strecke gilt er sofort.
 - Bergab-Etappen: `start_height` = Höhe am Start (sonst 0).
 - Menü: Signal `start_requested(stage_id, condition)`, `boards` = Bestenlisten je `run_id`.
+
+## Drift, Licht, Bild und Ton
+
+- `scripts/core/drift_score.gd` (Gruppe `drift_score`): `running`, `total`, `best`; setzt am Ende eines sauberen Drifts `car.drift_kick` (Sekunden Schub, `drift_kick_torque`). Rekorde je `run_id` in `user://drift.cfg`.
+- `car.gd`: `slide_push`/`slide_turn` ziehen das Auto quer mit Gas zur Nase; Schlüssel `brake` in `surfaces` = Anteil des Grips für die Fußbremse. `front_grip_factor` nicht über 1,05: ab 1,1 bricht das Heck beim Lupfen über 90 km/h aus.
+- Baum, Mast, Schild (`bendable`): `_slip_past_pole()` schiebt das langsame Auto mit Gas daran vorbei, `_is_rehit()` verhindert neuen Schaden an derselben Stelle.
+- `car.set_lights(on, strength)`: Scheinwerfer, eingeschaltet von `main.gd` bei Regen, Nebel und Sturm.
+- `Settings.set_background()` schaltet den Ton ab, wenn das Fenster nicht im Vordergrund ist. F11 wechselt Fenster/Vollbild.
+- `haptics.gd` sendet nur bei Änderungen und höchstens alle `SEND_MIN` Sekunden, damit beim Abreißen der Verbindung keine Pakete offen sind.

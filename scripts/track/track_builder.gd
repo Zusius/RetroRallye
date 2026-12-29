@@ -87,7 +87,7 @@ var run_id := ""                         ## Kennung für Bestenliste und Ghosts
 var snowy := true
 var _land: Landscape
 var start_dist := START_DIST
-var service_park: ServicePark = null       ## nur auf der Zufahrt zum Service
+var service_park: ServicePark = null       ## nur in der Rallye vor einem Service
 var finish_dist := 0.0
 
 var _flat_curve: Curve3D
@@ -277,8 +277,7 @@ func build() -> void:
 	service_park = null
 	if def.has("service_at"):
 		_build_service_park()
-	else:
-		_build_banners()
+	_build_banners()
 	_build_spectator_zones()
 	_build_hay_bales()
 	var snow := _snow_ranges()
@@ -349,7 +348,7 @@ func _compute_centerline() -> void:
 		kd.append(d)
 		kh.append(seg[3])
 	total_length = d
-	finish_dist = total_length - FINISH_BEFORE_END
+	finish_dist = float(def.get("finish_at", total_length - FINISH_BEFORE_END))
 
 	for i in flat.size():
 		dists.append(dl[i])
@@ -475,7 +474,7 @@ func _use_stub(k: int) -> void:
 	_stub_forward = _stubs[k].forward
 
 
-## Zufahrt zum Service: Zelt mit Mannschaft, davor ein Tor. Keine Start- und Ziellinie.
+## Serviceplatz hinter dem Ziel: Zelt mit Mannschaft, davor ein Tor.
 func _build_service_park() -> void:
 	service_park = ServicePark.new()
 	service_park.name = "ServicePark"
@@ -483,10 +482,11 @@ func _build_service_park() -> void:
 	_gen.add_child(service_park)
 	service_park.build(self)
 	_gate(float(def.service_at) - 45.0, "SERVICE", false)
-	for n in ["StartLine", "FinishLine"]:
-		var area := get_node_or_null(n) as Area3D
-		if area:
-			area.position.y -= 1000.0
+
+
+## Rund ums Teamzelt bleibt der Straßenrand frei.
+func _in_park(d: float) -> bool:
+	return def.has("service_at") and absf(d - float(def.service_at)) < 18.0
 
 
 func _build_finish_bale() -> void:
@@ -1454,11 +1454,10 @@ func _spectator_tex(variant: int, arms_up: bool) -> ImageTexture:
 
 func _build_spectator_zones() -> void:
 	# [Lauflänge Mitte, Länge, Seite (0 = beide)]
-	var zones := [] if service_park else [[start_dist + 6.0, 34.0, 0]]
+	var zones := [[start_dist + 6.0, 34.0, 0]]
 	for e: Array in def.spectators:
 		zones.append([segment_start[int(e[0])] + float(e[1]), e[2], e[3]])
-	if not service_park:
-		zones.append([finish_dist - 6.0, 34.0, 0])
+	zones.append([finish_dist - 6.0, 34.0, 0])
 	var textures: Array[ImageTexture] = []
 	for v in 12:
 		textures.append(_spectator_tex(v % 6 + (v / 6) * 1, v % 2 == 1))
@@ -1690,6 +1689,10 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 	post_mesh.radial_segments = 6
 	post_mesh.rings = 1
 	post_mesh.material = _mats["delineator"]
+	# Schneestange obenauf: im Weiß sieht man den Straßenverlauf sonst erst spät
+	var snow_pole := BoxMesh.new()
+	snow_pole.size = Vector3(0.09, 1.5, 0.09)
+	snow_pole.material = _mat(_tex_noise(8, Color(0.93, 0.27, 0.08), 0.03, 99))
 	var post_shape := CylinderShape3D.new()
 	post_shape.radius = 0.06
 	post_shape.height = 1.0
@@ -1697,7 +1700,7 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 	while d < sr.y - DIRTY_LENGTH:
 		var i := _index_at(d)
 		for side: float in [-1.0, 1.0]:
-			if side == HANG_SIDE and d > rail_a - 4.0 and d < rail_b + 4.0:
+			if _in_park(d) or (side == HANG_SIDE and d > rail_a - 4.0 and d < rail_b + 4.0):
 				continue   # dort steht die Leitplanke
 			if _on_rail(d, side):
 				continue
@@ -1705,7 +1708,12 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 			if not _free_spot(p, 1.5):
 				continue
 			p.y = terrain_height_at(p.x, p.z)
-			_add_knockable(root, "Leitpfosten", post_mesh, post_shape, p + Vector3.UP * 0.505, 0.06)
+			var post := _add_knockable(root, "Leitpfosten", post_mesh, post_shape, p + Vector3.UP * 0.505, 0.06)
+			if snowy:
+				var stick := MeshInstance3D.new()
+				stick.mesh = snow_pole
+				stick.position.y = 0.95
+				post.add_child(stick)
 			furniture_positions.append(p)
 			_reserved.append(p)
 		d += 25.0
@@ -1792,7 +1800,7 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 	while d < minf(sr.y - 10.0, def.get("masts_to", INF)):
 		var i := _index_at(d)
 		var p := _point_at(d) + _right_at(i) * -HANG_SIDE * (half_widths[i] + SHOULDER + FLAT_BEYOND + 2.5)
-		if _free_spot(p, 2.5):
+		if not _in_park(d) and _free_spot(p, 2.5):
 			p.y = terrain_height_at(p.x, p.z) - 0.2
 			var f := Vector3(forwards[i].x, 0.0, forwards[i].z).normalized()
 			var b := Basis.looking_at(f, Vector3.UP)

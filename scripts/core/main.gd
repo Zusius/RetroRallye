@@ -7,7 +7,8 @@ extends Node
 ## - reset_car kurz  -> zurueck auf die Strecke (+5 s Strafe im Lauf, Schaden bleibt);
 ##   vor dem Start ohne Strafe auf den Spawn.
 ## - reset_car 1 s halten oder restart_stage -> Neustart der Etappe.
-## - Rallye (rally.gd): kein Neustart, Schaden bleibt, nach dem Ziel Zwischenstand und Service.
+## - Rallye (rally.gd): kein Neustart, Schaden bleibt, nach dem Ziel Zwischenstand. Vor einem
+##   Service rollt man hinter dem Ziel direkt weiter ins Teamzelt.
 ## - Hauptmenue (Auto steht als Kulisse im Wald) und Pause, siehe main_menu.gd.
 ## Einziger Knoten, der reset_car/restart_stage auswertet (siehe CONTRACTS.md).
 
@@ -20,6 +21,8 @@ const Stages := preload("res://scripts/track/stages.gd")
 const Rally := preload("res://scripts/core/rally.gd")
 const Online := preload("res://scripts/save/online.gd")
 const Daily := preload("res://scripts/track/daily.gd")
+const ServiceShow := preload("res://scripts/track/service_show.gd")
+const DriftScore := preload("res://scripts/core/drift_score.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
 
@@ -55,6 +58,7 @@ var _sample_accum := 0.0
 var _menu: MainMenu
 var _menu_cam: Camera3D
 var _menu_t := 0.0
+var _show: ServiceShow            ## Reparatur läuft
 var _in_main_menu := false
 var _rally_view := -1.0        ## Restzeit bis zum Zwischenstand, < 0 = aus
 var _first_try := false          ## dieser Lauf ist der erste Versuch auf der Tagesstrecke
@@ -78,6 +82,11 @@ func _ready() -> void:
 		var splash: Node3D = preload("res://scripts/car/splash.gd").new()
 		splash.name = "Splash"
 		_car().add_child(splash)
+		_car().set_lights(Stages.condition in ["regen", "nebel", "sturm"],
+			1.0 if Stages.condition == "sturm" else 1.9)   # nasser Asphalt schluckt Licht
+	var drift := DriftScore.new()
+	drift.name = "DriftScore"
+	add_child(drift)
 	_setup_menu()
 	if not Stages.autostart:
 		Rally.load_state()
@@ -107,7 +116,8 @@ func _add_optional_scene(path: String, node_name: String) -> void:
 
 func _process(delta: float) -> void:
 	if _in_main_menu:
-		_update_menu_camera(delta)
+		if not is_instance_valid(_show):
+			_update_menu_camera(delta)
 		return
 	if _rally_view >= 0.0:
 		_rally_view -= delta
@@ -193,7 +203,7 @@ func reset_to_track() -> void:
 		return
 	var timer := get_tree().get_first_node_in_group("stage_timer")
 	var timer_state := int(timer.get("state")) if timer and "state" in timer else -1
-	if timer_state == StageTimer.State.READY and _service_park() == null:
+	if timer_state == StageTimer.State.READY:
 		var spawn := get_tree().get_first_node_in_group("spawn_point") as Node3D
 		if spawn:
 			car.reset_to(_settled(spawn.global_transform))
@@ -241,7 +251,7 @@ func open_main_menu() -> void:
 		ghosts.leaderboard.drop_ghosts(old)
 		_menu.boards[Rally.RUN] = ghosts.leaderboard.get_entries(Rally.RUN)
 		Rally.best = ghosts.leaderboard.best_entry(Rally.RUN)
-		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition) if Stages.current != "service" else Rally.RUN
+		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition) 
 	Online.of(get_tree()).flush()
 	_menu_t = 0.0
 	_update_menu_camera(0.0)
@@ -250,6 +260,11 @@ func open_main_menu() -> void:
 
 
 func start_stage() -> void:
+	if Rally.driving and Rally.service_due and _service_park():
+		restart_stage()   # später weitergefahren: das Auto steht schon im Zelt
+		get_tree().paused = false
+		_arrive_at_service(_service_park())
+		return
 	_menu.close()
 	get_tree().paused = false
 	_set_driving(true)
@@ -264,8 +279,8 @@ func _on_stage_chosen(id: String, condition: String) -> void:
 
 
 ## Andere Etappe: Szene neu laden, vorher ein Bild lang das Ladebild zeigen.
-func _load_stage(id: String, condition: String, sub: String) -> void:
-	if id == Stages.current and condition == Stages.condition:
+func _load_stage(id: String, condition: String, sub: String, with_service := false) -> void:
+	if id == Stages.current and condition == Stages.condition and with_service == (_service_park() != null):
 		start_stage()
 		return
 	_menu.show_loading(Stages.title(id), sub)
@@ -273,21 +288,23 @@ func _load_stage(id: String, condition: String, sub: String) -> void:
 		await get_tree().process_frame
 	Stages.current = id
 	Stages.condition = condition
+	Stages.with_service = with_service
 	Stages.autostart = true
 	get_tree().reload_current_scene()
 
 
 # --- Rallye -----------------------------------------------------------------
 
-## Nächster Abschnitt der Rallye: erst zum Service, falls einer ansteht, sonst die Etappe.
+## Nächster Abschnitt der Rallye. Steht noch ein Service an, geht es dort im Zelt weiter.
 func _on_rally_leg() -> void:
 	Rally.driving = true
 	if Rally.service_due:
-		_load_stage("service", Rally.service_condition(), "SCHADEN REPARIEREN")
+		Rally.leg = Rally.legs.size() - 1
+		_load_stage(Rally.LEGS[Rally.leg][0], Rally.LEGS[Rally.leg][1], "SERVICE", true)
 		return
 	Rally.leg = Rally.legs.size()
 	_load_stage(Rally.leg_id(), Rally.leg_condition(),
-		"ETAPPE %d/%d  %s" % [Rally.leg + 1, Rally.LEGS.size(), Rally.leg_condition().to_upper()])
+		"ETAPPE %d/%d  %s" % [Rally.leg + 1, Rally.LEGS.size(), Rally.leg_condition().to_upper()], Rally.service_after(Rally.leg))
 
 
 func _on_run_started() -> void:
@@ -319,7 +336,8 @@ func _on_run_finished() -> void:
 			Online.of(get_tree()).submit(Rally.RUN, entry)
 		Rally.active = false
 		DirAccess.remove_absolute(Rally.path)
-	_rally_view = RALLY_FINISH_VIEW
+	if not Rally.service_due:   # sonst erst ins Zelt, der Zwischenstand kommt nach der Reparatur
+		_rally_view = RALLY_FINISH_VIEW
 
 
 func _service_park() -> Node3D:
@@ -336,11 +354,40 @@ func _arrive_at_service(park: Node3D) -> void:
 	xf.origin += xf.basis.y * reset_height
 	car.reset_to(_settled(xf))
 	park.set_working(true)
+	car.set_lights(false)   # Licht aus, sonst blendet es die Mannschaft
 	_set_driving(false)
 	_menu_t = 0.0
 	_update_menu_camera(0.0)
 	_menu_cam.make_current()
 	_menu.open(MainMenu.Page.SERVICE)
+
+
+## Minuten sind verteilt: Reparatur zeigen, dann der Zwischenstand. Gespeichert wird sofort.
+func _on_service(plan: Dictionary) -> void:
+	var states := {}
+	for p: String in ServiceShow.SHOTS:
+		if int(plan.get(p, 0)) > 0:
+			Rally.repair(p, plan[p])
+			states[p] = Rally.car_state.duplicate(true)
+	Rally.finish_service()
+	if states.is_empty():
+		_show_standing()
+		return
+	var car := _car()
+	var park := _service_park()
+	_show = ServiceShow.new()
+	park.add_child(_show)
+	_show.position = Vector3.UP * reset_height
+	_show.part_done.connect(func(p: String) -> void: car.set_damage_state(states[p]))
+	_show.finished.connect(func() -> void:
+		car.set_damage_state(Rally.car_state)
+		park.set_working(false)
+		_show.queue_free()
+		_menu_t = 0.0
+		_show_standing(), CONNECT_ONE_SHOT)
+	_show.begin(car, park, _menu_cam, plan)
+	_menu.work = _show
+	_menu.open(MainMenu.Page.WORK)
 
 
 func _show_standing() -> void:
@@ -358,6 +405,8 @@ func _setup_menu() -> void:
 	add_child(_menu)
 	_menu.start_requested.connect(_on_stage_chosen)
 	_menu.rally_leg_requested.connect(_on_rally_leg)
+	_menu.service_requested.connect(_on_service)
+	_menu.video_changed.connect(_apply_video)
 	_menu.restart_requested.connect(start_stage)
 	_menu.resume_requested.connect(_resume)
 	_menu.menu_requested.connect(open_main_menu)
@@ -367,6 +416,8 @@ func _setup_menu() -> void:
 	_menu.name_changed.connect(_apply_name)
 	_apply_name()
 	_apply_assists()
+	_apply_video()
+	Input.joy_connection_changed.connect(_on_joy_changed)
 	_menu_cam = Camera3D.new()
 	_menu_cam.name = "MenuCamera"
 	_menu_cam.fov = 56.0
@@ -399,15 +450,14 @@ func _set_driving(on: bool) -> void:
 		car.input_brake = 0.0
 		car.input_steer = 0.0
 		car.input_handbrake = 0.0 if on else 1.0
-	var notes := on and _service_park() == null   # auf der Zufahrt zum Service schweigt der Beifahrer
 	for path in ["HUDLayer", "CoDriver/NotesLayer", "GhostSystem/LeaderboardLayer"]:
 		var l := get_node_or_null(path) as CanvasLayer
 		if l:
-			l.visible = notes if path.begins_with("CoDriver") else on
+			l.visible = on
 	for n in ["CoDriver", "GhostSystem"]:
 		var node := get_node_or_null(n)
 		if node:
-			node.process_mode = Node.PROCESS_MODE_INHERIT if (notes if n == "CoDriver" else on) else Node.PROCESS_MODE_DISABLED
+			node.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 
 
 ## Schraeg von vorn, Auto rechts im Bild, langsam schwebend.
@@ -433,6 +483,35 @@ func _apply_name() -> void:
 func _apply_assists() -> void:
 	if _car():
 		_car().set_assists(_menu.settings.assist("steering"), _menu.settings.assist("traction"))
+
+
+func _apply_video() -> void:
+	_menu.settings.apply_video(get_window(), get_node("GameView"))
+
+
+## F11: zwischen Fenster und Vollbild wechseln
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_pressed() and not event.is_echo() and (event as InputEventKey).keycode == KEY_F11:
+		_menu.settings.video.window = 0 if _menu.settings.video.window > 0 else 1
+		_menu.settings.save()
+		_apply_video()
+
+
+## Nicht im Vordergrund: kein Ton
+func _notification(what: int) -> void:
+	if _menu == null:
+		return
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_menu.settings.set_background(true)
+	elif what == NOTIFICATION_WM_WINDOW_FOCUS_IN or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_menu.settings.set_background(false)
+
+
+## Controller weg, während man damit fährt: Pause statt ungebremst in den Baum.
+func _on_joy_changed(_device: int, connected: bool) -> void:
+	if connected or _in_main_menu or get_tree().paused or _car() == null or _car().is_on_keyboard():
+		return
+	_open_pause()
 
 
 ## Hoerprobe: Der Beifahrer ist im Menue sonst still.
