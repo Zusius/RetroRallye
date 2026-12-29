@@ -68,7 +68,9 @@ Zu rutschig? Unter Optionen, Fahrhilfen die Lenkhilfe auf Mittel stellen.
 ONLINE-BESTENLISTE (FREIWILLIG)
 -------------------------------
 Mitmachen: Hauptmenü, Optionen, Online, Neues Konto. Danach gehen neue
-Bestzeiten von selbst raus. Die Liste steht unter Bestenliste, Online.
+Bestzeiten von selbst raus. Die Bestenliste im Hauptmenü zeigt dann zuerst
+alle Fahrer, "Zu Lokal" schaltet auf deine eigenen Zeiten um.
+Links/rechts wechselt die Strecke, hoch/runter das Wetter.
 
 Du brauchst nur einen Namen und ein Passwort und bleibst angemeldet.
 Denk dir ein neues Passwort aus, nimm keins von woanders. Vergessen?

@@ -238,7 +238,7 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - Schneesturm: `TrackBuilder._build_drifts()` legt Verwehungen als eigene Körper `RoadDrift…` auf die Fahrbahn (`drifts`), `weather.gd` drückt das Auto mit Böen (`gusts`, nur vom Ort abhängig). Der Beifahrer sagt bei `Stages.HARD` früher an (`main.gd`).
 - Seitliche Treffer an festen Hindernissen schieben das Auto nur waagerecht (`car.gd`, `_soften_obstacle_contact`). Metadatum `soft` am Körper (Heuballen) = weniger Schaden (`soft_damage_factor`), Treffer an der Fahrzeugseite zählen mit `side_damage_factor`.
 - Ziel: `finish_bale.gd` bremst das Auto hinter dem Straßenende über seine Geschwindigkeit ab (kein Kollisionssignal, kein Schaden); das Gelände ist dort bis 26 m eben (`_terrain_height`).
-- Bestenliste im Menü: links/rechts = Strecke, hoch/runter = Wetter (beim Daily: Tage).
+- Bestenliste im Menü: links/rechts = Strecke, hoch/runter = Wetter (beim Daily: Tage). Angemeldete sehen zuerst die Online-Liste, sonst die lokale.
 - Wasser: `TrackBuilder.water_at(global)`; `car.gd` senkt damit den Grip je Rad (`wet_tire_loss`, `wet_tire_dry_length`), `splash.gd` macht Tropfen und Geräusch.
 - Etappenwechsel: `main.gd` setzt `Stages.current` und `Stages.autostart` und lädt die Szene neu; danach startet die Etappe direkt.
 - `landscape.gd`: Gelände in drei Stufen (fein bis 55 m, 10-m-Raster bis 290 m, beide befahrbar; 50-m-Raster mit Bergen nur Kulisse), Wald, Häuser, Streckenrand. Bäume bis 24 m neben der Strecke sind fest.

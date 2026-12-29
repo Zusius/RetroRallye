@@ -430,6 +430,8 @@ func _setup_menu() -> void:
 	_apply_assists()
 	_apply_video()
 	Input.joy_connection_changed.connect(_on_joy_changed)
+	for pad in Input.get_connected_joypads():
+		_log_pad(pad)
 	_menu_cam = Camera3D.new()
 	_menu_cam.name = "MenuCamera"
 	_menu_cam.fov = 56.0
@@ -522,8 +524,15 @@ func _notification(what: int) -> void:
 		_menu.settings.set_background(false)
 
 
+## Fürs Terminal: zeigt, ob das Spiel den Controller sieht und seine Belegung kennt.
+func _log_pad(device: int) -> void:
+	print("Controller %d: %s (%s)" % [device, Input.get_joy_name(device), "Belegung bekannt" if Input.is_joy_known(device) else "Belegung UNBEKANNT"])
+
+
 ## Controller weg, während man damit fährt: Pause statt ungebremst in den Baum.
-func _on_joy_changed(_device: int, connected: bool) -> void:
+func _on_joy_changed(device: int, connected: bool) -> void:
+	if connected:
+		_log_pad(device)
 	if connected or _in_main_menu or get_tree().paused or _car() == null or _car().is_on_keyboard():
 		return
 	_open_pause()

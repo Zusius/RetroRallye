@@ -153,7 +153,7 @@ func _items() -> Array:
 				list.insert(list.size() - 1, "ONLINE")
 			return list
 		Page.BOARD:
-			return ["LOKAL" if _online_view else "ONLINE", "ZURÜCK"] if online.joined() else ["ZURÜCK"]
+			return ["ZU LOKAL" if _online_view else "ZU ONLINE", "ZURÜCK"] if online.joined() else ["ZURÜCK"]
 		Page.ONLINE:
 			return ["PASSWORT", "ABMELDEN", "KONTO LÖSCHEN", "ZURÜCK"] if online.joined() else ["NEUES KONTO", "ANMELDEN", "ZURÜCK"]
 		Page.NAME:
@@ -186,7 +186,7 @@ func _go(p: Page, item := 0) -> void:
 	elif p == Page.NAME:
 		_name = "" if _secret() else (_account if _entry != "" and _account != "" else settings.player)
 	elif p == Page.BOARD:
-		_online_view = _online_view and online.joined()
+		_online_view = online.joined()   # wer angemeldet ist, sieht zuerst alle Fahrer
 		_fetch_in = 0.0
 	if p != Page.ONLINE:
 		_msg = ""
@@ -616,13 +616,11 @@ func _activate() -> void:
 			work.skip()
 		return
 	match item:
-		"ONLINE", "LOKAL":
-			if page == Page.BOARD:
-				_online_view = not _online_view
-				_fetch_in = 0.0
-				_t = 0.0
-			else:
-				_go(Page.ONLINE)
+		"ZU ONLINE", "ZU LOKAL":
+			_online_view = not _online_view
+			_fetch_in = 0.0
+			_t = 0.0
+		"ONLINE": _go(Page.ONLINE)
 		"NEUES KONTO": _ask_for("new_name")
 		"ANMELDEN": _ask_for("login_name")
 		"PASSWORT": _ask_for("change_pw")
@@ -1078,8 +1076,31 @@ func _paint_board(p: PixelCanvas) -> void:
 	var answer: Dictionary = online.boards.get(board_stage, {}) if _online_view else {}
 	var entries: Array = answer.get("entries", []) if _online_view else boards.get(board_stage, [])
 	FlipBoard.case(p, Rect2i(74, 20, 332, 216))
-	p.text("ONLINE" if _online_view else "BESTENLISTE", 84, 28, 2, p.GREEN if _online_view else p.YELLOW)
-	p.text("< " + ("RALLYE" if board_stage == Rally.RUN else Stages.run_title(board_stage)) + " >", 396, 32, 1, p.GREY, false, 2)
+	var title := "ONLINE" if _online_view else "LOKAL"
+	p.text(title, 84, 28, 2, p.GREEN if _online_view else p.YELLOW)
+	p.text("ALLE FAHRER" if _online_view else "NUR DIESER PC", 92 + PixelCanvas.text_width(title, 2), 35, 1, p.GREY)
+	# Oben die Strecke (links/rechts), darunter Wetter oder Tag (hoch/runter)
+	var at: int = Stages.all_runs().find(board_stage)
+	var daily := Daily.is_daily(board_stage)
+	var what := "RALLYE"
+	var which := ""
+	if at >= 0:
+		what = Stages.title(Stages.ORDER[at / Stages.CONDITIONS.size()])
+		which = Stages.CONDITIONS[at % Stages.CONDITIONS.size()].to_upper()
+	elif daily:
+		what = "DAILY"
+		which = Stages.run_title(board_stage)
+	p.text("< " + what + " >", 396, 26, 1, p.WHITE, false, 2)
+	if which != "":
+		p.text(which, 386, 37, 1, p.YELLOW, false, 2)
+		for k in 3:   # Pfeile hoch und runter
+			p.box(391 - k, 36 + k, 1 + 2 * k, 1, p.WHITE)
+			p.box(391 - k, 44 - k, 1 + 2 * k, 1, p.WHITE)
+	var hint := "LINKS/RECHTS: STRECKE"
+	if which != "":
+		hint += "   HOCH/RUNTER: " + ("TAG" if daily else "WETTER")
+	p.box(74, 4, 332, 13, p.INK)
+	p.text(hint, 240, 7, 1, p.WHITE, false, 1)
 	p.text("PL", 84, 50, 1, p.GREY)
 	p.text("NAME", 110, 50, 1, p.GREY)
 	p.text("ZEIT", 226, 50, 1, p.GREY)
@@ -1106,7 +1127,7 @@ func _paint_board(p: PixelCanvas) -> void:
 			info = "NOCH KEINE ZEIT VON DIR" if answer.place == null else "DU: PLATZ %d VON %d" % [answer.place, answer.total]
 		p.box(306, 243, 160, 21, p.INK)
 		p.text(info, 386, 250, 1, p.WHITE, false, 1)
-	elif Daily.is_daily(board_stage):
+	elif daily:
 		p.box(306, 243, 160, 21, p.INK)
 		p.text("1. VERSUCH " + Daily.first_text(board_stage), 386, 250, 1, p.WHITE, false, 1)
 	for i in _items().size():
