@@ -51,6 +51,13 @@ const ROWS := 10
 const SLIDER_X := 16
 const SLIDER_STEP := 11
 const ASSIST_STEP := 32
+## Eingaben fürs Online-Konto: Titel und Hinweis
+const ENTRIES := {
+	"new_name": ["NUTZERNAME", ""], "login_name": ["NUTZERNAME", ""],
+	"new_pw": ["PASSWORT", "NEU AUSDENKEN, AB 8 ZEICHEN"], "change_pw": ["PASSWORT", "NEU AUSDENKEN, AB 8 ZEICHEN"],
+	"new_pw2": ["NOCH EINMAL", "DAMIT KEIN TIPPFEHLER DRIN IST"], "change_pw2": ["NOCH EINMAL", "DAMIT KEIN TIPPFEHLER DRIN IST"],
+	"login_pw": ["PASSWORT", "GROSS ODER KLEIN IST EGAL"],
+}
 const NAME_COLS := 8           ## Buchstabenfeld, darunter LEER, LÖSCHEN, FERTIG
 
 var settings: Settings
@@ -61,7 +68,9 @@ var cond: String = Stages.condition         ## auf der Streckenseite gewählter 
 var board_stage: String = Stages.current   ## in der Bestenliste gezeigte Etappe
 var rally_place := -1                      ## Platz der gerade beendeten Rallye, 0 = nicht in der Liste
 var _day := ""                             ## Tagesstrecke auf der Daily-Seite
-var _code_mode := false                    ## Seite NAME nimmt gerade den Code entgegen
+var _entry := ""                           ## was die Seite NAME gerade abfragt, siehe ENTRIES; leer = Spielername
+var _account := ""                         ## Nutzername für das Passwort, das gerade eingegeben wird
+var _password := ""                        ## erste Eingabe, bis sie wiederholt ist
 var _busy := false                         ## wartet auf den Server
 var _msg := ""                             ## Meldung auf den Seiten NAME und ONLINE
 var _online_view := false                  ## Bestenliste zeigt den Server statt der eigenen Zeiten
@@ -139,7 +148,7 @@ func _items() -> Array:
 		Page.BOARD:
 			return ["LOKAL" if _online_view else "ONLINE", "ZURÜCK"] if online.joined() else ["ZURÜCK"]
 		Page.ONLINE:
-			return ["ALLES LÖSCHEN", "ZURÜCK"] if online.joined() else ["MITMACHEN", "CODE EINGEBEN", "ZURÜCK"]
+			return ["PASSWORT", "ABMELDEN", "KONTO LÖSCHEN", "ZURÜCK"] if online.joined() else ["NEUES KONTO", "ANMELDEN", "ZURÜCK"]
 		Page.NAME:
 			return Array(Settings.NAME_CHARS.split("")) + ["LEER", "LÖSCHEN", "FERTIG"]
 		Page.STAGES:
@@ -168,7 +177,7 @@ func _go(p: Page, item := 0) -> void:
 	if p == Page.SERVICE:
 		_repairs = {}
 	elif p == Page.NAME:
-		_name = "" if _code_mode else settings.player
+		_name = "" if _secret() else (_account if _entry != "" and _account != "" else settings.player)
 	elif p == Page.BOARD:
 		_online_view = _online_view and online.joined()
 		_fetch_in = 0.0
@@ -179,7 +188,7 @@ func _go(p: Page, item := 0) -> void:
 	if p == Page.ONLINE and online.lost and not online.joined():
 		_msg = Online.error_text("bad_key")
 	if p == Page.ONLINE and online.joined():
-		sel = 1   # nicht "ALLES LÖSCHEN" vorauswählen
+		sel = 3 if online.has_password else 0   # nichts Endgültiges vorauswählen
 	_t = 0.0
 	_layout()
 
@@ -258,8 +267,8 @@ func _name_move() -> void:
 
 
 func _name_input(event: InputEvent) -> void:
-	if _busy:
-		return
+	if _busy or not event.is_pressed():
+		return   # Loslassen zählt nicht, sonst wäre jede Meldung sofort wieder weg
 	_msg = ""
 	if event is InputEventKey and event.pressed:
 		if event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
@@ -281,23 +290,34 @@ func _name_input(event: InputEvent) -> void:
 			_name_done()
 
 
+func _secret() -> bool:
+	return "_pw" in _entry
+
+
+func _ask_for(entry: String, msg := "") -> void:
+	_entry = entry
+	_go(Page.NAME)
+	_msg = msg
+
+
 func _name_add(c: String) -> void:
-	if _code_mode:
-		if c != "-" and c in Settings.NAME_CHARS and _name.length() < Online.CODE_LENGTH:
+	if _secret():
+		if _name.length() < Online.PASSWORD_MAX and c.unicode_at(0) >= 32 and c.unicode_at(0) != 127:
 			_name += c
 	elif _name.length() < Settings.NAME_MAX and (c in Settings.NAME_CHARS or c == " " and _name != ""):
 		_name += c
 
 
 func _name_done() -> void:
-	if _code_mode:
-		if _name.length() == Online.CODE_LENGTH:
-			_ask_server(online.recover.bind(_name), func() -> void:
-				_take_name(online.player)
-				_leave_name())
+	if _secret():
+		_password_done()
 		return
 	var clean := Settings.clean_name(_name)
 	if clean == "":
+		return
+	if _entry != "":
+		_account = clean
+		_ask_for("new_pw" if _entry == "new_name" else "login_pw")
 		return
 	if online.joined() and clean != online.player:
 		# Online gehört der Name einem allein: erst fragen, dann übernehmen
@@ -309,8 +329,37 @@ func _name_done() -> void:
 	_leave_name()
 
 
-## Server fragen; bei Erfolg weiter mit ok, sonst Meldung anzeigen.
-func _ask_server(what: Callable, ok: Callable) -> void:
+func _password_done() -> void:
+	if _name.length() < Online.PASSWORD_MIN:
+		_msg = "MINDESTENS %d ZEICHEN" % Online.PASSWORD_MIN
+		return
+	var first := _entry.trim_suffix("2")
+	if _entry in ["new_pw", "change_pw"]:
+		_password = _name
+		_ask_for(_entry + "2")
+		return
+	if _entry != "login_pw" and _name != _password:
+		_ask_for(first, "WAR NICHT GLEICH, NOCH MAL")
+		return
+	var what := online.set_password.bind(_name)
+	if _entry == "login_pw":
+		what = online.login.bind(_account, _name)
+	elif _entry == "new_pw2":
+		what = online.join.bind(_account, _name)
+	_ask_server(what, func() -> void:
+		_take_name(online.player)
+		_leave_name(),
+	func(error: String) -> void:
+		if error in ["name_taken", "bad_name"]:
+			_ask_for("new_name", _msg)
+		elif error in ["bad_password", "bad_login"]:
+			_ask_for(first, _msg)
+		elif error == "bad_key":
+			_leave_name())
+
+
+## Server fragen; bei Erfolg weiter mit ok, sonst Meldung anzeigen und failed(error).
+func _ask_server(what: Callable, ok: Callable, failed := Callable()) -> void:
 	_busy = true
 	_msg = "MOMENT..."
 	what.call(func(error: String) -> void:
@@ -318,7 +367,9 @@ func _ask_server(what: Callable, ok: Callable) -> void:
 		_wait_release = true
 		_msg = Online.error_text(error) if error != "" else ""
 		if error == "":
-			ok.call())
+			ok.call()
+		elif failed.is_valid():
+			failed.call(error))
 
 
 func _take_name(clean: String) -> void:
@@ -332,8 +383,11 @@ func _leave_name() -> void:
 	if _asked_first:
 		_asked_first = false
 		_go(_home)
-	elif _code_mode:
-		_code_mode = false
+	elif _entry != "":
+		_entry = ""
+		_name = ""
+		_password = ""
+		_account = ""
 		_go(Page.ONLINE)
 	else:
 		_go(Page.OPTIONS, ITEMS[Page.OPTIONS].find("NAME"))
@@ -501,7 +555,7 @@ func _activate() -> void:
 			_: _name_add(item)
 		return
 	# Rallye wegwerfen erst beim zweiten Druck
-	if item in ["AUFGEBEN", "NEUE RALLYE", "ALLES LÖSCHEN"] and _confirm != item:
+	if item in ["AUFGEBEN", "NEUE RALLYE", "KONTO LÖSCHEN"] and _confirm != item:
 		_confirm = item
 		return
 	if page in [Page.STANDING, Page.SERVICE] and item == _next_label():
@@ -519,12 +573,11 @@ func _activate() -> void:
 				_t = 0.0
 			else:
 				_go(Page.ONLINE)
-		"MITMACHEN":
-			_ask_server(online.join.bind(settings.player), func() -> void: _go(Page.ONLINE))
-		"CODE EINGEBEN":
-			_code_mode = true
-			_go(Page.NAME)
-		"ALLES LÖSCHEN":
+		"NEUES KONTO": _ask_for("new_name")
+		"ANMELDEN": _ask_for("login_name")
+		"PASSWORT": _ask_for("change_pw")
+		"ABMELDEN": _ask_server(online.logout, func() -> void: _go(Page.ONLINE))
+		"KONTO LÖSCHEN":
 			_confirm = ""
 			_ask_server(online.remove, func() -> void: _go(Page.ONLINE))
 		"RALLYE": _go(Page.RALLY)
@@ -715,24 +768,30 @@ func _paint_online(p: PixelCanvas) -> void:
 	var lines := ["VERGLEICH DEINE ZEITEN MIT", "ANDEREN. HOCHGELADEN WERDEN", "DEIN NAME, DEINE BESTZEITEN", "UND DIE GHOSTS DAZU."]
 	if online.joined():
 		p.text(online.player, 16, 48, 2, p.YELLOW)
-		p.text("DEIN CODE", 16, 76, 1, p.GREY)
-		p.text(online.code_text(), 16, 88, 2, p.WHITE)
-		lines = ["SCHREIB IHN AUF! NUR DAMIT", "BEKOMMST DU DEINEN NAMEN AUF", "EINEN NEUEN PC. ZEIG IHN", "NIEMANDEM."]
+		lines = ["DU BLEIBST ANGEMELDET, NEUE", "BESTZEITEN GEHEN VON SELBST", "HOCH."]
+		if not online.has_password:
+			lines = ["LEG EIN PASSWORT FEST, DANN", "KOMMST DU AUCH AN EINEM", "ANDEREN PC AN DEINEN NAMEN.", "DER CODE GILT DANN NICHT MEHR."]
 		if not online.queue.is_empty():
-			p.text("%d ZEITEN WARTEN AUFS HOCHLADEN" % online.queue.size() if online.queue.size() > 1 else "1 ZEIT WARTET AUFS HOCHLADEN", 16, 172, 1, p.ORANGE)
-	else:
-		p.text("DEIN NAME: " + settings.player, 16, 130, 1, p.YELLOW)
-		p.text("ÄNDERN: OPTIONEN, NAME", 16, 142, 1, p.GREY)
+			p.text("%d ZEITEN WARTEN AUFS HOCHLADEN" % online.queue.size() if online.queue.size() > 1 else "1 ZEIT WARTET AUFS HOCHLADEN", 16, 142, 1, p.ORANGE)
 	for n in lines.size():
-		p.text(lines[n], 16, (112 if online.joined() else 48) + n * 12, 1, p.GREY)
+		p.text(lines[n], 16, (76 if online.joined() else 48) + n * 12, 1, p.GREY)
 	p.text(_msg, 16, 160, 1, p.WHITE if _busy else p.RED)
 	for i in _items().size():
 		_item(p, i, _rally_y(i), 170)
 
 
 func _paint_name(p: PixelCanvas) -> void:
-	p.text("DEIN CODE" if _code_mode else "DEIN NAME", 16, 16, 3, p.WHITE)
-	for i in Online.CODE_LENGTH if _code_mode else Settings.NAME_MAX:
+	var head: Array = ENTRIES.get(_entry, ["DEIN NAME", ""])
+	p.text(head[0], 16, 10 if _secret() else 16, 3, p.WHITE)
+	if _secret():
+		p.text(head[1], 16, 35, 1, p.GREY)
+		for i in Online.PASSWORD_MAX:
+			p.box(16 + i * 9, 48, 8, 16, COL_OFF)
+			if i < _name.length():
+				p.box(18 + i * 9, 54, 4, 4, p.YELLOW)
+			elif i == _name.length() and fmod(_t, 0.8) < 0.5:
+				p.box(16 + i * 9, 62, 8, 2, p.YELLOW)
+	for i in 0 if _secret() else Settings.NAME_MAX:
 		var x := 16 + i * 14
 		var here := i == _name.length()
 		p.box(x, 44, 13, 20, COL_OFF)

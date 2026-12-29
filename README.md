@@ -30,7 +30,7 @@ Du brauchst Windows (64 Bit) und eine Grafikkarte mit Vulkan oder DirectX 12. Am
 - **Zeitjagd:** Strecken durch Wald, Moor und Berge, im Winter, Sommer, Regen, Nebel oder Schneesturm
 - **Daily:** jeden Tag eine neue Strecke, für alle dieselbe
 - **Rallye:** sechs Etappen, der Schaden bleibt, dazwischen flickt das Team dein Auto
-- **Online-Bestenliste:** freiwillig, unter Optionen, Online, Mitmachen. Gesendet werden Name, Bestzeiten und gefahrene Spur, ohne Mitmachen nichts. Schreib dir den angezeigten Code auf: Nur damit bekommst du deinen Namen auf einem anderen PC zurück
+- **Online-Bestenliste:** freiwillig, unter Optionen, Online, Neues Konto. Name und Passwort genügen, du bleibst angemeldet. Gesendet werden Name, Bestzeiten und gefahrene Spur, ohne Konto nichts
 
 ![Sechs Tagesstrecken als Karte](docs/bilder/daily.png)
 

@@ -237,7 +237,7 @@ Einstellbar in den Optionen:
 ### 9.2 Online
 
 - **Freiwillig:** Ohne Zutun bleibt alles lokal. Wer mitmacht, schaltet es in den Optionen ein
-- **Name und Code statt Konto:** Der Name gehört dem, der ihn zuerst nimmt. Das Spiel meldet sich danach mit einem geheimen Schlüssel automatisch an. Ein Code zum Aufschreiben holt den Namen auf einen neuen PC. Keine E-Mail, kein Passwort; ohne Code ist ein verlorener Name nicht zu retten. Ein Login über Discord bleibt als spätere Ergänzung möglich
+- **Konto mit Nutzername und Passwort:** Der Name gehört dem, der ihn zuerst nimmt. Einmal anmelden genügt, der PC bleibt angemeldet (bis zu fünf PCs je Name). Keine E-Mail; ein vergessenes Passwort setzt der Betreiber des Servers zurück. Der Code zum Aufschreiben aus Testversion 2 war zu umständlich und ist abgelöst. Ein Login über Discord bleibt als spätere Ergänzung möglich
 - **Gespeichert werden** Name, Bestzeit je Strecke (mit Strafen und H) und der Ghost der besten Zeiten. Jeder kann seine Daten im Spiel löschen
 - **Prüfung:** Der Server rechnet nach, ob Zeit, Strafen und Ghost zusammenpassen (Tempo, Sprünge, gefahrene Länge). Das hält einfache Schummelei ab, keine entschlossenen Fälscher
 - Ohne Verbindung wartet die Bestzeit und wird später nachgereicht. Eine Tagesstrecke kann man nur am Tag selbst einreichen (mit etwas Luft für Zeitzonen)
@@ -280,6 +280,12 @@ Einstellbar in den Optionen:
 | Rendering | Niedrige interne Auflösung, Nearest-Neighbor-Skalierung |
 | Physik | Eigenes, vereinfachtes Fahrzeugmodell auf Basis von Godot-Physik |
 | Speicherung | Lokale JSON-Dateien (Bestzeiten, Ghosts, Einstellungen) |
+
+**Installer und Updates (für das fertige Spiel, bis dahin bleibt es bei der ZIP)**
+- Installer für Windows (Vorschlag: Inno Setup): eigenes Icon, Eintrag im Startmenü, auf Wunsch auf dem Desktop, sauberes Deinstallieren. Installiert nur für den eigenen Nutzer und braucht so keine Administratorrechte
+- Updates: Das Spiel fragt beim Start, ob es eine neuere Version gibt, und zeigt im Hauptmenü „Neue Version“. Ein Druck lädt den neuen Installer, prüft die Datei und startet das Spiel neu. Nie ungefragt und nie während einer Fahrt
+- Zeiten, Einstellungen und Anmeldung liegen außerhalb des Spielordners und bleiben erhalten
+- Offen: Icon entwerfen; ob sich eine Signatur lohnt, damit Windows nicht mehr warnt (kostet Geld)
 
 ## 12. Roadmap
 

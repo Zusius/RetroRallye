@@ -1,9 +1,10 @@
 extends Node
-## Online-Bestenliste: Anmeldung mit Name und Code, Hochladen, Abrufen. Server: server/server.py.
+## Online-Bestenliste: Konto mit Name und Passwort, Hochladen, Abrufen. Server: server/server.py.
 ##
 ## Hängt unter /root und übersteht so den Szenenwechsel (Online.of(tree)). Ohne Adresse in
 ## SERVER_URL ist alles Online ausgeblendet; ohne Anmeldung (key leer) wird nichts gesendet.
-## user://online.json: Name, Schlüssel, Code, eingereichte Bestzeiten.
+## user://online.json: Name, Schlüssel, eingereichte Bestzeiten. Der Schlüssel hält diesen PC
+## angemeldet; das Passwort wird nie gespeichert.
 ## user://online_queue.json: Bestzeiten, die noch hochgeladen werden müssen.
 
 signal submitted(stage: String, place: int, total: int)
@@ -11,13 +12,15 @@ signal board_loaded(stage: String)
 
 const SERVER_URL := "https://rallye.zusius.de"   ## ohne / am Ende; leer = Online ausgeblendet
 const NODE_NAME := "Online"
-const CODE_LENGTH := 12
+const PASSWORD_MIN := 8
+const PASSWORD_MAX := 24            ## so viele Punkte passen auf die Eingabeseite, der Server erlaubt mehr
 const RETRY_SEC := 60.0
 const TIMEOUT_SEC := 12.0
 const MAX_SAMPLES := 30000          ## rund 16 Minuten Fahrt, mehr nimmt der Server nicht an
 const ERROR_TEXTS := {
 	"offline": "KEINE VERBINDUNG", "name_taken": "NAME IST VERGEBEN", "bad_name": "NAME BRAUCHT 2 ZEICHEN",
-	"bad_code": "CODE STIMMT NICHT", "slow_down": "ZU VIELE VERSUCHE", "bad_key": "BITTE NEU MITMACHEN",
+	"bad_login": "NAME ODER PASSWORT FALSCH", "bad_password": "NIMM EIN ANDERES PASSWORT",
+	"slow_down": "ZU VIELE VERSUCHE", "bad_key": "BITTE NEU ANMELDEN",
 }
 
 static var url := SERVER_URL
@@ -26,12 +29,12 @@ static var queue_path := "user://online_queue.json"
 
 var player := ""
 var key := ""
-var code := ""
+var has_password := true            ## false = Konto aus Testversion 2, das noch keins hat
 var _new_key := ""                 ## schon gespeichert, bevor die Anmeldung rausgeht
 var sent := {}                      ## Kennung -> beste eingereichte Zeit in ms
 var queue := {}                     ## Kennung -> Lauf, der noch hoch muss
 var boards := {}                    ## Kennung -> Antwort des Servers, bei Fehler {"error": ...}
-var lost := false                   ## Server kennt den Schlüssel nicht mehr: einmal neu mitmachen
+var lost := false                   ## Server kennt den Schlüssel nicht mehr: neu anmelden
 var _sending := ""
 var _retry := 0.0
 
@@ -61,16 +64,11 @@ func joined() -> bool:
 	return available() and key != ""
 
 
-## "ABCD-EFGH-JKLM"
-func code_text() -> String:
-	return "-".join([code.substr(0, 4), code.substr(4, 4), code.substr(8, 4)])
-
-
 func _init() -> void:
 	var d := _read(path)
 	player = str(d.get("player", ""))
 	key = str(d.get("key", ""))
-	code = str(d.get("code", ""))
+	has_password = d.get("password", key == "") == true
 	_new_key = str(d.get("new_key", ""))
 	if typeof(d.get("sent")) == TYPE_DICTIONARY:
 		sent = d.sent
@@ -86,18 +84,38 @@ func _process(delta: float) -> void:
 
 # --- Anmeldung: done(error) mit "" = geklappt ------------------------------------
 
-func join(done: Callable, player_name: String) -> void:
-	_send(HTTPClient.METHOD_POST, "/v1/register", {"name": player_name, "key": _prepare_key()}, func(status: int, d: Dictionary) -> void:
+func join(done: Callable, player_name: String, password: String) -> void:
+	_send(HTTPClient.METHOD_POST, "/v1/register", {"name": player_name, "password": password, "key": _prepare_key()}, func(status: int, d: Dictionary) -> void:
 		if status == 200:
-			_sign_in(d, str(d.code))
+			_sign_in(d)
 		done.call(_error(status, d)))
 
 
-func recover(done: Callable, typed: String) -> void:
-	_send(HTTPClient.METHOD_POST, "/v1/recover", {"code": typed, "key": _prepare_key()}, func(status: int, d: Dictionary) -> void:
+func login(done: Callable, player_name: String, password: String) -> void:
+	_new_key = ""   # ein alter Versuch kann schon zu einem anderen Namen gehören
+	_send(HTTPClient.METHOD_POST, "/v1/login", {"name": player_name, "password": password, "key": _prepare_key()}, func(status: int, d: Dictionary) -> void:
 		if status == 200:
-			_sign_in(d, typed)
+			_sign_in(d)
 		done.call(_error(status, d)))
+
+
+## Alle anderen PCs müssen sich danach neu anmelden.
+func set_password(done: Callable, password: String) -> void:
+	_send(HTTPClient.METHOD_POST, "/v1/password", {"password": password}, func(status: int, d: Dictionary) -> void:
+		if status == 200:
+			has_password = true
+			_save()
+		elif status == 401:
+			_sign_out_lost()
+		done.call(_error(status, d)))
+
+
+## Meldet nur diesen PC ab. Name und Zeiten bleiben auf dem Server.
+func logout(done: Callable) -> void:
+	_send(HTTPClient.METHOD_POST, "/v1/logout", {}, func(status: int, d: Dictionary) -> void:
+		if status in [200, 401]:
+			_forget()
+		done.call("" if status == 401 else _error(status, d)))
 
 
 func rename(done: Callable, player_name: String) -> void:
@@ -108,14 +126,12 @@ func rename(done: Callable, player_name: String) -> void:
 		done.call(_error(status, d)))
 
 
-## Der Server hat den Namen freigegeben (lange ohne Zeit) oder der Betreiber hat ihn gelöscht.
-## Wartende Läufe bleiben, und mit demselben Schlüssel gelingt das Mitmachen ohne Weiteres wieder.
+## Der Server hat den Namen freigegeben (lange ohne Zeit) der Betreiber hat ihn gelöscht
+## oder das Passwort wurde auf einem anderen PC geändert. Wartende Läufe bleiben bis zur neuen Anmeldung.
 func _sign_out_lost() -> void:
 	if key == "":
 		return
-	_new_key = key
 	key = ""
-	code = ""
 	sent = {}
 	lost = true
 	_save()
@@ -125,8 +141,7 @@ func _sign_out_lost() -> void:
 func remove(done: Callable) -> void:
 	_send(HTTPClient.METHOD_POST, "/v1/delete", {}, func(status: int, d: Dictionary) -> void:
 		if status in [200, 401]:
-			_new_key = ""
-			_sign_in({"name": ""}, "")
+			_forget()
 		done.call("" if status == 401 else _error(status, d)))
 
 
@@ -139,15 +154,20 @@ func _prepare_key() -> String:
 	return _new_key
 
 
-func _sign_in(d: Dictionary, new_code: String) -> void:
+func _forget() -> void:
+	_new_key = ""
+	_sign_in({"name": "", "password": true})
+
+
+func _sign_in(d: Dictionary) -> void:
+	if d.name != player:
+		queue = {}   # die wartenden Läufe gehören jemand anderem
 	player = d.name
 	key = _new_key
 	_new_key = ""
 	lost = false
-	code = new_code
+	has_password = d.get("password", false) == true
 	sent = {}
-	if key == "":
-		queue = {}
 	boards = {}
 	_save()
 	_save_queue()
@@ -263,7 +283,7 @@ static func _read(file: String) -> Dictionary:
 
 
 func _save() -> void:
-	Leaderboard.write_json_atomic(path, {"player": player, "key": key, "code": code, "sent": sent, "new_key": _new_key}, "\t")
+	Leaderboard.write_json_atomic(path, {"player": player, "key": key, "password": has_password, "sent": sent, "new_key": _new_key}, "\t")
 
 
 func _save_queue() -> void:

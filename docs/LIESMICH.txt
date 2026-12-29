@@ -49,12 +49,15 @@ Zu rutschig? Unter Optionen, Fahrhilfen die Lenkhilfe auf Mittel stellen.
 
 ONLINE-BESTENLISTE (FREIWILLIG)
 -------------------------------
-Mitmachen: Hauptmenü, Optionen, Online, Mitmachen. Danach gehen neue
+Mitmachen: Hauptmenü, Optionen, Online, Neues Konto. Danach gehen neue
 Bestzeiten von selbst raus. Die Liste steht unter Bestenliste, Online.
 
-Dein Name gehört dir, ein Passwort gibt es nicht. Schreib dir den Code
-auf, der dort steht: Nur damit bekommst du den Namen auf einem anderen
-PC zurück.
+Du brauchst nur einen Namen und ein Passwort und bleibst angemeldet.
+Denk dir ein neues Passwort aus, nimm keins von woanders. Vergessen?
+Melde dich bei mir, dann bekommst du ein neues.
+
+Schon mit Code dabei? Leg an derselben Stelle ein Passwort fest,
+der Code gilt danach nicht mehr.
 
 Gesendet werden dein Name, deine Bestzeiten und die gefahrene Spur, und
 alle Mitspieler sehen Name und Zeiten. Nimm also ruhig einen Spitznamen.
