@@ -222,6 +222,20 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - `_check()` nennt den Grund, warum ein Verlauf verworfen wird (Abstände der Kehren wie bei Passstraße und Talfahrt).
 - Erster Versuch: `user://daily.json` (Kennung -> ms, -1 = nicht im Ziel), geschrieben von `main.gd` an Start- und Ziellinie. Ghosts vergangener Tage räumt `open_main_menu()` über `Leaderboard.drop_ghosts()` weg.
 
+## Karriere
+
+- `scripts/core/career.gd` hält Ruf, Geld, Ergebnisse, Schaden am eigenen Auto und die laufende Rallye (`event`), gespeichert in `user://career.json`. Die Etappen selbst fährt `rally.gd`: `Career.enter()` setzt `Rally.career`, `plan`, `services`, `path` (`user://career_rally.json`) und `rival_legs`, `Rally.use_normal()` stellt auf die normale Rallye zurück (Hauptmenü, Menüpunkt Rallye). Deshalb überall `Rally.plan` und `Rally.services` benutzen; `LEGS` und `SERVICE_AFTER` gelten nur für die normale Rallye.
+- Gegner sind nur Zeiten: `_roll_times()` legt sie beim Losfahren für alle Etappen fest (`PAR` mal Können, Tagesform, Pannen, Ausfälle). `DRIVERS[0]` ist der Rivale und fällt nie aus.
+- `PAR` kommt aus `scripts/core/pace.gd` (Kurventempo aus Krümmung und Untergrund, geeicht an echten Bestzeiten). Dieselbe Rechnung verteilt die Zeit des Rivalen auf die Strecke, daraus zeigt `hud.gd` jeden Kilometer den Abstand. Ändern sich Strecken oder Fahrverhalten: `PAR` neu messen.
+- `Career.settle()` bucht sofort nach der letzten Etappe, Kassenbon und Endstand zeigen nur noch an. `abandon()` beim Aufgeben: Startgeld weg, Schaden bleibt.
+- Karriere-Etappen (`k_…`) stehen in `scripts/track/career_stages.gd` und entstehen mit den Bausteinen aus `daily.gd` aus festen Startwerten. Änderungen am Generator ändern auch sie.
+- Seiten in `scripts/ui/career_pages.gd` (`WORLD`, `REGION`, `ENTRY`, `RECEIPT`, `WORKSHOP`, dazu `paint_standing()`); `main_menu.gd` reicht Eingaben und Zeichnen durch.
+- Karrierezeiten gehen nicht in Bestenlisten und nicht ins Netz.
+
+## Gelände auf mehreren Kernen
+
+`track_builder.gd` rechnet Höhe und Farbe des Geländes über `rows_in_parallel()`. Alles, was darin aufgerufen wird (`nearest_any`, `_terrain_height`, `Landscape.open_height`, `ground_color`, `bank_look` …), darf nur lesen: keine Zwischenspeicher, keine Knoten, kein `rng`.
+
 ## Online-Bestenliste
 
 - `scripts/save/online.gd` hängt als Knoten `Online` unter `/root` (`Online.of(tree)`) und übersteht den Szenenwechsel. `SERVER_URL` leer = alles Online ausgeblendet; nicht angemeldet = es wird nichts gesendet.

@@ -410,22 +410,30 @@ func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) 
 	var h := PackedFloat32Array()
 	var dist := PackedFloat32Array()
 	var col := PackedColorArray()
-	h.resize(nx * nz)
-	dist.resize(nx * nz)
-	col.resize(nx * nz)
-	for iz in nz:
+	curve.get_baked_length()
+	var rows := tb.rows_in_parallel(nz, func(iz: int) -> Array:
+		var rh := PackedFloat32Array()
+		var rd := PackedFloat32Array()
+		var rc := PackedColorArray()
+		rh.resize(nx)
+		rd.resize(nx)
+		rc.resize(nx)
 		for ix in nx:
 			var p := box.position + Vector2(ix, iz) * step
-			var k := iz * nx + ix
 			var q := _query(p, curve)
 			# Nahe der Strecke genau rechnen (Seitenstraße, Naht zum feinen Raster)
 			if float(q.dist) < 130.0:
 				q = tb.nearest_any(p.x, p.y)
-			dist[k] = q.dist
+			rd[ix] = q.dist
 			if float(q.dist) > reach + step * 2.0:
 				continue
-			h[k] = _height(p.x, p.y, q)
-			col[k] = ground_color(p, q, h[k])
+			rh[ix] = _height(p.x, p.y, q)
+			rc[ix] = ground_color(p, q, rh[ix])
+		return [rh, rd, rc])
+	for r: Array in rows:
+		h.append_array(r[0])
+		dist.append_array(r[1])
+		col.append_array(r[2])
 	return {"box": box, "step": step, "nx": nx, "nz": nz, "h": h, "dist": dist, "col": col}
 
 

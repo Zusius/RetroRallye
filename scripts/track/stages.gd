@@ -35,6 +35,7 @@ const CONDITIONS := ["winter", "sommer", "regen", "nebel", "sturm"]
 const HARD := ["nebel", "sturm"]
 
 const Daily := preload("res://scripts/track/daily.gd")
+const CareerStages := preload("res://scripts/track/career_stages.gd")
 
 static var current := "forstweg"
 static var condition := "winter"
@@ -72,7 +73,8 @@ static func run_title(run: String) -> String:
 static func get_def(id: String) -> Dictionary:
 	if Daily.is_daily(id):
 		return Daily.data(id)
-	return _add_service(DATA[id]) if with_service else DATA[id]
+	var def: Dictionary = CareerStages.data(id) if CareerStages.has(id) else DATA[id]
+	return _add_service(def) if with_service else def
 
 
 const SERVICE_ROAD := 210.0        ## so weit geht die Straße hinter dem alten Ende weiter
@@ -94,6 +96,8 @@ static func _add_service(base: Dictionary) -> Dictionary:
 static func title(id: String) -> String:
 	if Daily.is_daily(id):
 		return Daily.data(id).title
+	if CareerStages.has(id):
+		return CareerStages.LIST[id].title
 	return DATA[id].title if DATA.has(id) else id.replace("_", " ").to_upper()
 
 

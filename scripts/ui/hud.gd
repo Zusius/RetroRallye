@@ -20,6 +20,7 @@ extends Control
 const Rally := preload("res://scripts/core/rally.gd")
 const Stages := preload("res://scripts/track/stages.gd")
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
+const Pace := preload("res://scripts/core/pace.gd")
 
 const COL_CYAN := Color("4cc9ff")
 const COL_WHITE := Color("f4f4f4")
@@ -67,6 +68,10 @@ var _tags: Array = []          ## Gegner, die gerade mitfahren, siehe _update_ri
 var _named := ""               ## wessen Name über dem Auto steht
 var _time_bottom := 40         ## untere Kante der Zeiten links oben
 var _boost_shown := 0.0
+var _pace := PackedFloat32Array()   ## Karriere: Zeitverlauf der Etappe, siehe pace.gd
+var _split := 0                ## zuletzt gefahrener Kilometer
+var _split_gap := 0            ## Abstand zum Rivalen dort (Ticks)
+var _split_t := 0.0            ## so lange steht er noch da
 var _damage := {}
 var _damage_prev := {}
 var _damage_flash := {}
@@ -114,6 +119,7 @@ func _process(delta: float) -> void:
 	else:
 		_ref_best = _best_ticks()
 	_update_progress()
+	_update_split(delta)
 	_update_boost(delta)
 	_update_damage(delta)
 	if _debug_panel.visible:
@@ -175,6 +181,27 @@ func _update_rivals(d: float, a: float, b: float) -> void:
 		_tags.append(t)
 	_tags.sort_custom(func(m: Dictionary, n: Dictionary) -> bool:
 		return m.gap > n.gap if m.has("gap") and n.has("gap") else m.at > n.at)
+
+
+## Karriere: jeden Kilometer der Abstand zum Rivalen
+func _update_split(delta: float) -> void:
+	_split_t = maxf(0.0, _split_t - delta)
+	if not Rally.career or not Rally.driving or not is_instance_valid(_track) or not is_instance_valid(_car):
+		return
+	if timer.state != StageTimer.State.RUNNING:
+		if timer.state == StageTimer.State.READY:
+			_split = 0
+			_split_t = 0.0
+		return
+	if _pace.is_empty():
+		_pace = Pace.profile(_track)
+	var next := (_split + 1) * 1000.0
+	if next > float(_track.finish_dist) - 300.0 or float(_track.call("project_distance", _car.global_position)) < next:
+		return
+	_split += 1
+	if _ref_best >= 0:
+		_split_gap = timer.total_ticks() - roundi(_ref_best * Pace.share(_pace, next))
+		_split_t = 5.0
 
 
 func _update_boost(delta: float) -> void:
@@ -316,7 +343,7 @@ func _paint_time(p: PixelCanvas) -> void:
 		p.text(_fmt_delta(d), 9, y, 2, p.GREEN if d <= 0 else p.RED, true)
 		y += 19
 	else:
-		p.text("BEST " + StageTimer.format_ticks(_best_ticks()), 9, y, 1, p.WHITE, true)
+		p.text(("KRANZ " if Rally.career and Rally.driving else "BEST ") + StageTimer.format_ticks(_best_ticks()), 9, y, 1, p.WHITE, true)
 		y += 12
 	if _penalty_flash_t > 0.0:
 		if fmod(_penalty_flash_t, 0.3) > 0.12:
@@ -340,6 +367,15 @@ func _paint_progress(p: PixelCanvas) -> void:
 	if _ghost_frac >= 0.0:
 		_diamond(p, X, Y0 + roundi(H * (1.0 - _ghost_frac)), 4, p.INK)
 		_diamond(p, X, Y0 + roundi(H * (1.0 - _ghost_frac)), 3, p.BLUE)
+	if Rally.career and Rally.driving and is_instance_valid(_track):
+		for k in int((float(_track.finish_dist) - 300.0) / 1000.0):
+			p.box(X - 2, Y0 + roundi(H * (1.0 - (k + 1) * 1000.0 / float(_track.finish_dist))), 5, 1, p.WHITE)
+		if _split_t > 0.0:
+			var at := Y0 + roundi(H * (1.0 - _split * 1000.0 / float(_track.finish_dist)))
+			p.box(X - 72, at - 11, 62, 22, p.INK)
+			p.text("KRANZ", X - 41, at - 8, 1, p.WHITE, false, 1)
+			p.text(_fmt_delta(_split_gap), X - 41, at + 2, 1, p.GREEN if _split_gap <= 0 else p.RED, false, 1)
+			p.line(Vector2(X - 10, at), Vector2(X - 2, at), 1, p.WHITE)
 	var y := Y0 + roundi(H * (1.0 - _car_frac))
 	p.box(X - 4, y - 3, 9, 7, p.INK)
 	p.box(X - 3, y - 4, 7, 9, p.INK)
@@ -447,7 +483,10 @@ func _paint_center(p: PixelCanvas) -> void:
 		var record := _ref_best < 0 or timer.total_ticks() < _ref_best
 		# Hartes Blinken statt Fade - passt zum Retro-Look.
 		if _finish_t > 3.0 or fmod(_finish_t, 0.6) < 0.4:
-			p.text(("ERSTE ZEIT!" if _ref_best < 0 else "NEUE BESTZEIT!") if record else "ZIEL!", 240, 80 if record else 76, 2 if record else 3, p.YELLOW, true, 1)
+			var text := "ERSTE ZEIT!" if _ref_best < 0 else "NEUE BESTZEIT!"
+			if Rally.career and Rally.driving:
+				text = "ZIEL!" if _ref_best < 0 else "SCHNELLER ALS KRANZ!"
+			p.text(text if record else "ZIEL!", 240, 80 if record else 76, 2 if record else 3, p.YELLOW, true, 1)
 		if not Rally.driving:
 			p.text("R KURZ: ZURÜCK / HALTEN: NEUSTART", 240, 251, 1, p.WHITE, true, 1)
 

@@ -292,13 +292,13 @@ static func _trace(g: _Layout) -> Dictionary:
 
 
 ## Leer = in Ordnung, sonst der Grund, warum der Verlauf verworfen wird.
-static func _check(g: _Layout, tr: Dictionary) -> String:
+static func _check(g: _Layout, tr: Dictionary, shortest := MIN_LENGTH, longest := MAX_LENGTH, run_out := 60.0) -> String:
 	var p: PackedVector2Array = tr.p
 	var hs: PackedFloat32Array = tr.h
 	var n := p.size()
-	if n - 1 < MIN_LENGTH:
+	if n - 1 < shortest:
 		return "zu kurz"
-	if n - 1 > MAX_LENGTH:
+	if n - 1 > longest:
 		return "zu lang"
 	var prev := g.start_height
 	for e: Array in g.segs:
@@ -332,7 +332,7 @@ static func _check(g: _Layout, tr: Dictionary) -> String:
 		var m := int(tr.st[g.merge + 1])
 		if not _ray_free(p, p[m], -tr.f[m], STUB, m, 65.0):
 			return "Einmündung"
-	return "" if _ray_free(p, p[n - 1], tr.f[n - 1], 60.0, n - 1, 65.0) else "Auslauf"
+	return "" if _ray_free(p, p[n - 1], tr.f[n - 1], run_out, n - 1, 65.0) else "Auslauf"
 
 
 static func _ray_free(p: PackedVector2Array, from: Vector2, dir: Vector2, length: float, at: int, room: float) -> bool:

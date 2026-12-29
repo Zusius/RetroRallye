@@ -1102,6 +1102,25 @@ func _ground_group(surf: String) -> int:
 	return 0
 
 
+## Ruft make(Zeile) für jede Zeile auf mehreren Kernen auf und liefert die Ergebnisse der Reihe
+## nach. make darf nur lesen: keine Knoten, kein Zufall, keine Felder ändern.
+func rows_in_parallel(n: int, make: Callable) -> Array:
+	# Kurven backen sich beim ersten Zugriff selbst; das muss vor den Threads passiert sein
+	_flat_curve.get_baked_length()
+	for s in _stubs:
+		(s.curve as Curve3D).get_baked_length()
+	var out := []
+	out.resize(n)
+	var lock := Mutex.new()
+	var task := WorkerThreadPool.add_group_task(func(i: int) -> void:
+		var row: Variant = make.call(i)
+		lock.lock()
+		out[i] = row
+		lock.unlock(), n, -1, true, "Gelände")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	return out
+
+
 func _build_terrain() -> void:
 	var minp := Vector2(INF, INF)
 	var maxp := Vector2(-INF, -INF)
@@ -1135,17 +1154,18 @@ func _build_terrain() -> void:
 			for dx in range(-reach_cells, reach_cells + 1):
 				near[Vector2i(cx + dx, cz + dz)] = true
 
-	var hgt := PackedFloat32Array()
-	hgt.resize(nx * nz)
-	var grp := PackedByteArray()
-	grp.resize(nx * nz)
-	grp.fill(255)
-	var tint := PackedColorArray()     # Farbe des fernen Geländes, a = Anteil
-	tint.resize(nx * nz)
-	tint.fill(Color(0, 0, 0, 0))
-	var splat := PackedByteArray()
-	splat.resize(nx * nz * 3)
-	for iz in nz:
+	# Zeile für Zeile auf alle Kerne verteilt, siehe rows_in_parallel()
+	var rows := rows_in_parallel(nz, func(iz: int) -> Array:
+		var hgt := PackedFloat32Array()
+		hgt.resize(nx)
+		var grp := PackedByteArray()
+		grp.resize(nx)
+		grp.fill(255)
+		var tint := PackedColorArray()     # Farbe des fernen Geländes, a = Anteil
+		tint.resize(nx)
+		tint.fill(Color(0, 0, 0, 0))
+		var splat := PackedByteArray()
+		splat.resize(nx * 3)
 		var pz := minp.y + iz * GRID
 		for ix in nx:
 			var px := minp.x + ix * GRID
@@ -1154,18 +1174,27 @@ func _build_terrain() -> void:
 			var q := nearest_any(px, pz)
 			if float(q.dist) > TERRAIN_REACH:
 				continue
-			var idx := iz * nx + ix
-			hgt[idx] = _terrain_height(px, pz, q)
-			grp[idx] = _ground_group(q.surface)
-			splat[idx * 3] = 255 if grp[idx] == 2 else 0
-			splat[idx * 3 + 1] = 255 if grp[idx] == 1 else 0
-			splat[idx * 3 + 2] = 255
+			hgt[ix] = _terrain_height(px, pz, q)
+			grp[ix] = _ground_group(q.surface)
+			splat[ix * 3] = 255 if grp[ix] == 2 else 0
+			splat[ix * 3 + 1] = 255 if grp[ix] == 1 else 0
+			splat[ix * 3 + 2] = 255
 			var to_far := smoothstep(24.0, 50.0, float(q.dist))
 			if to_far > 0.0:
-				tint[idx] = _land.ground_color(Vector2(px, pz), q, hgt[idx])
-				tint[idx].a = to_far
+				tint[ix] = _land.ground_color(Vector2(px, pz), q, hgt[ix])
+				tint[ix].a = to_far
 			if def.get("slope", false):
-				_land.bank_look(idx, px, pz, q, hgt, tint)
+				_land.bank_look(ix, px, pz, q, hgt, tint)
+		return [hgt, grp, tint, splat])
+	var hgt := PackedFloat32Array()
+	var grp := PackedByteArray()
+	var tint := PackedColorArray()
+	var splat := PackedByteArray()
+	for r: Array in rows:
+		hgt.append_array(r[0])
+		grp.append_array(r[1])
+		tint.append_array(r[2])
+		splat.append_array(r[3])
 	# Weich verkleinerte Karte der Untergründe für den Shader
 	var smap := Image.create_from_data(nx, nz, false, Image.FORMAT_RGB8, splat)
 	smap.resize(maxi(4, nx / 5), maxi(4, nz / 5), Image.INTERPOLATE_LANCZOS)

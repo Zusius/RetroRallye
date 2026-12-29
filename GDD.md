@@ -170,7 +170,7 @@ Einstellbar in den Optionen:
 - Zeiten hängen an der Version des Generators, damit ein Update keine alten Zeiten verfälscht
 - Wer online mitmacht, steht auch dort in der Tagesliste: Alle fahren dieselbe Strecke
 
-### 5.4 Karriere (geplant)
+### 5.4 Karriere (Kern gebaut)
 
 Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regionen, Geld hält das Auto am Laufen und macht es besser. Ein Unfall soll wehtun, aber nie die Karriere beenden.
 
@@ -187,7 +187,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Alle normalen Rallyes einer Region sind sofort offen. Für den nächsten Ruf reichen etwa vier gute Ergebnisse
 - Jede Region hat ein Finale, das sich nach ein paar guten Ergebnissen öffnet. Das letzte ist der Wüstenmarathon im Dakar-Stil: längere Etappen, offenes Gelände, Wegpunkte statt Straße
 - Alte Rallyes bleiben offen
-- Karriere-Etappen sind etwa 5 km lang (knapp 4 Minuten). Zwei bis drei besondere Strecken je Region werden von Hand gestaltet, die übrigen baut der Generator aus dem Daily mit festen Startwerten. Jede Rallye behält ihre Strecken, damit man sie lernen kann
+- Karriere-Etappen sind etwa 5 km lang (rund 3 Minuten). Zwei bis drei besondere Strecken je Region werden von Hand gestaltet, die übrigen baut der Generator aus dem Daily mit festen Startwerten. Jede Rallye behält ihre Strecken, damit man sie lernen kann
 - Alle Karriere-Strecken gibt es auch in der Zeitjagd. Die alten Strecken und ihre Bestzeiten bleiben unverändert
 
 **Ablauf einer Rallye**
@@ -205,6 +205,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Kein Neustart. Wer mitten in der Etappe abbricht, hat aufgegeben; zwischen den Etappen kann man aufhören und später weiterfahren
 - Während der Rallye zählt die Zeit im Service, danach das Geld: Was am Ende kaputt ist, repariert man in der Garage oder fährt damit weiter
 - Das Konto fällt nie unter null. Notfalls fährt man mit dem Leihwagen kleine Rallyes ohne Startgeld und Reparaturkosten, für weniger Preisgeld
+- Ruf-Punkte je Rallye: Sieg 3, Podest 2, bis Platz 6 einer, dazu einer für die ersten drei auf der letzten Etappe. Es zählt das beste Ergebnis je Rallye, damit man nicht immer dieselbe fährt; Geld gibt es jedes Mal
 - Ruf verliert man nicht. Schlechte Ergebnisse kosten Geld, aber keinen Fortschritt
 - Gegner sind Zeiten und Namen, keine Autos auf der Strecke. Ihre Zeiten stehen fest, sobald die Rallye beginnt, und passen sich nicht heimlich an. Auch sie verlieren Zeit oder fallen aus. Der Rivale begleitet einen durch die Karriere
 
@@ -231,8 +232,8 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 | Optik | jedes Teil einzeln am Auto |
 
 **Bauschritte**
-1. **Kern:** Ruf, Geld, Gegnerzeiten, Leihwagen-Regel und drei kleine Rallyes, vorerst mit dem Falken. Danach prüfen, ob es Spaß macht
-2. **Garage:** Reparatur, Tuning, Optik, Startauto, ganze Region Heimat
+1. **Kern (gebaut):** Ruf, Geld, Gegnerzeiten, Leihwagen-Regel und drei kleine Rallyes (Birkental, Seeufer, Ackersprint), vorerst mit dem Falken, die Werkstatt als einfache Liste. Danach prüfen, ob es Spaß macht
+2. **Garage:** Reparatur am Auto, Tuning, Optik, Startauto, Reifenwahl, Shakedown, Podest, Zeitung, ganze Region Heimat
 3. **Regionen und Wüste:** Küste, Gebirge, Norden, Wüstenlandschaft; neue Strecken auch in der Zeitjagd
 4. **Finale:** Wüstenauto und Wüstenmarathon
 
@@ -340,7 +341,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Eigene Pixelschrift; Weiß und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
 
 **Menüs**
-- Hauptmenü: Zeitjagd · Rallye · Daily · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
+- Hauptmenü: Karriere · Zeitjagd · Rallye · Daily · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
 - Zeitjagd: Strecke wählen, mit Länge und eigener Bestzeit
 - Rallye: Übersicht der sechs Etappen, Starten oder Weiterfahren; danach Zwischenstand als Tafel; Service als Liste neben dem Auto im Teamzelt
 - Daily: Datum, Name, Länge und Wetter der Tagesstrecke, erster Versuch und Bestzeit

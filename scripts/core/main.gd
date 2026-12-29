@@ -21,6 +21,7 @@ const MainMenu := preload("res://scripts/ui/main_menu.gd")
 const Settings := preload("res://scripts/core/settings.gd")
 const Stages := preload("res://scripts/track/stages.gd")
 const Rally := preload("res://scripts/core/rally.gd")
+const Career := preload("res://scripts/core/career.gd")
 const Online := preload("res://scripts/save/online.gd")
 const Daily := preload("res://scripts/track/daily.gd")
 const ServiceShow := preload("res://scripts/track/service_show.gd")
@@ -234,19 +235,16 @@ func _on_gate_missed(gate_dist: float) -> void:
 ## Hauptmenue: Auto steht im Wald, HUD und Beifahrer sind aus.
 func open_main_menu() -> void:
 	get_tree().paused = false
-	if Rally.on_stage:
-		Rally.clear()   # mitten in der Etappe aufgegeben
+	if Rally.on_stage:   # mitten in der Etappe aufgegeben
+		if Rally.career:
+			Career.abandon(_car().get_damage_state())
+		else:
+			Rally.clear()
 	Rally.driving = false
 	_rally_view = -1.0
 	restart_stage()
 	_set_driving(false)
-	var t := _track()
-	var car := _car()
-	if t and car:
-		var xf: Transform3D = t.global_transform * t.transform_at(t.def.menu_dist)
-		xf.basis = xf.basis.orthonormalized()
-		xf.origin += xf.basis.y * reset_height
-		car.reset_to(_settled(xf))
+	_park_for_menu()
 	var ghosts := get_node_or_null("GhostSystem")
 	if ghosts:
 		for id: String in Stages.all_runs():
@@ -259,6 +257,7 @@ func open_main_menu() -> void:
 					old.append(id)
 		ghosts.leaderboard.drop_ghosts(old)
 		_menu.boards[Rally.RUN] = ghosts.leaderboard.get_entries(Rally.RUN)
+		Rally.use_normal()
 		Rally.best = ghosts.leaderboard.best_entry(Rally.RUN)
 		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition) 
 	Online.of(get_tree()).flush()
@@ -266,6 +265,17 @@ func open_main_menu() -> void:
 	_update_menu_camera(0.0)
 	_menu_cam.make_current()
 	_menu.open(MainMenu.Page.MAIN)
+
+
+## Stellt das Auto als Kulisse an die schöne Stelle der Etappe.
+func _park_for_menu() -> void:
+	var t := _track()
+	var car := _car()
+	if t and car:
+		var xf: Transform3D = t.global_transform * t.transform_at(t.def.menu_dist)
+		xf.basis = xf.basis.orthonormalized()
+		xf.origin += xf.basis.y * reset_height
+		car.reset_to(_settled(xf))
 
 
 func start_stage() -> void:
@@ -312,11 +322,11 @@ func _on_rally_leg() -> void:
 	Rally.driving = true
 	if Rally.service_due:
 		Rally.leg = Rally.legs.size() - 1
-		_load_stage(Rally.LEGS[Rally.leg][0], Rally.LEGS[Rally.leg][1], "SERVICE", true)
+		_load_stage(Rally.plan[Rally.leg][0], Rally.plan[Rally.leg][1], "SERVICE", true)
 		return
 	Rally.leg = Rally.legs.size()
 	_load_stage(Rally.leg_id(), Rally.leg_condition(),
-		"ETAPPE %d/%d  %s" % [Rally.leg + 1, Rally.LEGS.size(), Rally.leg_condition().to_upper()], Rally.service_after(Rally.leg))
+		"ETAPPE %d/%d  %s" % [Rally.leg + 1, Rally.plan.size(), Rally.leg_condition().to_upper()], Rally.service_after(Rally.leg))
 
 
 func _on_run_started() -> void:
@@ -340,7 +350,11 @@ func _on_run_finished() -> void:
 	Rally.finish_stage(roundi(timer.elapsed_seconds() * 1000.0), roundi(timer.penalty_seconds() * 1000.0),
 		car.get_damage_state(), car.assists_used != Vector2.ZERO)
 	_menu.rally_place = -1
-	if Rally.finished():
+	if Rally.career:
+		Career.note_damage()
+		if Rally.finished():
+			Career.settle()
+	elif Rally.finished():
 		var ghosts := get_node_or_null("GhostSystem")
 		if ghosts:
 			var entry := Rally.entry(ghosts.player_name)
@@ -362,6 +376,8 @@ func _arrive_at_service(park: Node3D) -> void:
 	var car := _car()
 	Rally.car_state = car.get_damage_state()   # unterwegs kann noch etwas dazugekommen sein
 	Rally.save()
+	if Rally.career:
+		Career.note_damage()
 	var xf := park.global_transform
 	xf.origin += xf.basis.y * reset_height
 	car.reset_to(_settled(xf))
@@ -404,6 +420,12 @@ func _on_service(plan: Dictionary) -> void:
 
 func _show_standing() -> void:
 	_set_driving(false)
+	if Rally.career:   # hier ist das Auto neben der Liste zu sehen
+		var state: Dictionary = _car().get_damage_state()
+		_park_for_menu()
+		_car().set_damage_state(state)
+		_update_menu_camera(0.0)
+		_menu_cam.make_current()
 	_menu.open(MainMenu.Page.STANDING)
 
 
@@ -422,6 +444,7 @@ func _setup_menu() -> void:
 	_menu.restart_requested.connect(start_stage)
 	_menu.resume_requested.connect(_resume)
 	_menu.menu_requested.connect(open_main_menu)
+	_menu.career.preview_requested.connect(func(state: Dictionary) -> void: _car().set_damage_state(state))
 	_menu.quit_requested.connect(get_tree().quit)
 	_menu.volume_changed.connect(_on_volume_changed)
 	_menu.assists_changed.connect(_apply_assists)
@@ -482,6 +505,12 @@ func _update_menu_camera(delta: float) -> void:
 	_menu_t += delta
 	var b := car.global_basis
 	var o := car.global_position - Vector3.UP * 0.7
+	if _menu.page == MainMenu.Page.ENTRY:   # Auto in der Bildmitte
+		_menu_cam.fov = 48.0
+		_menu_cam.global_position = o + b.x * (3.3 + sin(_menu_t * 0.25) * 0.3) + Vector3.UP * 1.45 - b.z * 4.0
+		_menu_cam.look_at(o + Vector3.UP * 0.7)
+		return
+	_menu_cam.fov = 56.0
 	var side := 2.4 + sin(_menu_t * 0.25) * 0.5
 	var high := 0.75 + sin(_menu_t * 0.17) * 0.12
 	_menu_cam.global_position = o + b.x * side + Vector3.UP * high - b.z * 5.0

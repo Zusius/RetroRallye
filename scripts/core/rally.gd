@@ -7,6 +7,9 @@ extends RefCounted
 ## Überfahren der Startlinie steht on_stage = true in der Datei: Wer dann abbricht oder
 ## das Spiel beendet, ist raus, sonst ließen sich schlechte Etappen wiederholen.
 
+## Dieselbe Mechanik fährt auch die Rallyes der Karriere: career.gd stellt dafür plan, services
+## und path um, use_normal() wieder zurück.
+
 const Stages := preload("res://scripts/track/stages.gd")
 
 const PATH := "user://rally.json"
@@ -26,6 +29,10 @@ const BUDGET := 12
 const DAMAGE_MIN := 0.02             ## darunter gilt ein Teil als heil
 
 static var path := PATH              ## Tests schreiben woanders hin
+static var career := false           ## der Stand gehört zu einer Karriere-Rallye
+static var plan: Array = LEGS        ## Etappen der gewählten Rallye
+static var services: Array = SERVICE_AFTER
+static var rival_legs: Array = []    ## Karriere: Zeiten des Rivalen je Etappe in ms, -1 = ausgefallen
 static var driving := false          ## gerade läuft eine Etappe der Rallye (statt Zeitjagd)
 static var leg := 0                  ## Nummer der Etappe, die gerade gefahren wird (ab 0)
 static var active := false           ## eine Rallye ist begonnen und noch nicht zu Ende
@@ -36,6 +43,18 @@ static var service_ms: Array = []    ## Strafzeit je Service
 static var car_state := {}           ## Schaden, siehe Car.get_damage_state()
 static var assisted := false
 static var best := {}                ## beste Rallye aus der Bestenliste ({} = noch keine)
+
+
+## Von der Karriere zurück zur normalen Rallye
+static func use_normal() -> void:
+	if not career:
+		return
+	career = false
+	plan = LEGS
+	services = SERVICE_AFTER
+	rival_legs = []
+	path = PATH
+	load_state()
 
 
 static func start_new() -> void:
@@ -60,24 +79,24 @@ static func clear() -> void:
 
 
 static func leg_id() -> String:
-	return LEGS[legs.size()][0]
+	return plan[legs.size()][0]
 
 
 static func leg_condition() -> String:
-	return LEGS[legs.size()][1]
+	return plan[legs.size()][1]
 
 
 ## Steht nach der Etappe i (ab 0) ein Service an?
 static func service_after(i: int) -> bool:
-	return i + 1 in SERVICE_AFTER
+	return i + 1 in services
 
 
 static func leg_title(i: int) -> String:
-	return Stages.title(LEGS[i][0]) + " " + String(LEGS[i][1]).to_upper()
+	return Stages.title(plan[i][0]) + " " + String(plan[i][1]).to_upper()
 
 
 static func finished() -> bool:
-	return legs.size() >= LEGS.size()
+	return legs.size() >= plan.size()
 
 
 static func begin_stage() -> void:
@@ -90,7 +109,7 @@ static func finish_stage(ms: int, penalty_ms: int, state: Dictionary, used_assis
 	car_state = state
 	assisted = assisted or used_assists
 	on_stage = false
-	service_due = legs.size() in SERVICE_AFTER
+	service_due = legs.size() in services
 	save()
 
 
@@ -105,11 +124,11 @@ static func minutes_for(part: String) -> int:
 	return 0 if d < DAMAGE_MIN else ceili(d * int(FULL_MINUTES[part]))
 
 
-## plan: Teil -> Minuten
-static func minutes(plan: Dictionary) -> int:
+## work: Teil -> Minuten
+static func minutes(work: Dictionary) -> int:
 	var sum := 0
-	for p: String in plan:
-		sum += int(plan[p])
+	for p: String in work:
+		sum += int(work[p])
 	return sum
 
 
@@ -121,25 +140,30 @@ static func left_after(part: String, mins: int) -> float:
 
 
 static func repair(part: String, mins: int) -> void:
-	var before := damage_of(part)
-	if mins <= 0 or before <= 0.0:
+	if mins > 0:
+		heal(car_state, part, left_after(part, mins))
+
+
+## Schaden eines Teils auf left senken, samt Beulen, Lampen und schiefen Rädern
+static func heal(state: Dictionary, part: String, left: float) -> void:
+	var before := float(state.get("damage", {}).get(part, 0.0))
+	if before <= 0.0:
 		return
-	var left := left_after(part, mins)
 	var k := left / before
-	car_state.damage[part] = left
+	state.damage[part] = left
 	match part:
 		"steering":
 			if left == 0.0:
-				car_state.pull = 0.0
+				state.pull = 0.0
 		"suspension":
-			car_state.corners = car_state.get("corners", [0.0, 0.0, 0.0, 0.0]).map(func(v: float) -> float: return v * k)
+			state.corners = state.get("corners", [0.0, 0.0, 0.0, 0.0]).map(func(v: float) -> float: return v * k)
 		"body":
-			var dents: Dictionary = car_state.get("dents", {})
+			var dents: Dictionary = state.get("dents", {})
 			for n: String in dents:
 				dents[n] = dents[n].map(func(v: float) -> float: return v * k)
 			if left == 0.0:
-				car_state.dents = {}
-				car_state.lamps = []
+				state.dents = {}
+				state.lamps = []
 
 
 static func finish_service() -> void:
@@ -151,13 +175,13 @@ static func finish_service() -> void:
 # --- Zeiten -------------------------------------------------------------------
 
 ## Gesamtzeit nach n Etappen; Strafen aus einem Service zählen, sobald er vorbei ist.
-static func total_after(n: int, leg_list: Array, services: Array) -> int:
+static func total_after(n: int, leg_list: Array, extra: Array) -> int:
 	var sum := 0
 	for i in mini(n, leg_list.size()):
 		sum += int(leg_list[i].ms)
-	for k in services.size():
-		if n > int(SERVICE_AFTER[k]) or leg_list.size() == n:
-			sum += int(services[k])
+	for k in extra.size():
+		if n > int(services[k]) or leg_list.size() == n:
+			sum += int(extra[k])
 	return sum
 
 
@@ -166,7 +190,7 @@ static func total() -> int:
 
 
 static func has_best() -> bool:
-	return (best.get("legs", []) as Array).size() == LEGS.size()
+	return not career and (best.get("legs", []) as Array).size() == LEGS.size()
 
 
 ## Abstand zur besten Rallye nach gleich vielen Etappen (ms).
@@ -174,7 +198,10 @@ static func gap() -> int:
 	return total() - total_after(legs.size(), best.legs, best.get("service_ms", []))
 
 
+## Vergleichszeit im HUD; in der Karriere die des Rivalen
 static func best_leg_ms(i: int) -> int:
+	if career:
+		return int(rival_legs[i]) if i < rival_legs.size() else -1
 	return int(best.legs[i].ms) if has_best() and i < LEGS.size() else -1
 
 
@@ -214,7 +241,7 @@ static func load_state() -> void:
 	var d: Dictionary = json.data
 	if int(d.get("format", 0)) != FORMAT or d.get("run", "") != RUN or d.get("on_stage", true) \
 			or not d.get("legs") is Array or not d.get("service_ms") is Array or not d.get("car") is Dictionary \
-			or d.legs.size() >= LEGS.size():
+			or d.legs.size() >= plan.size():
 		clear()
 		return
 	legs = []

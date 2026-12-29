@@ -23,11 +23,14 @@ const Daily := preload("res://scripts/track/daily.gd")
 const Online := preload("res://scripts/save/online.gd")
 const Rally := preload("res://scripts/core/rally.gd")
 const ResultPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
+const Career := preload("res://scripts/core/career.gd")
+const CareerPages := preload("res://scripts/ui/career_pages.gd")
 
-enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME, ONLINE, VIDEO, WORK }
+enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME, ONLINE, VIDEO, WORK,
+	WORLD, REGION, ENTRY, RECEIPT, WORKSHOP }
 
 const ITEMS := {
-	Page.MAIN: ["ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
+	Page.MAIN: ["KARRIERE", "ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
 	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "FAHRHILFEN", "BILD", "NAME", "ZURÜCK"],
 	Page.VIDEO: ["ANZEIGE", "SCHÄRFE", "GHOSTS", "ZURÜCK"],
 	Page.WORK: ["ÜBERSPRINGEN"],
@@ -48,6 +51,8 @@ const ASSIST_TEXTS := {
 const PART_NAMES := {"steering": "LENKUNG", "engine": "MOTOR", "suspension": "FEDERUNG", "body": "KAROSSERIE"}
 const PART_EFFECTS := {"steering": "ZIEHT ZUR SEITE", "engine": "WENIGER LEISTUNG", "suspension": "SCHWAMMIG",
 	"body": "NUR OPTIK"}
+## Seiten, die career_pages.gd übernimmt
+const CAREER := {Page.WORLD: "WORLD", Page.REGION: "REGION", Page.ENTRY: "ENTRY", Page.RECEIPT: "RECEIPT", Page.WORKSHOP: "WORKSHOP"}
 const COL_OFF := Color("34353d")
 const SHOWN_STAGES := 4        ## so viele Strecken passen auf die Seite, der Rest scrollt
 const COND_RECT := Rect2(0, 42, 170, 20)
@@ -68,6 +73,7 @@ const NAME_COLS := 8           ## Buchstabenfeld, darunter LEER, LÖSCHEN, FERTI
 
 var settings: Settings
 var online: Online
+var career := CareerPages.new()
 ## Bestenlisten je Etappe und Zustand (run_id -> sortierte Eintraege).
 var boards := {}
 var cond: String = Stages.condition         ## auf der Streckenseite gewählter Zustand
@@ -106,6 +112,7 @@ func _ready() -> void:
 	_bind_pad("ui_accept", JOY_BUTTON_A)   # X am PS5-Controller
 	_bind_pad("ui_cancel", JOY_BUTTON_B)   # O
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	career.menu = self
 	var canvas := PixelCanvas.new()
 	canvas.name = "Pixels"
 	canvas.painter = _paint
@@ -142,6 +149,8 @@ func show_loading(title: String, sub: String) -> void:
 
 
 func _items() -> Array:
+	if CAREER.has(page):
+		return career.items(CAREER[page])
 	match page:
 		Page.PAUSE:
 			if not Rally.driving:
@@ -164,8 +173,12 @@ func _items() -> Array:
 				list.append(Stages.title(id))
 			return list + ["ZURÜCK"]
 		Page.RALLY:
+			if Rally.career:
+				return ["WEITERFAHREN", "AUFGEBEN", "ZURÜCK"]
 			return ["WEITERFAHREN", "NEUE RALLYE", "ZURÜCK"] if Rally.active else ["STARTEN", "ZURÜCK"]
 		Page.STANDING:
+			if Rally.career and Rally.finished():
+				return ["KASSENBON"]
 			return ["HAUPTMENÜ"] if Rally.finished() else [_next_label(), "HAUPTMENÜ"]
 		Page.SERVICE:
 			return Rally.PARTS + ["REPARIEREN" if Rally.minutes(_repairs) > 0 else ("FERTIG" if _all_fine() else "SO WEITER"), "HAUPTMENÜ"]
@@ -197,6 +210,8 @@ func _go(p: Page, item := 0) -> void:
 	if p == Page.ONLINE and online.joined():
 		sel = 3 if online.has_password else 0   # nichts Endgültiges vorauswählen
 	_t = 0.0
+	if CAREER.has(p):
+		career.opened(CAREER[p])
 	_layout()
 
 
@@ -219,6 +234,11 @@ func _process(delta: float) -> void:
 	if page == Page.NAME:
 		_name_move()
 		return
+	if CAREER.has(page):
+		for a: Array in [["ui_down", Vector2i(0, 1)], ["ui_up", Vector2i(0, -1)], ["ui_right", Vector2i(1, 0)], ["ui_left", Vector2i(-1, 0)]]:
+			if Input.is_action_just_pressed(a[0]):
+				career.steer(CAREER[page], a[1])
+				return
 	if page == Page.BOARD and Input.is_action_just_pressed("ui_down"):
 		_board_step(0, 1)
 	elif page == Page.BOARD and Input.is_action_just_pressed("ui_up"):
@@ -539,6 +559,10 @@ func _move(dir: int) -> void:
 
 
 func _back() -> void:
+	_confirm = ""
+	if CAREER.has(page):
+		career.back(CAREER[page])
+		return
 	match page:
 		Page.OPTIONS:
 			settings.save()
@@ -561,11 +585,14 @@ func _back() -> void:
 			_go(_home)
 			sel = _items().find("BESTENLISTE")
 		Page.RALLY:
+			if Rally.career:
+				menu_requested.emit()
+				return
 			_go(Page.MAIN, ITEMS[Page.MAIN].find("RALLYE"))
 		Page.DAILY:
 			_go(Page.MAIN, ITEMS[Page.MAIN].find("DAILY"))
 		Page.STAGES:
-			_go(Page.MAIN)
+			_go(Page.MAIN, ITEMS[Page.MAIN].find("ZEITJAGD"))
 		Page.PAUSE:
 			resume_requested.emit()
 
@@ -598,8 +625,11 @@ func _activate() -> void:
 			_: _name_add(item)
 		return
 	# Rallye wegwerfen erst beim zweiten Druck
-	if item in ["AUFGEBEN", "NEUE RALLYE", "KONTO LÖSCHEN"] and _confirm != item:
+	if item in ["AUFGEBEN", "NEUE RALLYE", "KONTO LÖSCHEN", "NEU ANFANGEN"] and _confirm != item:
 		_confirm = item
+		return
+	if CAREER.has(page):
+		career.activate(CAREER[page], item)
 		return
 	if page == Page.STANDING and item == _next_label():
 		rally_leg_requested.emit()
@@ -628,14 +658,27 @@ func _activate() -> void:
 		"KONTO LÖSCHEN":
 			_confirm = ""
 			_ask_server(online.remove, func() -> void: _go(Page.ONLINE))
-		"RALLYE": _go(Page.RALLY)
+		"KARRIERE":
+			Career.enter()
+			_go(Page.RALLY if Rally.active else Page.WORLD)
+		"KASSENBON":
+			Career.close_event()
+			_go(Page.RECEIPT)
+		"RALLYE":
+			Rally.use_normal()
+			_go(Page.RALLY)
 		"DAILY": _go(Page.DAILY)
 		"FAHREN": start_requested.emit(_day, Daily.condition(_day))
 		"STARTEN", "NEUE RALLYE":
 			Rally.start_new()
 			rally_leg_requested.emit()
 		"WEITERFAHREN": rally_leg_requested.emit()
-		"AUFGEBEN": menu_requested.emit()
+		"AUFGEBEN":
+			if page == Page.RALLY:   # Karriere, zwischen zwei Etappen
+				Career.abandon()
+				_go(Page.WORLD)
+			else:
+				menu_requested.emit()
 		"ZEITJAGD": _go(Page.STAGES, maxi(0, Stages.ORDER.find(Stages.current)))
 		"BESTENLISTE": _go(Page.BOARD)
 		"OPTIONEN": _go(Page.OPTIONS)
@@ -667,6 +710,9 @@ func _layout() -> void:
 	if page == Page.STAGES and sel < Stages.ORDER.size():
 		_scroll = clampi(_scroll, maxi(0, sel - SHOWN_STAGES + 1), sel)
 	for i in _items().size():
+		if CAREER.has(page):
+			_rects.append(career.rect(CAREER[page], i))
+			continue
 		match page:
 			Page.OPTIONS:
 				_rects.append(Rect2(0, 58 + i * VOLUME_STEP, 150, VOLUME_STEP) if i < 4 else Rect2(0, _option_y(i) - 4, 144, 17))
@@ -695,6 +741,8 @@ func _layout() -> void:
 					_rects.append(Rect2())
 			Page.RALLY, Page.DAILY:
 				_rects.append(Rect2(0, _rally_y(i) - 4, 160, 21))
+			Page.STANDING when Rally.career:
+				_rects.append(Rect2(0, 212 + i * 20, 150, 20))
 			Page.STANDING:
 				_rects.append(Rect2(180, 243, 120, 21) if _items().size() == 1 else Rect2(116 + i * 128, 243, 120, 21))
 			Page.SERVICE:
@@ -702,7 +750,7 @@ func _layout() -> void:
 			Page.BOARD:
 				_rects.append(Rect2(180, 243, 120, 21) if _items()[i] == "ZURÜCK" else Rect2(54, 243, 120, 21))
 			_:
-				_rects.append(Rect2(0, _home_y(i) - 4, 128, 18 if page == Page.MAIN else 20))
+				_rects.append(Rect2(0, _home_y(i) - 4, 128, 16 if page == Page.MAIN else 20))
 
 
 # --- Zeichnen (480x270) ------------------------------------------------------
@@ -717,7 +765,10 @@ func _paint(p: PixelCanvas) -> void:
 	if page == Page.BOARD:
 		_paint_board(p)
 		return
-	if page == Page.STANDING:
+	if CAREER.has(page) and page != Page.WORKSHOP:
+		career.paint(p, CAREER[page])
+		return
+	if page == Page.STANDING and not Rally.career:
 		_paint_standing(p)
 		return
 	if page == Page.WORK:
@@ -730,7 +781,11 @@ func _paint(p: PixelCanvas) -> void:
 	_band(p, 300, 312, p.YELLOW)
 	_band(p, 312, 317, p.WHITE)
 	_band(p, 317, 320, p.INK)
-	if page == Page.OPTIONS:
+	if page == Page.WORKSHOP:
+		career.paint(p, CAREER[page])
+	elif page == Page.STANDING:
+		career.paint_standing(p)
+	elif page == Page.OPTIONS:
 		_paint_options(p)
 	elif page == Page.STAGES:
 		_paint_stages(p)
@@ -757,12 +812,12 @@ func _paint(p: PixelCanvas) -> void:
 			for i in 3:
 				p.text(["RALLYE", "GEGEN", "DIE ZEIT"][i], 78, 72 + i * 12, 1, p.GREY)
 		for i in _items().size():
-			_item(p, i, _home_y(i))
+			_item(p, i, _home_y(i), 128, 17 if page == Page.MAIN else 21)
 	var pad := not Input.get_connected_joypads().is_empty()
 	var hint := "X: OK" if pad else "ENTER: OK"
 	if page == Page.NAME:
 		hint = "X: OK   O: LÖSCHEN" if pad else "TIPPEN, DANN ENTER"
-	elif page != Page.MAIN and page != Page.SERVICE:
+	elif not page in [Page.MAIN, Page.SERVICE, Page.STANDING]:
 		hint += "   O: " if pad else "   ESC: "
 		hint += "WEITER" if page == Page.PAUSE else "ZURÜCK"
 	p.text(hint, 16, 257, 1, p.GREY)
@@ -929,7 +984,7 @@ func _paint_stages(p: PixelCanvas) -> void:
 
 ## Hauptmenü und Pause
 func _home_y(i: int) -> int:
-	return 144 + i * 18 if page == Page.MAIN else 152 + i * 20
+	return 140 + i * 16 if page == Page.MAIN else 152 + i * 20
 
 
 func _rally_y(i: int) -> int:
@@ -955,10 +1010,10 @@ func _paint_daily(p: PixelCanvas) -> void:
 
 
 func _paint_rally(p: PixelCanvas) -> void:
-	p.text("RALLYE", 16, 16, 3, p.WHITE)
-	p.text("6 ETAPPEN. DER SCHADEN BLEIBT.", 16, 42, 1, p.GREY)
+	p.text(Career.RALLIES[Career.event.rally].title if Rally.career else "RALLYE", 16, 16, 3, p.WHITE)
+	p.text("%d ETAPPEN. DER SCHADEN BLEIBT." % Rally.plan.size(), 16, 42, 1, p.GREY)
 	var y := 58
-	for i in Rally.LEGS.size():
+	for i in Rally.plan.size():
 		var done := Rally.active and i < Rally.legs.size()
 		var next := Rally.active and not Rally.service_due and i == Rally.legs.size()
 		var c := p.YELLOW if next else (p.GREY if done else p.WHITE)
@@ -967,18 +1022,21 @@ func _paint_rally(p: PixelCanvas) -> void:
 		if done:
 			p.text(Leaderboard.format_ms(int(Rally.legs[i].ms)), 190, y, 1, c, false, 2)
 		y += 12
-		if i + 1 in Rally.SERVICE_AFTER:
+		if i + 1 in Rally.services:
 			var due := Rally.active and Rally.service_due and Rally.legs.size() == i + 1
 			p.text("SERVICE", 28, y, 1, p.YELLOW if due else p.BLUE)
 			y += 12
 	if Rally.active:
 		p.text("BISHER " + Leaderboard.format_ms(Rally.total()), 16, y + 4, 1, p.WHITE)
-	p.text("BESTE  " + Leaderboard.format_ms(int(Rally.best.get("time_ms", -1))), 16, y + 16, 1, p.GREY)
+	if Rally.career:
+		p.text("PLATZ %d VON %d" % [Career.place_of(Career.standing(Rally.legs.size())), Career.DRIVERS.size() + 1] if not Rally.legs.is_empty() else "", 16, y + 16, 1, p.YELLOW)
+	else:
+		p.text("BESTE  " + Leaderboard.format_ms(int(Rally.best.get("time_ms", -1))), 16, y + 16, 1, p.GREY)
 	for i in _items().size():
 		_item(p, i, _rally_y(i), 160)
 
 
-## Zwischenstand nach einer Etappe, am Ende das Ergebnis.
+## Zwischenstand der normalen Rallye nach einer Etappe, am Ende das Ergebnis.
 func _paint_standing(p: PixelCanvas) -> void:
 	var n := Rally.legs.size()
 	var done := Rally.finished()
@@ -1025,7 +1083,7 @@ func _gap_color(p: PixelCanvas, ms: int) -> Color:
 
 ## Links die Liste, rechts steht das Auto im Teamzelt.
 func _paint_service(p: PixelCanvas) -> void:
-	p.text("SERVICE %d/%d" % [Rally.service_ms.size() + 1, Rally.SERVICE_AFTER.size()], 16, 12, 3, p.WHITE)
+	p.text("SERVICE %d/%d" % [Rally.service_ms.size() + 1, Rally.services.size()], 16, 12, 3, p.WHITE)
 	var used := Rally.minutes(_repairs)
 	p.text("NOCH %d VON %d MINUTEN" % [Rally.BUDGET - used, Rally.BUDGET], 16, 35, 1, p.YELLOW if used < Rally.BUDGET else p.GREY)
 	for i in Rally.PARTS.size():
