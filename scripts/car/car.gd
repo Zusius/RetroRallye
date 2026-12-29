@@ -154,9 +154,12 @@ var assists_used := Vector2.ZERO
 ## Quer mit Gas: Der Antrieb zieht das Auto zur Nase hin um die Kurve (m/s² bei Grip 1).
 ## slide_push beschleunigt entlang der Nase, slide_turn dreht nur die Flugrichtung mit.
 @export var slide_push: float = 1.5
-@export var slide_turn: float = 5.0
-## Lohn für einen sauberen Drift (drift_score.gd): so viel mehr Drehmoment, solange der Schub anhält.
+@export var slide_turn: float = 7.5
+## Schub am Kurvenausgang: Quer mit Gas hält den Turbo unter Druck. Danach gibt es so viel mehr
+## Drehmoment, je Sekunde Drift drift_kick_gain Sekunden lang, höchstens drift_kick_max.
 @export var drift_kick_torque: float = 0.22
+@export var drift_kick_gain: float = 0.7
+@export var drift_kick_max: float = 1.8
 ## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.
 @export_range(0.0, 0.5) var load_sensitivity: float = 0.08
 ## Nasse Reifen nach dem Durchfahren von Wasser: so viel Grip fehlt (Anteil) ...
@@ -394,8 +397,9 @@ var _pole_front := false            # Baum steht vor bzw. hinter der Stoßstange
 var _pole_side := 0.0              # wohin das Auto daran vorbeirutscht (+1 = nach rechts)
 var _hit_pos := Vector3.INF        # Stelle und Zeit des letzten Treffers mit Schaden
 var _hit_time := -100.0
-## Restzeit des Drift-Schubs (s), siehe drift_score.gd.
+## Restzeit des Schubs nach einem Drift (s) und der Aufbau dafür.
 var drift_kick := 0.0
+var _drift_charge := 0.0
 var _obstacle_time: float = -10.0   # letzter Kontakt mit einem festen Hindernis
 var _track: Node = null            # fuer water_at()
 var _slide_power: float = 0.0      # 0..1, Power-Slide im letzten Tick
@@ -480,7 +484,6 @@ func _physics_process(delta: float) -> void:
 	if use_player_input:
 		_read_player_input(delta)
 	max_rpm = redline_rpm
-	drift_kick = maxf(drift_kick - delta, 0.0)
 
 	var b := global_transform.basis
 	var up := b.y
@@ -499,6 +502,7 @@ func _physics_process(delta: float) -> void:
 	slip_angle_deg = rad_to_deg(beta)
 	is_drifting = absf(slip_angle_deg) > drift_threshold_deg and speed_kmh > drift_min_speed_kmh \
 			and absf(slip_angle_deg) < 150.0
+	_update_drift_kick(delta)
 
 	# --- Lenkung -----------------------------------------------------------
 	var speed_t := clampf(absf(fwd_speed) * MS_TO_KMH / steer_high_speed_kmh, 0.0, 1.0)
@@ -789,6 +793,18 @@ func _physics_process(delta: float) -> void:
 	_update_wheel_visuals(delta)
 
 
+## Baut den Schub auf, solange das Auto mit Gas sauber quer steht, und gibt ihn danach frei.
+func _update_drift_kick(delta: float) -> void:
+	if is_drifting and is_grounded and absf(slip_angle_deg) < 75.0:
+		_drift_charge += input_throttle * delta
+		return
+	drift_kick = maxf(drift_kick - delta, 0.0)
+	if not is_drifting and _drift_charge > 0.0:
+		if _drift_charge > 0.5:
+			drift_kick = maxf(drift_kick, minf(_drift_charge * drift_kick_gain, drift_kick_max))
+		_drift_charge = 0.0
+
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_phys_time += state.step
 	var com := state.transform.origin + state.center_of_mass
@@ -956,6 +972,8 @@ func _emit_pending_collisions() -> void:
 		if is_instance_valid(c[0]):
 			if not _is_rehit(c[1], float(c[3])):
 				_damage_from_impact(to_local(c[1]), float(c[3]), soft_damage_factor if (c[0] as Node).has_meta("soft") else 1.0)
+			if c[0] is StaticBody3D and float(c[3]) > 2.0:
+				_drift_charge = 0.0   # angeeckt: kein Schub
 			collided.emit(c[0], c[1], c[2], c[3])
 
 
@@ -1384,6 +1402,7 @@ func reset_to(t: Transform3D) -> void:
 	_reverse_timer = 0.0
 	_shift_timer = 0.0
 	drift_kick = 0.0
+	_drift_charge = 0.0
 	_pole_time = -10.0
 	_hit_time = -100.0
 	_prev_lin_vel = Vector3.ZERO

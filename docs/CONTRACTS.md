@@ -245,8 +245,8 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 
 ## Drift, Licht, Bild und Ton
 
-- `scripts/core/drift_score.gd` (Gruppe `drift_score`): `running`, `total`, `best`; setzt am Ende eines sauberen Drifts `car.drift_kick` (Sekunden Schub, `drift_kick_torque`). Rekorde je `run_id` in `user://drift.cfg`.
-- `car.gd`: `slide_push`/`slide_turn` ziehen das Auto quer mit Gas zur Nase; Schlüssel `brake` in `surfaces` = Anteil des Grips für die Fußbremse. `front_grip_factor` nicht über 1,05: ab 1,1 bricht das Heck beim Lupfen über 90 km/h aus.
+- Drift = Zeitvorteil, keine Punkte: `slide_push`/`slide_turn` in `car.gd` ziehen das Auto quer mit Gas zur Nase, danach gibt `_update_drift_kick()` je Sekunde Drift `drift_kick_gain` Sekunden Schub (`drift_kick_torque`, höchstens `drift_kick_max`). Anecken und Zurücksetzen löschen ihn.
+- `car.gd`: Schlüssel `brake` in `surfaces` = Anteil des Grips für die Fußbremse. `front_grip_factor` nicht über 1,05: ab 1,1 bricht das Heck beim Lupfen über 90 km/h aus.
 - Baum, Mast, Schild (`bendable`): `_slip_past_pole()` schiebt das langsame Auto mit Gas daran vorbei, `_is_rehit()` verhindert neuen Schaden an derselben Stelle.
 - `car.set_lights(on, strength)`: Scheinwerfer, eingeschaltet von `main.gd` bei Regen, Nebel und Sturm.
 - `Settings.set_background()` schaltet den Ton ab, wenn das Fenster nicht im Vordergrund ist. F11 wechselt Fenster/Vollbild.

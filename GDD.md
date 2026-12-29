@@ -59,7 +59,7 @@ Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
 - **Echtes Gewicht:** Das Auto hat spürbare Masse, Schwung und Gewichtsverlagerung beim Bremsen, Beschleunigen und Einlenken.
 - **Vereinfachte Physik:** Reifen und Fahrwerk sind nicht vollständig simuliert. Kleine Fehler werden verziehen, große nicht.
 - **Gas zieht um die Kurve:** Wer quer steht und Gas gibt, wird zur Fahrzeugnase hin gezogen, statt geradeaus weiterzurutschen.
-- **Drifts lohnen sich (gebaut):** Saubere Drifts geben Punkte nach Tempo und Winkel und am Ende einen kurzen Turbo-Schub (bis 1,8 s). Ein Treffer oder Abflug lässt den Drift verfallen. Die Punkte ändern die Zeit nicht; der Rekord je Etappe wird gemerkt.
+- **Driften ist der schnellere Weg (gebaut):** Wer eine Kurve sauber quer fährt, ist schneller durch als ohne Drift: Das Auto zieht mit Gas um die Kurve, und der Turbo bleibt unter Druck und schiebt am Kurvenausgang bis zu 1,8 s nach. Wer aneckt, verliert den Schub. Punkte gibt es dafür nicht, der Lohn ist die Zeit. Schlangenlinien auf der Geraden bringen nichts.
 - **Drift muss gehalten werden:** Ein Drift entsteht durch Einlenken, Gewichtsverlagerung oder Handbremse und wird mit Gas und Gegenlenken kontrolliert.
 - **Untergründe fühlen sich unterschiedlich an:**
   - *Matsch:* träge, rutscht weit, das Auto „schwimmt“
@@ -155,6 +155,7 @@ Einstellbar in den Optionen:
 - **Speichern:** Zwischen den Etappen kann man aufhören und später weiterfahren. Wer mitten in einer Etappe abbricht, hat aufgegeben
 - Eigene Bestenliste mit der Gesamtzeit; Zeitjagd-Zeiten und Ghosts bleiben unberührt, in der Rallye fährt kein Ghost mit
 - Idee für später: zufällig gemischte Rallye, passt zum Daily
+- Idee für später: eigener **Drift-Modus** mit Punkten nach Tempo und Winkel, Rängen und Rekord je Etappe. Ein erster Entwurf steckt in der Git-Historie (`scripts/core/drift_score.gd`, Commit d57123a)
 
 ### 5.3 Daily (gebaut)
 

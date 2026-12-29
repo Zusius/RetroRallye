@@ -43,7 +43,8 @@ Daily      Jeden Tag eine neue Strecke, für alle dieselbe.
 Rallye     Sechs Etappen, der Schaden bleibt. Zweimal geht es hinter dem
            Ziel direkt in den Service: 12 Minuten, die du verteilst.
 
-Saubere Drifts geben Punkte und danach einen kurzen Turbo-Schub.
+Driften lohnt sich: Quer mit Gas zieht das Auto um die Kurve, und danach
+schiebt der Turbo kurz nach.
 
 Oben im Bild sagt der Beifahrer die Kurven an: 1 ist sehr eng,
 6 fast gerade, H eine Haarnadel. Grün geht schnell, bei Rot bremsen.

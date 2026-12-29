@@ -22,7 +22,6 @@ const Rally := preload("res://scripts/core/rally.gd")
 const Online := preload("res://scripts/save/online.gd")
 const Daily := preload("res://scripts/track/daily.gd")
 const ServiceShow := preload("res://scripts/track/service_show.gd")
-const DriftScore := preload("res://scripts/core/drift_score.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
 
@@ -84,9 +83,6 @@ func _ready() -> void:
 		_car().add_child(splash)
 		_car().set_lights(Stages.condition in ["regen", "nebel", "sturm"],
 			1.0 if Stages.condition == "sturm" else 1.9)   # nasser Asphalt schluckt Licht
-	var drift := DriftScore.new()
-	drift.name = "DriftScore"
-	add_child(drift)
 	_setup_menu()
 	if not Stages.autostart:
 		Rally.load_state()
