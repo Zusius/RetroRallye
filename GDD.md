@@ -170,6 +170,76 @@ Einstellbar in den Optionen:
 - Zeiten hängen an der Version des Generators, damit ein Update keine alten Zeiten verfälscht
 - Wer online mitmacht, steht auch dort in der Tagesliste: Alle fahren dieselbe Strecke
 
+### 5.4 Karriere (geplant)
+
+Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regionen, Geld hält das Auto am Laufen und macht es besser. Ein Unfall soll wehtun, aber nie die Karriere beenden.
+
+**Weltkarte: 5 Regionen, 30 Rallyes**
+
+| Ruf | Region | Rallyes | Etappen je Rallye | Bedingungen |
+|---|---|---|---|---|
+| 1 | Heimat (lokal) | 7 | 3 | Wald, Schotter, Landstraße |
+| 2 | Küste (regional) | 7 | 3 bis 4 | Regen, Matsch, Moor, Nebel |
+| 3 | Gebirge (national) | 6 | 4 bis 5 | Pässe, Abhänge, anderes Wetter je Etappe |
+| 4 | Norden (international) | 5 | 5 bis 6 | Schnee, Eis, Sturm, Nacht |
+| 5 | Wüste (Marathon) | 5 | 6 bis 8 | Dünen, Geröll, Salzsee, Mittagshitze, Nacht, Sandsturm als schwere Variante. Kein Schnee |
+
+- Alle normalen Rallyes einer Region sind sofort offen. Für den nächsten Ruf reichen etwa vier gute Ergebnisse
+- Jede Region hat ein Finale, das sich nach ein paar guten Ergebnissen öffnet. Das letzte ist der Wüstenmarathon im Dakar-Stil: längere Etappen, offenes Gelände, Wegpunkte statt Straße
+- Alte Rallyes bleiben offen
+- Karriere-Etappen sind etwa 5 km lang (knapp 4 Minuten). Zwei bis drei besondere Strecken je Region werden von Hand gestaltet, die übrigen baut der Generator aus dem Daily mit festen Startwerten. Jede Rallye behält ihre Strecken, damit man sie lernen kann
+- Alle Karriere-Strecken gibt es auch in der Zeitjagd. Die alten Strecken und ihre Bestzeiten bleiben unverändert
+
+**Ablauf einer Rallye**
+1. **Kalender:** Weltkarte, Region öffnen, Rallye wählen (Preisgeld, Startgeld, Etappen, Untergrund, Wetter)
+2. **Anmeldung:** Auto und Sponsor wählen; der Sponsor klebt auf der Tür und zahlt für ein Ziel, je schwerer, desto mehr
+3. **Shakedown:** freiwilliges Teststück ohne Wertung, Schaden kostet nichts
+4. **Reifenwahl:** Fahrplan der Rallye, darunter Schotter, Matsch, Asphalt, Spikes. Gilt bis zum nächsten Service; der Wetterbericht kann danebenliegen
+5. **Etappen:** wie in der Rallye, dazu Zwischenzeiten gegen den Rivalen
+6. **Zwischenstand:** Gesamtstand gegen 11 Fahrer, daneben das Duell mit dem Rivalen
+7. **Service:** wie in der Rallye (12 Minuten verteilen), dazu Reifenwechsel
+8. **Power Stage:** Die letzte Etappe gibt den drei Schnellsten Extra-Ruf
+9. **Siegerehrung, Zeitung, Kassenbon,** dann Garage. Alles überspringbar
+
+**Regeln**
+- Kein Neustart. Wer mitten in der Etappe abbricht, hat aufgegeben; zwischen den Etappen kann man aufhören und später weiterfahren
+- Während der Rallye zählt die Zeit im Service, danach das Geld: Was am Ende kaputt ist, repariert man in der Garage oder fährt damit weiter
+- Das Konto fällt nie unter null. Notfalls fährt man mit dem Leihwagen kleine Rallyes ohne Startgeld und Reparaturkosten, für weniger Preisgeld
+- Ruf verliert man nicht. Schlechte Ergebnisse kosten Geld, aber keinen Fortschritt
+- Gegner sind Zeiten und Namen, keine Autos auf der Strecke. Ihre Zeiten stehen fest, sobald die Rallye beginnt, und passen sich nicht heimlich an. Auch sie verlieren Zeit oder fallen aus. Der Rivale begleitet einen durch die Karriere
+
+**Autos und Tuning**
+- Drei Autos, die sich klar verschieden fahren: ein leichter, giftiger Kleiner zum Start (auch der Leihwagen), der Falke B8 als Traumauto, ein Wüstenauto
+- Schon das Startauto muss Spaß machen und darf sich nicht lahm anfühlen
+- Teile in je drei Stufen: Motor, Turbo, Getriebe, Fahrwerk, Bremsen, Reifen. Bessere Stufen haben auch Nachteile (mehr Turbo = größeres Loch)
+- Optik einzeln je Teil: Karosserie, Streifen, Felgen, Flügel, Dach, Lampen, dazu Tachoscheiben. Kostet wenig, bringt keine Leistung
+- Zeitjagd, Rallye, Daily und Bestenliste fährt man immer mit dem Falken im Serienzustand, damit die Bedingungen gleich bleiben. Karrierezeiten zählen dort nicht
+
+**Oberfläche** (Skizzen in `docs/bilder/karriere/`)
+
+| Seite | Gewählt |
+|---|---|
+| Kalender | Weltkarte mit Regionen, darin Karte je Region |
+| Anmeldung | Auto im Mittelpunkt, Auswahl im Streifen darunter |
+| Reifenwahl | Fahrplan mit Reifen darunter |
+| Zwischenzeit | klein am Streckenbalken, verdeckt die Mitte nicht |
+| Zwischenstand | Liste neben dem Auto mit Rivalen-Duell |
+| Siegerehrung | Podest mit den drei besten Autos in 3D |
+| Zeitung | Ausschnitt in der Garage, dazu der Ruf |
+| Abrechnung | Kassenbon |
+| Garage | Teile direkt am Auto, dort auch die Reparatur |
+| Optik | jedes Teil einzeln am Auto |
+
+**Bauschritte**
+1. **Kern:** Ruf, Geld, Gegnerzeiten, Leihwagen-Regel und drei kleine Rallyes, vorerst mit dem Falken. Danach prüfen, ob es Spaß macht
+2. **Garage:** Reparatur, Tuning, Optik, Startauto, ganze Region Heimat
+3. **Regionen und Wüste:** Küste, Gebirge, Norden, Wüstenlandschaft; neue Strecken auch in der Zeitjagd
+4. **Finale:** Wüstenauto und Wüstenmarathon
+
+**Größte Risiken:** Das Gelände ist bisher um eine feste Straße gebaut, offene Wüste braucht neue Technik. Jedes neue Auto braucht eigenen Feinschliff am Fahrverhalten. Der Generator kennt bisher nur Wald, See und Berge. Neue Zeitjagd-Strecken muss auch der Server der Bestenliste kennen.
+
+**Bewusst nicht dabei:** Mitarbeiter verwalten, Funkgespräche, herumlaufende Figuren, Online-Karriere
+
 ## 6. Inhalte (Version 1)
 
 ### 6.1 Auto
@@ -305,7 +375,7 @@ Einstellbar in den Optionen:
 3. **Version 1:** beide Schauplätze, 6 Etappen, Rallye-Modus mit Service, lokale Bestenliste, Eurobeat-Option
 4. **Online:** Bestenliste auf dem VPS (läuft) und Ghosts anderer Spieler (gebaut)
 5. **Daily:** täglich erzeugte Etappe mit zufälligem Zustand (Abschnitt 5.3, lokal gebaut)
-6. **Karriere:** Saison, Freischaltungen, weitere Autos
+6. **Karriere:** vier Bauschritte, siehe Abschnitt 5.4
 7. **Optional:** Adaptive Trigger für den DualSense (Godot-Erweiterung), Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, Wetterwechsel während der Fahrt
 
 ## 13. Offene Fragen
@@ -315,6 +385,7 @@ Einstellbar in den Optionen:
 - Höhe der Zeitstrafe beim Zurücksetzen
 - Woher die Eurobeat-Stücke kommen (selbst produzieren, beauftragen, lizenzfrei)
 - Beifahrer-Stimme: selbst eingesprochen oder beauftragt?
+- Karriere: Namen für Startauto und Wüstenauto; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
 
 ## 14. Entscheidungsprotokoll
 
@@ -334,6 +405,7 @@ Einstellbar in den Optionen:
 - Fahrmodell: Sim-Arcade mit echtem Gewicht, vereinfachter Physik und Fahrhilfen-Regler
 - HUD mit Rundinstrumenten und blauer Turbo-Nadel (statt Digitalcockpit); Beifahrer nur als farbige Symbole ohne Schild, kein Beige
 - Strecken in mehreren Zuständen (Winter, Sommer, Regen); Daily mit täglich erzeugter Strecke
+- Karriere mit Ruf, Geld, Tuning und Optik, von lokalen Rallyes bis zur Wüste. Geld ist spürbar, aber ohne Pleite dank Leihwagen; Etappen etwa 5 km; viele Rallyes je Ruf-Level; Oberfläche wie in 5.4
 - Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
 
 **Vorschläge des Designers (änderbar)**
