@@ -170,6 +170,9 @@ class Case(unittest.TestCase):
         self.assertIn("nicht", cli("--password", "KEINER"))
         s = S.Store(path)
         self.assertEqual(s.login("ALT", cli("--password", "alt").split()[-1], "y" * 43), {"name": "ALT", "password": True})
+        for old in (lambda: s.player(K), lambda: s.recover("ABCDEFGHJKLM", "z" * 43)):   # alter PC und alter Code sind raus
+            self.assertRaises(S.Refused, old)
+        self.assertEqual(s.board("forstweg", s.player("y" * 43))["place"], 1)
         s.db.close()
 
     def test_guessing_is_slow(self):

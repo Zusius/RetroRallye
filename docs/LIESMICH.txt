@@ -61,7 +61,8 @@ der Code gilt danach nicht mehr.
 
 Gesendet werden dein Name, deine Bestzeiten und die gefahrene Spur, und
 alle Mitspieler sehen Name und Zeiten. Nimm also ruhig einen Spitznamen.
-Unter Optionen, Online kannst du alles wieder löschen.
+Unter Optionen, Online kannst du alles wieder löschen (in den
+Sicherungen des Servers steht es noch bis zu 7 Tage).
 
 
 WAS UNS INTERESSIERT

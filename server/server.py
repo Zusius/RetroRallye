@@ -2,7 +2,7 @@
 
 Start:   python server.py            (Umgebung: PORT, HOST, DB, TRUST_PROXY)
 Pflege:  python server.py --delete NAME
-         python server.py --password NAME   (Passwort vergessen: setzt ein neues und zeigt es an)
+         python server.py --password NAME   (Passwort vergessen: zeigt ein neues an, meldet alle PCs ab)
 
 Gespeichert werden Name, Zeiten, Ghosts sowie Hashes von Passwort und Schlüssel. Der Schlüssel hält
 einen PC angemeldet. Code und /v1/recover sind der alte Weg der Testversion 2, vor den Passwörtern.
@@ -585,7 +585,10 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--password"]:
         s, new = Store(db_path), new_code()
         with s.db:
-            n = s.db.execute("UPDATE players SET password = ? WHERE name = ?", (seal(new), sys.argv[2].upper())).rowcount
+            who = sys.argv[2].upper()
+            n = s.db.execute("UPDATE players SET password = ?, code = ? WHERE name = ?", (seal(new), digest(new_code()), who)).rowcount
+            # Vielleicht war jemand Fremdes angemeldet: Danach gilt nur noch das neue Passwort
+            s.db.execute("DELETE FROM keys WHERE player = (SELECT id FROM players WHERE name = ?)", (who,))
         print("Neues Passwort: " + new if n else "Den Namen gibt es nicht.")
         sys.exit()
     srv = make_server(os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8787")), db_path,

@@ -18,7 +18,8 @@ davor, der `X-Forwarded-For` setzt.
 Danach die Adresse in `scripts/save/online.gd` bei `SERVER_URL` eintragen und das Spiel neu exportieren.
 
 Ohne Docker läuft `server.py` genauso als systemd-Dienst mit denselben Grenzen (Umgebung: `HOST`, `PORT`, `DB`,
-`TRUST_PROXY`). Python 3.11 oder neuer genügt.
+`TRUST_PROXY`). Python 3.11 oder neuer genügt. Unter glibc (Debian, Ubuntu usw.) dazu `MALLOC_MMAP_THRESHOLD_=1048576` setzen, sonst behält
+der Dienst nach vielen Anmeldungen bis zu 180 MB. Das Docker-Image nutzt Alpine mit musl, dort wirkt die Variable nicht.
 
 Grenzen im Dienst: 40 Verbindungen gleichzeitig (5 s ohne Daten = Abbruch, 20 s je Upload), 20 neue Namen je Stunde und
 40 je Tag von einer Adresse, 300 je Tag insgesamt, 20 Anmeldungen je Stunde von einer Adresse und 40 je Name. Namen ohne eine einzige Zeit werden nach 30 Tagen wieder frei.
@@ -26,7 +27,7 @@ Damit das greift, muss der Proxy die echte Adresse der Spieler sehen.
 
 - Namen entfernen: `docker compose exec bestenliste python /app/server.py --delete NAME`; ohne Docker als Benutzer des
   Dienstes `DB=/pfad/bestenliste.db python3 server.py --delete NAME`
-- Passwort vergessen: genauso mit `--password NAME` statt `--delete NAME`. Setzt ein neues und zeigt es an
+- Passwort vergessen: genauso mit `--password NAME` statt `--delete NAME`. Zeigt ein neues an, meldet alle PCs ab und sperrt einen alten Code
 - Sichern: nicht die Datei kopieren (im WAL-Modus fehlen dann womöglich die neuesten Zeiten), sondern im laufenden Betrieb
   `python3 -c "import sqlite3; sqlite3.connect('bestenliste.db').backup(sqlite3.connect('kopie.db'))"`
 
