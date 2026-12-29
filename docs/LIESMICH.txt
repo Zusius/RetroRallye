@@ -43,6 +43,9 @@ Daily      Jeden Tag eine neue Strecke, für alle dieselbe.
 Rallye     Sechs Etappen, der Schaden bleibt. Zweimal geht es hinter dem
            Ziel direkt in den Service: 12 Minuten, die du verteilst.
 
+An engen Kehren stehen Fahnentore: Fahr zwischen den Fahnen durch. Wer innen
+abkürzt, steht mit 5 Sekunden Strafe wieder davor.
+
 Driften lohnt sich: Quer mit Gas zieht das Auto um die Kurve, und danach
 schiebt der Turbo kurz nach.
 

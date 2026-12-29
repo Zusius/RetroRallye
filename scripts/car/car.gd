@@ -153,18 +153,18 @@ var assists_used := Vector2.ZERO
 @export var power_slide_countersteer_deg: float = -4.0
 ## Quer mit Gas: Der Antrieb zieht das Auto zur Nase hin um die Kurve (m/s² bei Grip 1).
 ## slide_push beschleunigt entlang der Nase, slide_turn dreht nur die Flugrichtung mit.
-@export var slide_push: float = 0.8
+@export var slide_push: float = 0.7
 @export var slide_turn: float = 7.5
 ## Quer stehende Räder bringen weniger Antrieb auf die Straße: Anteil, der bei langsamer Fahrt
 ## (unter slide_slow_kmh) und bei schneller (über slide_fast_kmh) fehlt. slide_push und der Schub
 ## danach wachsen im selben Bereich an, sonst schießt das Auto aus engen Kehren.
-@export_range(0.0, 0.8) var slide_loss_slow: float = 0.6
-@export_range(0.0, 0.8) var slide_loss_fast: float = 0.12
+@export_range(0.0, 0.8) var slide_loss_slow: float = 0.65
+@export_range(0.0, 0.8) var slide_loss_fast: float = 0.15
 @export var slide_slow_kmh: float = 45.0
 @export var slide_fast_kmh: float = 100.0
 ## Schub am Kurvenausgang: Quer mit Gas hält den Turbo unter Druck. Danach gibt es so viel mehr
 ## Drehmoment, je Sekunde Drift drift_kick_gain Sekunden lang, höchstens drift_kick_max.
-@export var drift_kick_torque: float = 0.15
+@export var drift_kick_torque: float = 0.13
 @export var drift_kick_gain: float = 0.7
 @export var drift_kick_max: float = 1.8
 ## Lastempfindlichkeit: 0 = Grip proportional zur Last, hoeher = mehr Last bringt weniger Zusatzgrip.

@@ -104,6 +104,7 @@ Treffer (Bäume, Felsen, Zäune, Überschläge) beschädigen das Auto. Der Schad
 - **Kein Totalschaden** im Standardspiel: Man kann immer ins Ziel humpeln.
 - **Optional später:** Hardcore-Modus mit Totalschaden und Ausfall.
 - **Bäume und Masten:** Nach einem Treffer rutscht man mit Gas daran vorbei; beim Rangieren an derselben Stelle gibt es keinen neuen Schaden.
+- **Fahnentore (gebaut):** An den engsten Kehren stehen zwei hohe Fahnen, mindestens zwei Tore je Strecke, auch im Daily. Wer innen abkürzt, landet mit 5 s Strafe wieder vor dem Tor. Außen vorbeirutschen ist erlaubt. Mehr Tore gibt es nur, wo sich quer durchs Gelände mehr als 60 m sparen ließen
 - **Zurücksetzen:** Wer feststeckt, wird auf die Strecke gesetzt und bekommt eine Zeitstrafe (Vorschlag: 5 s).
 
 ### 4.5 Beifahrer (Pacenotes)

@@ -89,6 +89,9 @@ var _land: Landscape
 var start_dist := START_DIST
 var service_park: ServicePark = null       ## nur in der Rallye vor einem Service
 var finish_dist := 0.0
+## Fahnentore an den Kehren: {dist, xf, span = Abstand der Fahnen zur Mitte, outer = Außenseite (+1 rechts)}
+var gates: Array[Dictionary] = []
+var _flags: Array[Dictionary] = []       ## Fahnen, die nachgeben, wenn das Auto sie streift
 
 var _flat_curve: Curve3D
 var _noise: FastNoiseLite
@@ -278,6 +281,7 @@ func build() -> void:
 	if def.has("service_at"):
 		_build_service_park()
 	_build_banners()
+	_build_gates()
 	_build_spectator_zones()
 	_build_hay_bales()
 	var snow := _snow_ranges()
@@ -1266,6 +1270,148 @@ func _build_banners() -> void:
 	_gate(finish_dist, "ZIEL", true)
 	_road_stripe(start_dist, false)
 	_road_stripe(finish_dist, true)
+
+
+const GATE_ALWAYS := 140.0        ## Kehren ab diesem Winkel bekommen immer ein Tor (Grad) ...
+const GATE_MIN := 95.0            ## ... ab diesem nur mit genug Abstand zum nächsten
+const GATE_SPACING := 200.0
+const GATE_COUNT := 2             ## so viele Tore hat jede Strecke mindestens
+const GATE_SHORTCUT := 60.0       ## Abkürzung quer durchs Gelände, die so viel spart, bekommt auch eins (m)
+const GATE_REACH := 130.0         ## ... wenn die Straßenteile höchstens so weit auseinanderliegen
+
+## Tore stehen im Scheitel der Kehre, dort hilft nur Durchfahren. [Lauflänge, Winkel (+ = links)]
+func _gate_spots() -> Array[Array]:
+	var turns := []
+	for k in layout.size():
+		if absf(float(layout[k][1])) > 0.0:
+			turns.append([segment_start[k] + float(layout[k][0]) * 0.5, float(layout[k][1])])
+	turns.sort_custom(func(a: Array, b: Array) -> bool: return absf(a[1]) > absf(b[1]))
+	var out: Array[Array] = []
+	for t: Array in turns:
+		var apart := out.all(func(o: Array) -> bool: return absf(o[0] - t[0]) >= GATE_SPACING)
+		var room: bool = t[0] > start_dist + 100.0 and t[0] < finish_dist - 60.0
+		if absf(t[1]) >= GATE_ALWAYS or (apart and room and (absf(t[1]) >= GATE_MIN or out.size() < GATE_COUNT)):
+			out.append(t)
+	while true:
+		var cut := _worst_shortcut(out)
+		if cut == Vector2.ZERO:
+			break
+		out.append(_shortcut_gate(cut))
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return out
+
+
+## [von, bis] der größten Abkürzung, die noch kein Tor sperrt
+func _worst_shortcut(spots: Array[Array]) -> Vector2:
+	var at := PackedVector2Array()
+	var step := 15.0
+	var d := start_dist
+	while d < finish_dist:
+		at.append(_flat(_point_at(d)))
+		d += step
+	var best := GATE_SHORTCUT
+	var cut := Vector2.ZERO
+	for i in at.size():
+		for j in range(i + 6, at.size()):
+			var gap := at[i].distance_to(at[j])
+			var saved := (j - i) * step - gap
+			if gap > GATE_REACH or saved <= best:
+				continue
+			var a := start_dist + i * step
+			var b := start_dist + j * step
+			if spots.all(func(s: Array) -> bool: return s[0] <= a or s[0] >= b):
+				best = saved
+				cut = Vector2(a, b)
+	return cut
+
+
+## Tor an der Stelle, die am weitesten neben der Abkürzung liegt
+func _shortcut_gate(cut: Vector2) -> Array:
+	var a := _flat(_point_at(cut.x))
+	var b := _flat(_point_at(cut.y))
+	var best := -1.0
+	var spot := (cut.x + cut.y) * 0.5
+	var d := cut.x + 15.0
+	while d < cut.y - 10.0:
+		var p := _flat(_point_at(d))
+		var off := p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b))
+		if off > best:
+			best = off
+			spot = d
+		d += 5.0
+	var inward := Geometry2D.get_closest_point_to_segment(_flat(_point_at(spot)), a, b) - _flat(_point_at(spot))
+	return [spot, -1.0 if inward.dot(_flat(_right_at(_index_at(spot)))) > 0.0 else 1.0]
+
+
+## Je Seite eine hohe Fahne an einem biegsamen Mast, ohne Kollision.
+func _build_gates() -> void:
+	gates.clear()
+	_flags.clear()
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.035
+	pole.bottom_radius = 0.07
+	pole.height = 7.6
+	pole.radial_segments = 5
+	pole.rings = 1
+	pole.material = _mats["metal"]
+	var cloth := QuadMesh.new()
+	cloth.size = Vector2(2.1, 5.6)
+	var flag_tex := _img_tex(_tex_flag())
+	cloth.material = _mat(flag_tex)
+	(cloth.material as StandardMaterial3D).emission_enabled = true   # im Waldschatten sonst kaum zu sehen
+	(cloth.material as StandardMaterial3D).emission_texture = flag_tex
+	(cloth.material as StandardMaterial3D).emission_energy_multiplier = 0.35
+	(cloth.material as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	(cloth.material as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_BACK
+	for s: Array in _gate_spots():
+		var i := _index_at(s[0])
+		var t := transform_at(s[0])
+		var span := half_widths[i] + SHOULDER + 1.0
+		gates.append({"dist": s[0], "xf": t, "span": span, "outer": 1.0 if s[1] > 0.0 else -1.0})
+		for side: float in [-1.0, 1.0]:
+			var p := t * Vector3(side * span, 0.0, 0.0)
+			p.y = terrain_height_at(p.x, p.z)
+			var flag := Node3D.new()
+			flag.name = "Flag"
+			flag.transform = Transform3D(t.basis, p)
+			_gen.add_child(flag)
+			var mi := MeshInstance3D.new()
+			mi.mesh = pole
+			mi.position.y = 3.7
+			flag.add_child(mi)
+			for back in 2:   # Vorder- und Rückseite, das Tuch hängt immer nach außen
+				var c := MeshInstance3D.new()
+				c.mesh = cloth
+				c.position = Vector3(side * 1.1, 4.6, 0.0)
+				c.rotation.y = PI * back
+				if (side < 0.0) != (back == 1):
+					c.scale.x = -1.0
+				flag.add_child(c)
+			var rec := _bend_record(p, [], flag, Color(0.9, 0.2, 0.15))
+			_bendables.append(rec)
+			_flags.append(rec)
+			_reserved.append(p)
+			furniture_positions.append(p)
+
+
+## Tuch mit schräger Unterkante; links ist der Mast.
+func _tex_flag() -> Image:
+	var img := Image.create(12, 32, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for x in 12:
+		var top := maxi(0, (x - 7))
+		var low := 32 - x / 2
+		for y in range(top, low):
+			var c := GATE_RED
+			var k := y - x / 2
+			if k >= 12 and k < 17:
+				c = GATE_YELLOW
+			elif k >= 17 and k < 19:
+				c = GATE_WHITE
+			elif k >= 19:
+				c = GATE_INK
+			img.set_pixel(x, y, c)
+	return img
 
 
 ## Gittertor mit schwarzem Banner und Rallye-Streifen, am Ziel mit Karokante.
@@ -2408,6 +2554,10 @@ func reset_props() -> void:
 	_active_bend.clear()
 
 
+func _flat(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
+
 func _connect_runtime() -> void:
 	if _car == null or not is_instance_valid(_car):
 		_car = get_tree().get_first_node_in_group("player_car") as Node3D
@@ -2467,6 +2617,11 @@ func _physics_process(delta: float) -> void:
 			_active_bend.remove_at(k)
 	if _car == null:
 		return
+	for rec in _flags:
+		if float(rec.cool) <= 0.0:
+			var off := _flat(rec.pos - to_local(_car.global_position))
+			if off.length() < 1.6:
+				bend_hit(rec, off.normalized(), _car_vel.length())
 	var cx := global_transform.affine_inverse() * _car.global_transform
 	var cp := cx.origin
 	_car_vel = (cp - _car_prev) / maxf(delta, 0.0001)

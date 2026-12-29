@@ -13,6 +13,8 @@ extends Node
 ## Einziger Knoten, der reset_car/restart_stage auswertet (siehe CONTRACTS.md).
 
 const CODRIVER_SCENE := "res://scenes/codriver/codriver.tscn"
+const GATE_RUNUP := 38.0               ## so weit vor einem verpassten Tor geht es weiter (m)
+const Checkpoints := preload("res://scripts/core/checkpoints.gd")
 const GHOST_SCENE := "res://scenes/ghost/ghost_system.tscn"
 const CAR_AUDIO_SCENE := "res://scenes/audio/car_audio.tscn"
 const MainMenu := preload("res://scripts/ui/main_menu.gd")
@@ -48,6 +50,7 @@ const RALLY_FINISH_VIEW := 3.5
 ## 0..1 waehrend reset_car gehalten wird (fuer die HUD-Anzeige "NEUSTART...").
 var restart_hold_progress: float = 0.0
 ## Letzte gueltige Lauflaenge auf der Strecke (m), -1 = keine.
+var checkpoints: Checkpoints           ## Fahnentore an den Kehren
 var last_valid_dist: float = -1.0
 
 var _hold_time := 0.0
@@ -83,6 +86,10 @@ func _ready() -> void:
 		_car().add_child(splash)
 		_car().set_lights(Stages.condition in ["regen", "nebel", "sturm"],
 			1.0 if Stages.condition == "sturm" else 1.9)   # nasser Asphalt schluckt Licht
+	checkpoints = Checkpoints.new()
+	checkpoints.name = "Checkpoints"
+	checkpoints.missed.connect(_on_gate_missed)
+	add_child(checkpoints)
 	_setup_menu()
 	if not Stages.autostart:
 		Rally.load_state()
@@ -216,6 +223,12 @@ func reset_to_track() -> void:
 	if timer_state == StageTimer.State.RUNNING and timer.has_method("add_penalty"):
 		timer.add_penalty(reset_penalty_sec)
 	_sample_accum = 0.0
+
+
+## Kehre abgekürzt: wie Zurücksetzen (mit Strafe), aber bis vor das Tor.
+func _on_gate_missed(gate_dist: float) -> void:
+	last_valid_dist = gate_dist - GATE_RUNUP + reset_back_distance
+	reset_to_track()
 
 
 ## Hauptmenue: Auto steht im Wald, HUD und Beifahrer sind aus.

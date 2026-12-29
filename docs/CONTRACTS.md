@@ -159,6 +159,12 @@ Wird von `main.gd` zur Laufzeit angehängt. Liest am Auto defensiv `speed_kmh`, 
 
 `reset_props()`, `bend_hit(rec, away, speed)`, Array `knockables`. Bäume/Masten/Schilder tragen `metadata/bendable` und neigen sich bei `Car.collided`. Neustart über `stage_timer.run_reset` stellt alles zurück.
 
+## Fahnentore
+
+- `track.gates`: `{dist, xf, span, outer}`, nach Lauflänge sortiert. `_gate_spots()` wählt sie aus dem Layout: Kehren ab `GATE_ALWAYS` Grad immer, sonst nach Winkel und Abstand, mindestens `GATE_COUNT`; `_worst_shortcut()` ergänzt Tore, bis keine Abkürzung über `GATE_SHORTCUT` m offen ist.
+- `scripts/core/checkpoints.gd` (Kind von main) prüft nur im laufenden Lauf, der Reihe nach. `missed(gate_dist)` setzt über `reset_to_track()` samt Strafe `GATE_RUNUP` m vor das Tor.
+- Fahnen haben keine Kollision, sie neigen sich nur (`_flags`). Tests, die über die Strecke springen, müssen `checkpoints.next` hochsetzen.
+
 ## Zurücksetzen und Neustart (ab Vertical Slice, verbindlich)
 
 - `reset_car` **kurz** (R / Share): Auto zurück **auf die Strecke** an die letzte gültige Stelle, **+5 s Strafe**, Schaden bleibt. Zuständig: `scripts/core/main.gd`.
