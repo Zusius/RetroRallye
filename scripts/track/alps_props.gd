@@ -9,6 +9,8 @@ const TIMBER := Color(0.40, 0.25, 0.15)
 const YELLOW := Color(0.92, 0.66, 0.10)
 const SNOW := Color(0.92, 0.95, 1.0)
 const TUBE := 5.9                    ## halbe Breite im Tunnel
+const RING: Array[Vector2] = [Vector2(-TUBE, -0.4), Vector2(-TUBE, 1.3), Vector2(-TUBE, 2.6), Vector2(-5.5, 4.1), Vector2(-4.4, 5.5), Vector2(-2.6, 6.4), Vector2(0.0, 6.7),
+	Vector2(2.6, 6.4), Vector2(4.4, 5.5), Vector2(5.5, 4.1), Vector2(TUBE, 2.6), Vector2(TUBE, 1.3), Vector2(TUBE, -0.4)]   ## Querschnitt der Röhre
 const PORTAL := 14.0                 ## so weit hinter dem Anfang der Zone beginnt die Röhre
 
 var white := false
@@ -254,6 +256,8 @@ func _wood(a: float, b: float) -> void:
 ## Am Abgrund: Bildstock, Brocken, Dohlen im Aufwind
 func _edge(a: float, b: float) -> void:
 	_rockfall(a, b)
+	_overgrow(a, b, true)
+	_overgrow(a, b, false)
 	var d := a + rng.randf_range(40.0, 90.0)
 	while d < b - 20.0:
 		var t := _at(d, 7.2)
@@ -284,6 +288,8 @@ func _bends(a: float, b: float) -> void:
 
 func _ravine(a: float, b: float) -> void:
 	_rockfall(a, b)
+	_overgrow(a, b, false)
+	_overgrow(a, b, true)
 	var d := a + rng.randf_range(35.0, 60.0)
 	var k := 0
 	while d < b - 25.0:   # Wasserfälle an der Wand, darunter ein Becken
@@ -326,8 +332,8 @@ func _wall_top(d: float, side: float) -> Array:
 func _tunnel(a: float, b: float) -> void:
 	var from := a + PORTAL
 	var to := b - PORTAL
-	var ring := [Vector2(-TUBE, -0.4), Vector2(-TUBE, 1.3), Vector2(-TUBE, 3.7), Vector2(-3.7, 6.2), Vector2(3.7, 6.2), Vector2(TUBE, 3.7), Vector2(TUBE, 1.3), Vector2(TUBE, -0.4)]
-	var cap := [Vector2(-17.0, 9.0), Vector2(-10.0, 12.6), Vector2(0.0, 14.2), Vector2(10.0, 12.6), Vector2(17.0, 9.0)]
+	var ring := RING
+	var cap := [-17.0, -13.0, -9.0, -4.5, 0.0, 4.5, 9.0, 13.0, 17.0]
 	var inner := Color(0.42, 0.41, 0.40)
 	var d := from
 	var k := 0
@@ -337,13 +343,15 @@ func _tunnel(a: float, b: float) -> void:
 		for q in ring.size() - 1:
 			var u: Vector2 = ring[q]
 			var v: Vector2 = ring[q + 1]
-			var c := Color(0.72, 0.71, 0.67) if q in [0, 6] else inner.darkened(0.06 * float(k % 2))
+			var c := Color(0.72, 0.71, 0.67) if q in [0, RING.size() - 2] else inner.darkened(0.06 * float(k % 2))
 			var p0 := _p(d, u.x, u.y)
 			_quad(p0, _p(d, v.x, v.y), _p(e, v.x, v.y), _p(e, u.x, u.y), mid - p0, c)
 		for q in cap.size() - 1:
-			var u: Vector2 = cap[q]
-			var v: Vector2 = cap[q + 1]
-			_quad(_p(d, u.x, u.y), _p(d, v.x, v.y), _p(e, v.x, v.y), _p(e, u.x, u.y), Vector3.UP, SNOW if white else coast.ROCK.lightened(0.04 * float((k + q) % 3)))
+			var u: float = cap[q]
+			var v: float = cap[q + 1]
+			var i0 := minf(d - from, to - d)
+			var i1 := minf(e - from, to - e)
+			_quad(_p(d, u, _cap_y(u, i0)), _p(d, v, _cap_y(v, i0)), _p(e, v, _cap_y(v, i1)), _p(e, u, _cap_y(u, i1)), Vector3.UP, SNOW if white else Color(0.29, 0.40, 0.18).lightened(0.03 * float((k * 3 + q * 5) % 4)))
 		for side: float in [-1.0, 1.0]:
 			var p0 := _p(d, side * (TUBE + 0.5), 0.0)
 			var p1 := _p(e, side * (TUBE + 0.5), 0.0)
@@ -351,7 +359,7 @@ func _tunnel(a: float, b: float) -> void:
 		if k % 3 == 1:   # Lampen unter der Decke
 			var t := _at((d + e) * 0.5, 0.0, false)
 			for x: float in [-3.0, 3.0]:
-				_b.box(t, Vector3(x, 6.0, 0), Vector3(0.5, 0.16, 2.2), Color(1.0, 0.86, 0.55), true)
+				_b.box(t, Vector3(x, 5.75, 0), Vector3(0.5, 0.16, 2.2), Color(1.0, 0.86, 0.55), true)
 			if k % 6 == 1:
 				_light(t * Vector3(0, 5.2, 0), Color(1.0, 0.80, 0.50), 3.2, 19.0)
 		if k % 4 == 2:
@@ -359,25 +367,199 @@ func _tunnel(a: float, b: float) -> void:
 				_b.box(_at(d, side * (TUBE - 0.05), false), Vector3(0, 1.0, 0), Vector3(0.08, 0.28, 0.7), YELLOW, true)
 		d = e
 		k += 1
-	for q: Array in [[from, -1.0], [to, 1.0]]:
-		_portal(q[0], q[1])
+	_portal(from, -1.0, to)
+	_portal(to, 1.0, from)
+	for twice in 2:
+		_overgrow(a - 26.0, b + 26.0, true)
+		_overgrow(a - 26.0, b + 26.0, false)
 
 
-func _portal(d: float, out: float) -> void:
+## Höhe der Öffnung bei x
+func _arch(x: float) -> float:
+	x = absf(x)
+	for q in range(1, RING.size() / 2 + 1):
+		if x >= RING[q + 1].x * -1.0 and x <= RING[q].x * -1.0:
+			var u := RING[q]
+			var v := RING[q + 1]
+			return lerpf(u.y, v.y, (x + u.x) / (u.x - v.x)) if absf(u.x - v.x) > 0.01 else v.y
+	return 0.0 if x > TUBE else 6.7
+
+
+## Der Berg über der Röhre: vorn niedrig über dem Portal, dahinter höher; deep = Meter hinter dem Portal
+func _cap_y(lat: float, deep: float) -> float:
+	var top := lerpf(13.6, 9.6, pow(absf(lat) / 17.0, 2.0))
+	return lerpf(9.0 + 0.06 * absf(lat), top, smoothstep(0.0, 13.0, deep)) + coast._form.get_noise_2d(lat * 5.0, deep * 5.0) * 1.6 * smoothstep(1.0, 6.0, deep)
+
+
+## Gemauertes Portal: Bogen aus Keilsteinen, Mauer aus Quadern, schräge Flügelmauern. out = Richtung nach draußen
+func _portal(d: float, out: float, other: float) -> void:
 	var t := tb.transform_at(d)   # -z = Fahrtrichtung
-	var c := Color(0.55, 0.53, 0.49)
+	var o := -out                 # nach draußen in z
+	var mortar := Color(0.33, 0.31, 0.29)
+	var tones := [Color(0.60, 0.56, 0.49), Color(0.55, 0.52, 0.47), Color(0.64, 0.60, 0.52), Color(0.50, 0.48, 0.45)]
 	for side: float in [-1.0, 1.0]:
-		_b.box(t, Vector3(side * 11.5, 5.5, 0), Vector3(11.4, 18.0, 1.4), c)
-		_b.box(t, Vector3(side * (TUBE + 0.35), 2.0, out * -0.85), Vector3(0.7, 5.0, 0.5), c.lightened(0.18))
-		_b.box(t, Vector3(side * 4.85, 5.35, 0), Vector3(3.2, 1.3, 1.3), c, false, Vector3(0, 0, side * -49.0))
+		_b.box(t, Vector3(side * 8.0, 2.4, 0), Vector3(4.1, 13.0, 1.0), mortar)
 		_solid(t, Vector3(side * (TUBE + 3.0), 3.0, 0), Vector3(6.0, 8.0, 1.4), "Tunnel")
-		_b.box(t, Vector3(side * 6.6, 1.2, out * -0.95), Vector3(0.6, 1.8, 0.3), YELLOW)
-		_b.box(t, Vector3(side * 6.6, 1.2, out * -1.0), Vector3(0.62, 0.5, 0.3), DARK)
-	_b.box(t, Vector3(0, 10.4, 0), Vector3(13.0, 8.2, 1.4), c)
-	_b.box(t, Vector3(0, 14.7, 0), Vector3(24.0, 0.7, 2.0), SNOW if white else c.lightened(0.15))
-	_b.box(t, Vector3(0, 7.0, out * -0.85), Vector3(1.2, 1.6, 0.5), c.lightened(0.22))
-	_b.box(t, Vector3(0, 8.8, out * -0.8), Vector3(6.4, 1.3, 0.2), Color(0.12, 0.30, 0.52))
-	_b.box(t, Vector3(0, 8.8, out * -0.92), Vector3(5.6, 0.14, 0.1), WHITE)
+	for q in RING.size() - 1:   # Fläche zwischen Bogen und Mauerkrone
+		var u := RING[q]
+		var v := RING[q + 1]
+		if absf(u.x - v.x) > 0.01:
+			_quad(t * Vector3(u.x, u.y, o * 0.5), t * Vector3(v.x, v.y, o * 0.5), t * Vector3(v.x, 9.0, o * 0.5), t * Vector3(u.x, 9.0, o * 0.5), t.basis * Vector3(0, 0, o), mortar)
+	# Quader im Verband
+	var row := 0
+	var y := -3.6
+	while y < 8.8:
+		var x := -9.9 + (0.75 if row % 2 else 0.0)
+		while x < 9.9:
+			var w := 1.42
+			var near := absf(x) - w * 0.5
+			if absf(x) < 9.6 and (near > TUBE + 0.75 or y - 0.42 > _arch(maxf(near, 0.0)) + 0.75):
+				var c: Color = (_pick(tones) as Color).darkened(0.18 * smoothstep(2.0, -1.0, y) + rng.randf() * 0.06)
+				_b.box(t, Vector3(x, y, o * 0.55), Vector3(w, 0.78, 0.45 + rng.randf() * 0.16), c)
+			x += 1.5
+		y += 0.86
+		row += 1
+	# Bogen aus Keilsteinen
+	var way := 0.0
+	var pts: Array[Vector2] = RING.slice(1, RING.size() - 1)
+	pts[0].y = -0.2
+	pts[-1].y = -0.2
+	for q in pts.size() - 1:
+		way += pts[q].distance_to(pts[q + 1])
+	var n := 19
+	for k in n:
+		var at := way * (k + 0.5) / n
+		for q in pts.size() - 1:
+			var l := pts[q].distance_to(pts[q + 1])
+			if at > l and q < pts.size() - 2:
+				at -= l
+				continue
+			var dir := (pts[q + 1] - pts[q]).normalized()
+			var p := pts[q] + dir * at
+			var key := k == n / 2
+			var high := 1.5 if key else 1.05
+			var mid := p + Vector2(-dir.y, dir.x) * (high * 0.5 - 0.02)
+			_b.box(t, Vector3(mid.x, mid.y, o * 0.62), Vector3(way / n * (1.0 if key else 0.97), high, 1.5 if key else 1.15), tones[2].lightened(0.16 if k % 2 else 0.05), false, Vector3(0, 0, rad_to_deg(dir.angle())))
+			break
+	# Mauerkrone, in der Mitte höher
+	var stone: Color = SNOW if white else tones[2].lightened(0.12)
+	_b.box(t, Vector3(0, 9.2, o * 0.45), Vector3(20.2, 0.5, 1.7), stone)
+	_b.box(t, Vector3(0, 10.2, o * 0.45), Vector3(9.4, 1.6, 1.2), tones[1])
+	_b.box(t, Vector3(0, 11.15, o * 0.45), Vector3(10.0, 0.4, 1.6), stone)
+	for side: float in [-1.0, 1.0]:
+		_b.box(t, Vector3(side * 9.7, 3.4, o * 0.75), Vector3(1.5, 14.4, 1.7), tones[0].darkened(0.06))
+		_b.box(t, Vector3(side * 9.7, 10.8, o * 0.75), Vector3(1.9, 0.45, 2.1), stone)
+		# Flügelmauer, zur Straße hin niedriger
+		for k in 6:
+			var high := 7.6 - k * 1.15
+			var at := Vector3(side * (8.75 + k * 0.12), 0, o * (1.8 + k * 1.7))
+			_b.box(t, at + Vector3(0, high * 0.5 - 2.0, 0), Vector3(1.0, high + 4.0, 1.72), tones[(k + int(side > 0.0)) % 4].darkened(0.05))
+			_b.box(t, at + Vector3(-side * 0.1, high + 0.14, 0), Vector3(1.4, 0.3, 1.8), stone)
+			for r in int(high / 0.9):   # vorstehende Steine
+				if rng.randf() < 0.55:
+					_b.box(t, at + Vector3(-side * 0.5, 0.45 + r * 0.9, rng.randf_range(-0.4, 0.4)), Vector3(0.16, 0.6, 0.9), _pick(tones))
+			_solid(t, at + Vector3(0, 1.6, 0), Vector3(1.0, 4.4, 1.8), "Tunnel")
+		# Laterne und Warntafel
+		_b.box(t, Vector3(side * 7.9, 4.5, o * 1.0), Vector3(0.14, 0.14, 0.9), DARK)
+		_b.box(t, Vector3(side * 7.9, 4.15, o * 1.4), Vector3(0.44, 0.62, 0.44), Color(1.0, 0.85, 0.52), true)
+		_b.box(t, Vector3(side * 7.9, 4.55, o * 1.4), Vector3(0.62, 0.16, 0.62), DARK)
+		if night or tb.condition == "regen":
+			_light(t * Vector3(side * 7.0, 4.2, o * 2.4), Color(1.0, 0.78, 0.48), 2.6, 13.0)
+		for k in 4:
+			_b.box(t, Vector3(side * 6.45, 0.55 + k * 0.45, o * 1.26), Vector3(0.62, 0.45, 0.08), RED if k % 2 else WHITE)
+	# Tafel mit der Länge
+	var sign_root := Node3D.new()
+	sign_root.name = "TunnelSign"
+	sign_root.transform = t * Transform3D(Basis(), Vector3(0, 0, o * 1.06))
+	tb._gen.add_child(sign_root)
+	var img := Image.create(74, 13, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.95, 0.95, 0.93))
+	img.fill_rect(Rect2i(1, 1, 72, 11), Color(0.10, 0.27, 0.52))
+	tb._paint_text(img, "TUNNEL %d M" % (roundi(absf(other - d) / 10.0) * 10), 3, 1, Color(0.97, 0.97, 0.95))
+	tb._gate_panel(sign_root, img, 8.4, Vector3(0, 10.22, 0), 0.05)
+	# Efeu im Sommer, Eiszapfen im Winter
+	if white:
+		for k in 15:
+			var x := rng.randf_range(-5.2, 5.2)
+			var l := rng.randf_range(0.4, 1.3)
+			_b.tube(t, Vector3(x, _arch(x) - l * 0.5 + 0.1, o * 1.1), 0.02, 0.15, l, Color(0.80, 0.91, 1.0), 5)
+	else:
+		for side: float in [-1.0, 1.0]:
+			for k in 16:
+				var fall := pow(rng.randf(), 1.6) * 5.0
+				_b.box(t, Vector3(side * rng.randf_range(7.4, 9.9), 9.2 - fall, o * 0.88), Vector3(rng.randf_range(0.4, 1.1), rng.randf_range(0.4, 1.0), 0.26), Color(0.20, 0.36, 0.15).lightened(rng.randf() * 0.16))
+	# Bewuchs und Felsen über dem Portal
+	var land: RefCounted = tb._land
+	for k in 34:
+		var lat := rng.randf_range(-15.0, 15.0)
+		var deep := rng.randf_range(1.6, 22.0)
+		var p := _p(d - out * deep, lat, 0.0)
+		p.y = maxf(p.y + _cap_y(lat, deep), tb.terrain_height_at(p.x, p.z) if absf(lat) > 9.0 else -INF)
+		var roll := rng.randf()
+		if roll < 0.24 and deep > 4.0:
+			land._tree(_pick(["small", "small", "spruce", "birch", "slim"]), p - Vector3.UP * 0.4, rng.randf_range(0.55, 0.95), white)
+		elif roll < 0.62:
+			land._tree("bush", p - Vector3.UP * 0.1, rng.randf_range(0.7, 1.6), white)
+		elif roll < 0.74:
+			_boulder(Transform3D(Basis(), p - Vector3.UP * 0.2), rng.randf_range(0.5, 1.3))
+		elif not white:
+			_tuft(p)
+
+
+func _tuft(p: Vector3) -> void:
+	var s := rng.randf_range(0.7, 1.4)
+	tb._land._add(_pick(["tuft", "tuft_fern", "tuft_dry"]) if not white else "tuft_dry", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p - Vector3.UP * 0.06), Color.WHITE)
+
+
+## Felsnase, die aus der Wand ragt
+func _crag(p: Vector3, s: float) -> void:
+	var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p)
+	var c := (coast.ROCK as Color).darkened(rng.randf() * 0.22)
+	var lean := Vector3(rng.randf_range(-16, 16), 0, rng.randf_range(-16, 16))
+	_b.tube(t, Vector3(0, -s * 0.2, 0), s * 1.0, s * 0.72, s * 1.5, c, 6, false, lean)
+	_b.tube(t, Vector3(s * 0.3, s * 0.45, s * 0.2), s * 0.7, s * 0.34, s * 0.9, c.lightened(0.07), 5, false, lean)
+	if white:
+		_b.tube(t, Vector3(s * 0.3, s * 0.95, s * 0.2), s * 0.4, s * 0.22, s * 0.16, SNOW, 5, false, lean)
+
+
+## Bewuchs am Hang: auf den Absätzen Bäume, Latschen und Brocken, an den Wänden Felsnasen und einzelne Büsche
+func _overgrow(a: float, b: float, valley: bool) -> void:
+	var land: RefCounted = tb._land
+	var side := 1.0 if valley else -1.0
+	var d := a
+	while d < b:
+		d += 1.25 if valley else 2.4
+		var lat := rng.randf_range(9.4, 44.0) if valley else rng.randf_range(10.0, 32.0)
+		var p := _p(d, side * lat, 0.0)
+		var q := tb.nearest_any(p.x, p.z)
+		var p2 := Vector2(p.x, p.z)
+		if float(q.dist) < lat - 3.0 or float(q.side) != float(coast.side) * side or coast.water_at(Vector3(p.x, -1000.0, p.z)) or coast._gorge(q.along) > 0.0:
+			continue
+		p.y = tb._terrain_height(p.x, p.z, q)
+		var wall: bool = coast.on_wall(p2, q)
+		var roll := rng.randf()
+		if wall:
+			if roll < 0.34 and (valley or lat > 11.5):
+				_crag(p, rng.randf_range(0.7, lerpf(1.1, 2.6, smoothstep(12.0, 28.0, lat)) if valley else 1.3))
+			elif roll < 0.72:
+				land._tree("bush", p - Vector3.UP * 0.25, rng.randf_range(0.6, 1.3), white)
+			else:
+				_tuft(p)
+		elif float(q.dist) < 11.5:
+			_tuft(p)
+		elif roll < (0.36 if valley else 0.10):
+			if float(q.dist) > 14.0 and land._spot_ok(p2) and tb._no_neighbor(p, 2.4):   # nichts Hohes direkt an der Straße
+				land._tree(_pick(["small", "small", "small", "spruce", "spruce", "slim", "slim", "birch", "birch", "snag"]), p - Vector3.UP * 0.4, rng.randf_range(0.6, 1.05), white)
+				tb._reserved.append(p)
+		elif roll < 0.70:
+			for k in rng.randi_range(1, 3):
+				var e := p + Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6))
+				e.y = tb.terrain_height_at(e.x, e.z) - 0.12
+				land._tree("bush", e, rng.randf_range(0.6, 1.5), white)
+		elif roll < 0.84:
+			_boulder(Transform3D(Basis(), p), rng.randf_range(0.5, 1.7))
+		else:
+			_tuft(p)
 
 
 ## Steinviadukt über die Schlucht, unten ein Bach
