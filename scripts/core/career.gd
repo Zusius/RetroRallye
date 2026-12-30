@@ -19,7 +19,7 @@ const START_MONEY := 1500
 ## Ruf-Punkte, ab denen das nächste Level beginnt
 const LEVELS := [0, 8, 20, 34, 50]
 const REGIONS := ["HEIMAT", "KÜSTE", "GEBIRGE", "NORDEN", "WÜSTE"]
-const BUILT_REGIONS := 2
+const BUILT_REGIONS := 3
 
 ## legs: [Etappe, Vorhersage, anderes Wetter, Wahrscheinlichkeit dafür]. Gewürfelt wird beim Losfahren.
 ## service = nach so vielen Etappen, pace = Faktor auf die Zeiten aller Gegner (unter 1 = schneller), final = erst nach FINAL_NEEDS Podestplätzen in der Region
@@ -66,6 +66,24 @@ const RALLIES := {
 	"kuestenpokal": {"title": "KÜSTENPOKAL", "region": 1, "km": 14, "fee": 1500, "prize": 15000, "final": true,
 		"ground": "ALLES, WAS DIE KÜSTE HAT", "text": "DAS FINALE: DAMM BEI FLUT, ZWEI RUNDEN IM HAFEN",
 		"legs": [["k_kuestenweg", "wind", "regen", 0.25], ["k_dammflut", "regen", "wind", 0.25], ["k_hafenrunde", "nacht", "nacht", 0.0]], "service": [1, 2]},
+	"almabtrieb": {"title": "ALMABTRIEB", "region": 2, "km": 19, "fee": 1100, "prize": 11000,
+		"ground": "WIESEN, SCHOTTER, WALD", "text": "SCHNELL ÜBER DIE ALM, GUT ZUM ANFANGEN",
+		"legs": [["k_sonnenalm", "sommer", "regen", 0.0], ["k_kuhglocke", "regen", "sommer", 0.25], ["k_heuweg", "sommer", "wind", 0.25], ["k_talabtrieb", "nebel", "sommer", 0.25]], "service": [2]},
+	"staudamm": {"title": "STAUDAMM", "region": 2, "km": 19, "fee": 1200, "prize": 12000,
+		"ground": "STRASSE, SCHOTTER, TUNNEL", "text": "AM SEE ENTLANG UND ÜBER DIE STAUMAUER",
+		"legs": [["k_uferpfad", "sommer", "regen", 0.25], ["k_staumauer", "wind", "sommer", 0.25], ["k_wildbach", "regen", "nebel", 0.25], ["k_druckstollen", "nacht", "nacht", 0.0]], "service": [2]},
+	"steinbruch": {"title": "STEINBRUCH", "region": 2, "km": 19, "fee": 1200, "prize": 12500,
+		"ground": "SCHOTTER, MATSCH, SPRÜNGE", "text": "KIPPER, KUPPEN UND LOSE BROCKEN",
+		"legs": [["k_schotterwerk", "sommer", "wind", 0.25], ["k_adlerhorst", "wind", "regen", 0.25], ["k_sprengplatz", "regen", "sommer", 0.25], ["k_geroellhalde", "nebel", "regen", 0.25]], "service": [2]},
+	"wolfsklamm": {"title": "WOLFSKLAMM", "region": 2, "km": 19, "fee": 1300, "prize": 13000,
+		"ground": "SCHLUCHT, BRÜCKEN, TUNNEL", "text": "ENG ZWISCHEN FELSEN, HOCH ÜBER DEM BACH",
+		"legs": [["k_wolfsklamm", "sommer", "regen", 0.25], ["k_felsentor", "regen", "sommer", 0.25], ["k_teufelsbruecke", "nebel", "sommer", 0.25], ["k_tropfstein", "nacht", "nacht", 0.0]], "service": [2]},
+	"passjagd": {"title": "PASSJAGD", "region": 2, "km": 24, "fee": 1500, "prize": 14500,
+		"ground": "KEHREN, ABGRUND, SCHNEE", "text": "UNTEN SOMMER, OBEN LIEGT SCHNEE",
+		"legs": [["k_sonnenjoch", "sommer", "wind", 0.25], ["k_talwaerts", "regen", "sommer", 0.25], ["k_wetterjoch", "nebel", "winter", 0.25], ["k_eisjoch", "winter", "winter", 0.0], ["k_lawinenhang", "winter", "nebel", 0.25]], "service": [2, 3]},
+	"gipfelpokal": {"title": "GIPFELPOKAL", "region": 2, "km": 24, "fee": 2500, "prize": 26000, "final": true,
+		"ground": "ALLES, WAS DIE BERGE HABEN", "text": "DAS FINALE: KÖNIGSPASS UND TALSPERRE BEI NACHT",
+		"legs": [["k_almrausch", "sommer", "regen", 0.25], ["k_steinschlag", "wind", "regen", 0.25], ["k_hoellental", "regen", "nebel", 0.25], ["k_koenigspass", "winter", "winter", 0.0], ["k_talsperre", "nacht", "nacht", 0.0]], "service": [3, 4]},
 }
 const FINAL_NEEDS := 3
 
@@ -115,10 +133,37 @@ const PAR := {
 	"k_kuestenweg:wind": 153.7, "k_kuestenweg:regen": 164.0,
 	"k_dammflut:regen": 181.1, "k_dammflut:wind": 168.1,
 	"k_hafenrunde:nacht": 195.5,
+	# Gebirge: ebenso
+	"k_sonnenalm:sommer": 173.7, "k_sonnenalm:regen": 186.7,
+	"k_kuhglocke:regen": 193.6, "k_kuhglocke:sommer": 179.9,
+	"k_heuweg:sommer": 181.1, "k_heuweg:wind": 181.1,
+	"k_talabtrieb:nebel": 216.2, "k_talabtrieb:sommer": 186.8,
+	"k_uferpfad:sommer": 156.5, "k_uferpfad:regen": 169.3,
+	"k_staumauer:wind": 161.8, "k_staumauer:sommer": 161.8,
+	"k_wildbach:regen": 186.1, "k_wildbach:nebel": 199.4,
+	"k_druckstollen:nacht": 177.5,
+	"k_schotterwerk:sommer": 176.5, "k_schotterwerk:wind": 176.5,
+	"k_adlerhorst:wind": 171.3, "k_adlerhorst:regen": 186.3,
+	"k_sprengplatz:regen": 184.2, "k_sprengplatz:sommer": 173.2,
+	"k_geroellhalde:nebel": 197.6, "k_geroellhalde:regen": 185.2,
+	"k_wolfsklamm:sommer": 175.0, "k_wolfsklamm:regen": 186.2,
+	"k_felsentor:regen": 202.1, "k_felsentor:sommer": 187.5,
+	"k_teufelsbruecke:nebel": 197.4, "k_teufelsbruecke:sommer": 173.5,
+	"k_tropfstein:nacht": 180.2,
+	"k_sonnenjoch:sommer": 168.9, "k_sonnenjoch:wind": 168.9,
+	"k_talwaerts:regen": 204.6, "k_talwaerts:sommer": 189.2,
+	"k_wetterjoch:nebel": 202.2, "k_wetterjoch:winter": 192.7,
+	"k_eisjoch:winter": 189.6,
+	"k_lawinenhang:winter": 202.4, "k_lawinenhang:nebel": 213.2,
+	"k_almrausch:sommer": 172.6, "k_almrausch:regen": 185.7,
+	"k_hoellental:regen": 187.5, "k_hoellental:nebel": 200.2,
+	"k_steinschlag:wind": 174.6, "k_steinschlag:regen": 185.7,
+	"k_koenigspass:winter": 199.2,
+	"k_talsperre:nacht": 181.2,
 }
 ## So schnell ist das Feld je Region: In der Heimat sitzen alle in Kleinwagen (pace.gd mit den Werten
-## des Wiesels), an der Küste in Autos wie dem Dachs mit etwas Tuning.
-const FIELD := [1.03, 1.005]
+## des Wiesels), an der Küste in Autos wie dem Dachs mit etwas Tuning, im Gebirge in getunten Luchsen.
+const FIELD := [1.03, 1.005, 0.985]
 
 ## Name und Können (Vielfaches der PAR-Zeit). Der erste ist der Rivale.
 const DRIVERS := [["M. KRANZ", 1.03], ["J. HOLM", 1.0], ["A. VETTER", 1.05], ["R. STAHL", 1.07], ["T. LINDE", 1.09],
@@ -128,6 +173,13 @@ const COAST_CARS := {
 	"M. KRANZ": ["luchs", {"body": "schwarz", "stripe": "gelb", "rim": "gold"}],
 	"J. HOLM": ["dachs", {"body": "weiss", "stripe": "blau", "rim": "weiss"}],
 	"A. VETTER": ["luchs", {"body": "grün", "stripe": "weiss", "rim": "weiss"}],
+}
+## Im Gebirge sitzen die Schnellsten im Luchs, der Rivale im Falken
+const ALPS_CARS := {
+	"M. KRANZ": ["falke", {"body": "schwarz", "stripe": "gelb", "rim": "gold"}],
+	"J. HOLM": ["luchs", {"body": "weiss", "stripe": "blau", "rim": "weiss"}],
+	"R. STAHL": ["luchs", {"body": "blau", "stripe": "weiss", "rim": "silber"}],
+	"T. LINDE": ["dachs", {"body": "türkis", "design": "diagonal", "stripe": "weiss"}],
 }
 ## Ihre Autos auf dem Podest: [Modell, Optik]
 const DRIVER_CARS := {
@@ -226,6 +278,8 @@ static func driver_cars(region: int) -> Dictionary:
 	var out := DRIVER_CARS.duplicate()
 	if region > 0:
 		out.merge(COAST_CARS, true)
+	if region > 1:
+		out.merge(ALPS_CARS, true)
 	return out
 
 
@@ -355,7 +409,7 @@ static func choose_tires(sort: String) -> void:
 
 ## Vorhersage für eine Etappe: [Wort, Symbol]
 static func forecast(l: Array) -> Array:
-	var word: String = {"sommer": "TROCKEN", "regen": "REGEN", "nebel": "NEBEL", "wind": "WIND", "nacht": "NACHT"}[l[1]]
+	var word: String = {"sommer": "TROCKEN", "regen": "REGEN", "nebel": "NEBEL", "wind": "WIND", "nacht": "NACHT", "winter": "SCHNEE"}[l[1]]
 	if float(l[3]) >= 0.5:
 		return ["UNSICHER", "wechsel"]
 	return ["WOHL " + word if float(l[3]) > 0.0 else word, l[1]]

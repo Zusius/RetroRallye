@@ -119,6 +119,8 @@ func _process(_delta: float) -> void:
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam:
+		if track.def.has("alps"):   # im Tunnel bleibt es trocken
+			_rain.emitting = not track.roofed(track.nearest(cam.global_position.x, cam.global_position.z).along)
 		var f := -cam.global_basis.z
 		var up := 4.0 if _flakes else 9.0
 		_rain.global_position = cam.global_position + Vector3(f.x, 0.0, f.z) * 14.0 + Vector3.UP * up
@@ -140,7 +142,7 @@ func _physics_process(delta: float) -> void:
 	var d: float = track.project_distance(_car.global_position)
 	var g := Vector3.ZERO
 	for e in gusts:
-		if d > e.from and d < e.to:
+		if d > e.from and d < e.to and not track.roofed(d):
 			g = e.dir * float(e.power) * smoothstep(e.from, e.from + 18.0, d) * (1.0 - smoothstep(e.to - 18.0, e.to, d))
 	_gust = _gust.lerp(g, 1.0 - exp(-8.0 * delta))
 	var speed := _car.linear_velocity.length()

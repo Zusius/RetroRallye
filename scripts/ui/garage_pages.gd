@@ -34,6 +34,7 @@ const LOOKS := [
 ]
 const GROUND := {"asphalt": Color("7d828c"), "gravel": Color("a89068"), "mud": Color("6e4a2c"), "sand": Color("e4d096"), "planks": Color("b0602c")}
 const GROUND_NAMES := {"asphalt": "STRASSE", "gravel": "SCHOTTER", "mud": "MATSCH", "sand": "SAND", "planks": "BOHLEN"}   ## Pflaster zählt als Straße
+const UNDER_SNOW := {"asphalt": "snow", "gravel": "gravel_snow", "mud": "mud_snow"}
 
 static var _shares := {}             ## Etappe -> {km, dazu je Untergrund aus GROUND der Anteil}
 
@@ -507,13 +508,14 @@ func _paint_tires(p: PixelCanvas) -> void:
 		p.box(x - 10, 18, 7, 7, GROUND[k])
 		x -= 20
 	var y := 33
+	var pitch := mini((113 - 12 * def.service.size()) / def.legs.size(), 27)   # fünf Etappen rücken zusammen
 	for i in def.legs.size():
 		if i > 0 and i in def.service:
-			p.box(48, y, 384, 11, p.RED)
+			p.box(48, y, 384, 10, p.RED)
 			p.text("SERVICE, REIFENWECHSEL", 240, y + 2, 1, p.WHITE, false, 1)
-			y += 13
-		_leg(p, i, def.legs[i], y, i < from, i >= from and i < to)
-		y += 27
+			y += 12 if pitch < 27 else 13
+		_leg(p, i, def.legs[i], y, pitch - (3 if pitch >= 20 else 2), i < from, i >= from and i < to)
+		y += pitch
 	for i in 4:
 		_tire(p, i)
 	for i in range(4, items("TIRES").size()):
@@ -522,20 +524,21 @@ func _paint_tires(p: PixelCanvas) -> void:
 	var sort: String = Kit.TIRES.keys()[pages.menu.sel] if pages.menu.sel < 4 else _tires
 	for i in range(from, to):
 		var f := _fit(p, sort, def.legs[i])
-		var at := 236 + (i - from) * 12 + (6 if to - from == 1 else 0)
+		var at := 234 + (i - from) * 10 if to - from > 2 else 236 + (i - from) * 12 + (6 if to - from == 1 else 0)
 		p.text("WP%d" % (i + 1), 40, at, 1, p.WHITE, true)
 		p.text(f[0], 66, at, 1, f[1], true)
 	p.text(Kit.TIRES[sort].text, 240, 262, 1, p.WHITE, true, 1)
 
 
-func _leg(p: PixelCanvas, i: int, l: Array, y: int, done: bool, now: bool) -> void:
+func _leg(p: PixelCanvas, i: int, l: Array, y: int, high: int, done: bool, now: bool) -> void:
 	var s := shares(l[0])
-	p.box(48, y, 384, 24, ROW)
+	p.box(48, y, 384, high, ROW)
 	if now:
-		p.box(48, y, 3, 24, p.YELLOW)
+		p.box(48, y, 3, high, p.YELLOW)
 	var c := p.GREY if done else p.WHITE
+	y -= (24 - high) / 2   # die Zeile ist für 24 Punkte gezeichnet
 	p.text("WP%d" % (i + 1), 56, y + 9, 1, p.GREY)
-	p.text(Stages.title(l[0]), 80, y + 5, 2, c)
+	p.text(Stages.title(l[0]), 80, y + (5 if high >= 20 else 9), 2 if high >= 20 else 1, c)
 	p.text("%s KM" % s.km, 272, y + 9, 1, p.GREY, false, 2)
 	var x := 278.0
 	for k: String in GROUND:
@@ -576,6 +579,9 @@ static func _weather(p: PixelCanvas, k: String, x: int, y: int) -> void:
 		if k == "regen":
 			for i in 3:
 				p.box(x + 3 + i * 4, y + 11, 1, 3, p.BLUE)
+		elif k == "winter":
+			for i in 3:
+				p.box(x + 2 + i * 5, y + 11 + i % 2, 2, 2, p.WHITE)
 
 
 func _tire(p: PixelCanvas, i: int) -> void:
@@ -617,12 +623,13 @@ static func _stars(sort: String, ground: String) -> int:
 static func _fit(p: PixelCanvas, sort: String, l: Array) -> Array:
 	var s := shares(l[0])
 	var wet := "" if l[1] in ["sommer", "wind"] else "_wet"
+	var white: bool = l[1] == "winter"
 	var mine := 0.0
 	var best := 0.0
 	for t: String in Kit.TIRES:
 		var g := 0.0
 		for k: String in GROUND:
-			g += s[k] * float(Kit.TIRES[t].grip.get(k + wet, 1.0))
+			g += s[k] * float(Kit.TIRES[t].grip.get(UNDER_SNOW.get(k, k) if white else k + wet, 1.0))
 		best = maxf(best, g)
 		if t == sort:
 			mine = g

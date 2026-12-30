@@ -1,5 +1,5 @@
 extends Node
-## Die Karten der Karriere als kleines 3D-Modell: Weltkarte, Region Heimat und Region Küste.
+## Die Karten der Karriere als kleines 3D-Modell: Weltkarte und je eine Karte für Heimat, Küste und Gebirge.
 ## Höhen, Farben und Bäume rechnet Land einmal im Hintergrund aus (prepare()), das Modell wird
 ## daraus gebaut und einmal in einen SubViewport gezeichnet. spots() sagt, wo ein Ort im Bild liegt.
 
@@ -10,13 +10,17 @@ const VIEW := {
 	"world": {"tall": 40.0, "eye": Vector3(243, 455, 505), "aim": Vector3(243, 0, 137), "fov": 26.5},
 	"home": {"tall": 50.0, "eye": Vector3(240, 420, 480), "aim": Vector3(240, 0, 137), "fov": 25.5},
 	"coast": {"tall": 48.0, "eye": Vector3(240, 420, 512), "aim": Vector3(240, 0, 169), "fov": 24.5},   # weiter vorn: oben kein Kartenrand
+	"alps": {"tall": 66.0, "eye": Vector3(240, 420, 512), "aim": Vector3(240, 0, 169), "fov": 24.5},
 }
 const TOWNS := {
 	"home": [[70, 108], [152, 86], [250, 88], [344, 186], [246, 176], [120, 176], [396, 94], [308, 110]],
 	"coast": [[78, 152], [138, 104], [238, 96], [252, 108], [340, 110], [406, 152], [240, 62], [150, 66]],
+	"alps": [[214, 170], [228, 176], [82, 148], [402, 146], [300, 174]],
 }
 const LIGHTHOUSE := Vector2i(64, 214)   ## auf dem Kap der Küste
 const HARBOUR := Vector2i(248, 122)
+const DAM := Vector2i(156, 92)       ## Staumauer im Gebirge, dahinter der See
+const SUMMIT := Vector2i(258, 62)    ## Gipfelkreuz
 
 static var _lands := {}              ## Name -> Land, bleibt über Szenenwechsel erhalten
 static var _task := -1
@@ -27,7 +31,7 @@ var _views := {}                     ## Name -> SubViewport
 ## Rechnet alle Karten im Hintergrund; mehrfach aufrufen schadet nicht.
 static func prepare() -> void:
 	if _task < 0 and _lands.is_empty():
-		_lands = {"world": Land.new("world"), "home": Land.new("home"), "coast": Land.new("coast")}
+		_lands = {"world": Land.new("world"), "home": Land.new("home"), "coast": Land.new("coast"), "alps": Land.new("alps")}
 		_task = WorkerThreadPool.add_task(func() -> void:
 			for l: Land in _lands.values():
 				l.make(), false, "Karrierekarten")
@@ -100,6 +104,8 @@ func _model(l: Land) -> SubViewport:
 
 	if l.key == "coast":
 		_shore_marks(vp, l)
+	elif l.key == "alps":
+		_alps_marks(vp, l)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -58, 0)
 	sun.light_energy = 1.25
@@ -146,6 +152,30 @@ func _shore_marks(vp: SubViewport, l: Land) -> void:
 		var at := Vector3(HARBOUR.x - 16 + k * 8, 0.4, HARBOUR.y + 8 + (k % 2) * 7)
 		_mesh(vp, hull, _mat([Color("f4f5f7"), Color("e8291c"), Color("ffc81e")][k % 3]), at)
 		_mesh(vp, sail, _mat(Color("f4f5f7")), at + Vector3.UP * 3.4)
+
+
+## Staumauer, Gipfelkreuz und die Seilbahn dorthin
+func _alps_marks(vp: SubViewport, l: Land) -> void:
+	for k in 7:
+		var wall := BoxMesh.new()
+		wall.size = Vector3(5.4, 17, 3.2)
+		var x := k - 3
+		_mesh(vp, wall, _mat(Color("c4c8cc") if k % 2 else Color("b2b7bd")), Vector3(DAM.x + x * 5.2, 5.0, DAM.y + 3.0 - absf(x) * 0.9))
+	var top := l.ground(SUMMIT.x, SUMMIT.y)
+	for q: Array in [[Vector3(1.0, 11, 1.0), 5.0], [Vector3(6.0, 1.0, 1.0), 7.5]]:
+		var beam := BoxMesh.new()
+		beam.size = q[0]
+		_mesh(vp, beam, _mat(Color("5a3a22")), top + Vector3.UP * float(q[1]))
+	var foot := l.ground(214, 164)
+	var line := (top + Vector3(-6, 7, 4)) - (foot + Vector3.UP * 7.0)
+	var rope := BoxMesh.new()
+	rope.size = Vector3(0.5, 0.5, line.length())
+	var mi := _mesh(vp, rope, _mat(Color("24262c")), foot + Vector3.UP * 7.0 + line * 0.5)
+	mi.basis = Basis.looking_at(line, Vector3.UP)
+	for f: float in [0.3, 0.62]:
+		var cabin := BoxMesh.new()
+		cabin.size = Vector3(3.2, 2.8, 4.0)
+		_mesh(vp, cabin, _mat(Color("e8291c") if f < 0.5 else Color("ffc81e")), foot + Vector3.UP * 5.0 + line * f)
 
 
 static func _from_arrays(a: Array) -> ArrayMesh:
@@ -221,6 +251,10 @@ class Land:
 			[[72, 196], [68, 172], [78, 152], [104, 122], [138, 104], [186, 94], [238, 95], [288, 94], [340, 110], [380, 126], [406, 152], [418, 190]],
 			[[138, 104], [150, 66], [240, 60], [330, 68], [340, 110]], [[238, 95], [240, 60]], [[150, 66], [128, 34], [150, 14]], [[330, 68], [372, 44], [390, 16]],
 		],
+		"alps": [
+			[[30, 176], [82, 148], [120, 122], [152, 102], [170, 128], [214, 170], [250, 168], [292, 126], [340, 146], [402, 142], [452, 168]],
+			[[292, 126], [322, 98], [364, 66], [396, 40], [410, 14]], [[214, 170], [222, 124], [232, 92]], [[250, 168], [330, 186], [402, 142]],
+		],
 		"home": [
 			[[62, 100], [146, 78], [240, 80], [330, 78], [404, 84]],
 			[[404, 84], [418, 130], [398, 166], [350, 178], [236, 166], [112, 168], [58, 140], [62, 100]],
@@ -230,6 +264,7 @@ class Land:
 	const RIVERS := {
 		"world": [[[238, 92], [196, 118], [176, 150], [168, 206]], [[262, 92], [292, 140], [282, 178]], [[110, 110], [70, 140], [20, 170]]],
 		"coast": [[[196, 14], [208, 60], [262, 108], [262, 160]], [[96, 30], [112, 84], [66, 118]], [[420, 20], [404, 78], [366, 120]]],
+		"alps": [[[160, 100], [186, 140], [196, 196], [180, 240]], [[330, 30], [300, 84], [276, 130], [270, 200], [262, 250]], [[430, 60], [436, 120], [420, 190]]],
 		"home": [
 			[[402, 40], [330, 62], [268, 66], [238, 92], [262, 118], [318, 126]], [[366, 148], [402, 172], [420, 200], [430, 236]],
 			[[20, 30], [90, 52], [120, 112], [178, 128], [186, 176], [150, 236]],
@@ -258,7 +293,7 @@ class Land:
 		_tall = VIEW[k].tall
 
 	func make() -> void:
-		_coast = _noise({"world": 5, "home": 21, "coast": 71}[key], 0.018, 4)
+		_coast = _noise({"world": 5, "home": 21, "coast": 71, "alps": 93}[key], 0.018, 4)
 		_hill = _noise(8, 0.02, 4)
 		_ridge = _noise(11, 0.022 if _world else 0.016, 4)
 		_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
@@ -268,7 +303,7 @@ class Land:
 		_wet.resize(W * H)
 		for y in H:
 			for x in W:
-				_h[y * W + x] = _world_height(x, y) if _world else (_home_height(x, y) if key == "home" else _coast_height(x, y))
+				_h[y * W + x] = _height(x, y)
 		for r: Array in ROADS[key]:
 			roads.append(_curve(r, 7.0))
 		_clear_roads()
@@ -279,6 +314,13 @@ class Land:
 			[_build_roads(1.5 if _world else 2.4, 0.5), Color("35352f")],
 			[_build_roads(0.75 if _world else 1.3, 0.9), Color("ece6d6")],
 		]
+
+	func _height(x: int, y: int) -> float:
+		match key:
+			"world": return _world_height(x, y)
+			"home": return _home_height(x, y)
+			"alps": return _alps_height(x, y)
+		return _coast_height(x, y)
 
 	## Punkt auf dem Boden im Modell
 	func ground(x: float, y: float) -> Vector3:
@@ -352,6 +394,33 @@ class Land:
 		var bog := bog_at(x, y)
 		v = lerpf(0.05 + maxf(0.0, f) * 0.02, v, smoothstep(0.7, 1.2, bog))
 		return -0.05 if bog < 0.85 and f < -0.16 else v
+
+	## Täler entlang der Straßen, dazwischen Grate; hinten und an den Seiten am höchsten
+	func _alps_height(x: int, y: int) -> float:
+		var n := _coast.get_noise_2d(x, y)
+		var f := _fine.get_noise_2d(x * 1.3, y * 1.3)
+		var p := Vector2(x + n * 14.0, y + f * 10.0)
+		var road := INF
+		for r: Array in ROADS.alps:
+			for k in r.size() - 1:
+				road = minf(road, p.distance_to(Geometry2D.get_closest_point_to_segment(p, Vector2(r[k][0], r[k][1]), Vector2(r[k + 1][0], r[k + 1][1]))))
+		var ridge := pow(_ridge.get_noise_2d(x, y) * 0.5 + 0.5, 1.4)
+		var back := smoothstep(130, 20, y)
+		var v := 0.07 + maxf(0.0, _hill.get_noise_2d(x, y)) * 0.10 + 0.10 * back \
+			+ smoothstep(6.0, 36.0, road) * (0.12 + ridge * (0.62 + 0.40 * back)) * (1.0 - 0.45 * smoothstep(180, 250, y))
+		v = maxf(v, 0.98 - Vector2(x - SUMMIT.x, (y - SUMMIT.y) * 1.2).length() * 0.026 + f * 0.10)   # der Gipfel
+		var lake := Vector2((x - 158) / 48.0, (y - 74) / 19.0).length() + n * 0.5
+		if lake < 1.0 and y < DAM.y + 3:
+			return -0.10 * (1.0 - lake) - 0.01
+		if y < DAM.y + 3:
+			v = lerpf(v, 0.10, 1.0 - smoothstep(1.0, 1.7, lake))
+		var pit := pit_at(x, y)
+		if pit < 1.0:   # Steinbruch mit Stufen
+			v = 0.05 + floorf(pit * 5.0) * 0.045
+		return maxf(v, 0.02)
+
+	func pit_at(x: int, y: int) -> float:
+		return Vector2((x - 424) / 27.0, (y - 126) / 15.0).length() + _fine.get_noise_2d(x * 1.5, y * 1.5) * 0.25
 
 	func bog_at(x: int, y: int) -> float:
 		return Vector2((x - 238) / 66.0, (y - 62) / 19.0).length() + _coast.get_noise_2d(x, y) * 0.5
@@ -449,6 +518,8 @@ class Land:
 		var n := _hill.get_noise_2d(x * 2.4 + 300.0, y * 2.4) * 0.5 + 0.5
 		if key == "coast":
 			return _coast_color(x, y, v, n, dither)
+		if key == "alps":
+			return _alps_color(x, y, v, n, dither)
 		if r == 4:   # Wüste mit Dünen
 			if v < 0.055:
 				return Color("eac684")
@@ -461,6 +532,16 @@ class Land:
 		if v > 0.40 + dither * 0.1 and r != 3:
 			return _pick(["70747e", "7f838d", "9297a0"], n + dither * 0.3)
 		return _pick(GROUND[r], n * 0.9 + dither * 0.22 + v * 0.4)
+
+	func _alps_color(x: int, y: int, v: float, n: float, dither: float) -> Color:
+		if pit_at(x, y) < 1.05:
+			return _pick(["8a8378", "9c958a", "b0a898", "c0b8a6"], n * 0.5 + fposmod(v * 11.0, 0.5) + dither * 0.3)
+		if v > 0.50 + dither * 0.10 + n * 0.08:
+			return Color("eef2f6") if dither > -0.3 else Color("d8e2ec")
+		var steep := absf(_at(x, y + 2) - _at(x, y - 2)) + absf(_at(x + 2, y) - _at(x - 2, y))
+		if v > 0.34 + dither * 0.12 or steep > 0.13:
+			return _pick(["5c6069", "6c707a", "7e828c", "9297a0"], n * 0.8 + dither * 0.4)
+		return _pick(["447a3c", "559046", "6aa552", "86b85e"], n * 0.9 + dither * 0.22 + v * 0.5)
 
 	func _coast_color(x: int, y: int, v: float, n: float, dither: float) -> Color:
 		if bog_at(x, y) < 0.95:
@@ -528,7 +609,7 @@ class Land:
 					continue
 				if key == "coast" and keep < 0.88 and x > 340 and y > 122:
 					continue   # Dünen
-				var leafy := roll > 0.75 and r < 2
+				var leafy := roll > (0.95 if key == "alps" else 0.75) and r < 2
 				trees.append({"x": x, "y": y, "leafy": leafy, "size": (0.75 if _world else 1.15) * (0.8 + roll * 0.4),
 					"color": Color("6f9a3c") if leafy else Color(["2f6034", "33705a", "33583c", "c8d6de"][r]).lightened(roll * 0.1)})
 

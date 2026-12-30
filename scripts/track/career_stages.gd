@@ -7,6 +7,7 @@ extends RefCounted
 
 const Daily := preload("res://scripts/track/daily.gd")
 const CoastStages := preload("res://scripts/track/coast_stages.gd")
+const AlpsStages := preload("res://scripts/track/alps_stages.gd")
 
 const MIN_LENGTH := 4700.0
 const MAX_LENGTH := 5400.0
@@ -59,6 +60,33 @@ const LIST := {
 	"k_kuestenweg": {"title": "KÜSTENWEG", "kind": "bucht", "seed": 45},
 	"k_dammflut": {"title": "DAMM BEI FLUT", "kind": "damm", "seed": 1},
 	"k_hafenrunde": {"title": "HAFENRUNDE", "kind": "runde", "seed": 1},
+	# Gebirge, siehe alps_stages.gd
+	"k_sonnenalm": {"title": "SONNENALM", "kind": "alm", "seed": 1},
+	"k_kuhglocke": {"title": "KUHGLOCKE", "kind": "alm", "seed": 11},
+	"k_heuweg": {"title": "HEUWEG", "kind": "alm", "seed": 18},
+	"k_talabtrieb": {"title": "TALABTRIEB", "kind": "abfahrt", "seed": 9},
+	"k_staumauer": {"title": "STAUMAUER", "kind": "stausee", "seed": 8},
+	"k_uferpfad": {"title": "UFERPFAD", "kind": "stausee", "seed": 17},
+	"k_druckstollen": {"title": "DRUCKSTOLLEN", "kind": "stausee", "seed": 23},
+	"k_wildbach": {"title": "WILDBACH", "kind": "klamm", "seed": 8},
+	"k_schotterwerk": {"title": "SCHOTTERWERK", "kind": "steinbruch", "seed": 2},
+	"k_sprengplatz": {"title": "SPRENGPLATZ", "kind": "steinbruch", "seed": 10},
+	"k_geroellhalde": {"title": "GERÖLLHALDE", "kind": "steinbruch", "seed": 21},
+	"k_adlerhorst": {"title": "ADLERHORST", "kind": "joch", "seed": 3},
+	"k_wolfsklamm": {"title": "WOLFSKLAMM", "kind": "klamm", "seed": 26},
+	"k_teufelsbruecke": {"title": "TEUFELSBRÜCKE", "kind": "klamm", "seed": 15},
+	"k_tropfstein": {"title": "TROPFSTEIN", "kind": "klamm", "seed": 41},
+	"k_felsentor": {"title": "FELSENTOR", "kind": "abfahrt", "seed": 2},
+	"k_sonnenjoch": {"title": "SONNENJOCH", "kind": "joch", "seed": 8},
+	"k_wetterjoch": {"title": "WETTERJOCH", "kind": "joch", "seed": 6},
+	"k_eisjoch": {"title": "EISJOCH", "kind": "joch", "seed": 16},
+	"k_lawinenhang": {"title": "LAWINENHANG", "kind": "abfahrt", "seed": 12},
+	"k_talwaerts": {"title": "TALWÄRTS", "kind": "abfahrt", "seed": 20},
+	"k_almrausch": {"title": "ALMRAUSCH", "kind": "alm", "seed": 22},
+	"k_hoellental": {"title": "HÖLLENTAL", "kind": "klamm", "seed": 51},
+	"k_steinschlag": {"title": "STEINSCHLAG", "kind": "steinbruch", "seed": 17},
+	"k_koenigspass": {"title": "KÖNIGSPASS", "kind": "koenigspass", "seed": 8},
+	"k_talsperre": {"title": "TALSPERRE", "kind": "talsperre", "seed": 4},
 	"k_probe": {"title": "PROBEFAHRT", "kind": "probe", "seed": 8},
 }
 
@@ -84,6 +112,8 @@ static func data(id: String) -> Dictionary:
 static func make(kind: String, start: int) -> Dictionary:
 	if kind in CoastStages.KINDS:
 		return CoastStages.make(kind, start)
+	if kind in AlpsStages.KINDS:
+		return AlpsStages.make(kind, start)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(kind) + start
 	var g := _Long.new(r)

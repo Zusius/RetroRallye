@@ -300,3 +300,12 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - Eigene Fahrbahnen: fünfter Wert im `layout` (`sand`, `cobble`, `planks`), Physik in `Car.surfaces`. Untergrund an einer Stelle: `track.road_at(d)`. `junction = -1` = kein Abzweig.
 - Rundkurs: `lap` (Länge), `laps`, `lap_end` (Weiche zum Ziel). Die Lauflänge zählt über alle Runden weiter, gebaut wird nur einmal (`passed_twice()`); welche Runde gemeint ist, entscheidet `_this_lap()` nach dem bisherigen Weg des Autos.
 - Wetter nur für die Karriere: `wind` (trocken, Böen wie im Sturm) und `nacht` (Regen im Dunkeln). Nasse Zustände stehen in `Stages.WET`.
+
+## Gebirge
+
+- Etappen im Gebirge haben `alps` {side (+1: Tal rechts), floor (Talboden), lake (Wasserspiegel)} und `zones` wie an der Küste, dazu `slope: true`. `scripts/track/alps.gd` erbt von `coast.gd` und ersetzt Zonen (`ALPS`), Höhe, Bodenfarbe und die Frage, ob das Auto abgestürzt ist (`sunk()`, `FALL` m unter der Straße). `Landscape.coast` ist dort ein `alps.gd`.
+- Unter Brücken fällt das Gelände auch unter der Fahrbahn weg (`under()`); es tragen die Platten aus `alps_props.gd`. `track.roofed(d)` = im Tunnel, dort schaltet `weather.gd` Regen und Böen ab.
+- Kulissen: `alps_props.gd` (erbt von `coast_props.gd`), Bewegtes in `alps_life.gd` (Seilbahn, Wasserfälle). Tunnel, Brücke und Mauer folgen der Straße in Stücken von 4 bis 6 m.
+- Erzeugt werden die Etappen in `alps_stages.gd`. `serpentines()` legt Kehren übereinander, `check()` erlaubt dort kleinere Abstände. Für `KINDS` gilt derselbe Namensraum wie bei der Küste.
+- Winter im Gebirge: Schnee überall (`coast.white`), Schotter wird zu `gravel_snow`, Matsch zu `mud_snow`.
+- Richtzeiten: `pace.gd` mal 0,992, derselbe Faktor wie an der Küste. Ein Testfahrer kam hier wie dort auf das 1,035-fache der Rechnung.

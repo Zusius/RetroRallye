@@ -143,6 +143,10 @@ func sunk(p: Vector3) -> bool:
 	return _land != null and _land.coast != null and _land.coast.sunk(to_local(p))
 
 
+func fall_text() -> String:
+	return _land.coast.fall_text() if _land != null and _land.coast != null else ""
+
+
 ## Tatsächlicher Untergrund für die Physik je nach Zustand. Fahrbahnen der
 ## Landstraße heißen im Layout immer "snow".
 func _real_surface(surface: String, road: bool) -> String:
@@ -150,6 +154,8 @@ func _real_surface(surface: String, road: bool) -> String:
 		return surface + "_wet" if condition in Stages.WET else surface
 	if condition == "sturm":
 		return {"snow": "snow_storm", "gravel": "gravel_snow", "mud": "mud_snow"}.get(surface, surface)
+	if snowy and def.has("alps"):   # oben am Berg liegt auch auf dem Schotter Schnee
+		return {"gravel": "gravel_snow", "mud": "mud_snow"}.get(surface, surface)
 	if snowy or surface == "":
 		return surface
 	var s := surface
@@ -564,6 +570,15 @@ func _build_service_park() -> void:
 	_gate(float(def.service_at) - 45.0, "SERVICE", false)
 
 
+func _built_over(d: float) -> bool:
+	return _land.coast != null and _land.coast.built_over(d)
+
+
+## Im Tunnel? (Lauflänge)
+func roofed(d: float) -> bool:
+	return _land != null and _land.coast != null and _land.coast.roofed(d)
+
+
 ## Rund ums Teamzelt bleibt der Straßenrand frei.
 func _in_park(d: float) -> bool:
 	return def.has("service_at") and absf(d - float(def.service_at)) < 18.0
@@ -726,11 +741,11 @@ func _build_materials() -> void:
 		"ground_snow": _tex_ground("snow" if snowy else "forest"), "far_grain": Landscape.grain(self)}
 	for n: String in ["road", "ground"]:
 		_mats[n].set_shader_parameter("wet", {"regen": 1.0, "nebel": 0.55, "nacht": 1.0}.get(condition, 0.0))
-		_mats[n].set_shader_parameter("snow_cover", 0.0 if condition != "sturm" else (0.42 if n == "road" else 1.0))
+		_mats[n].set_shader_parameter("snow_cover", 0.0 if condition != "sturm" and not (snowy and def.has("alps")) else (0.42 if n == "road" else 1.0))
 	for n: String in tex:
 		_mats.road.set_shader_parameter(n, tex[n])
 		_mats.ground.set_shader_parameter(n, tex[n])
-	if def.has("sea"):
+	if def.has("sea") or def.has("alps"):
 		_mats.ground.set_shader_parameter("tint_grain", 0.16)
 	for s: String in SPECIAL:
 		if s in sample_special:
@@ -2019,7 +2034,7 @@ func _build_snow_road_furniture(sr: Vector2, nr: int) -> void:
 	while d < sr.y - DIRTY_LENGTH:
 		var i := _index_at(d)
 		for side: float in [-1.0, 1.0]:
-			if passed_twice(d) or _in_park(d) or (side == HANG_SIDE and d > rail_a - 4.0 and d < rail_b + 4.0):
+			if passed_twice(d) or _in_park(d) or _built_over(d) or (side == HANG_SIDE and d > rail_a - 4.0 and d < rail_b + 4.0):
 				continue   # dort steht die Leitplanke
 			if _on_rail(d, side):
 				continue
@@ -2338,6 +2353,8 @@ func _build_rocks() -> void:
 		var side := -1.0 if _rng.randf() < 0.5 else 1.0
 		if sample_surface[i] == "snow":
 			continue   # Schneestraße: offene Felder, keine Felsen am Rand
+		if _built_over(d):
+			continue
 		var lat := half_widths[i] + SHOULDER + _rng.randf_range(1.2, 4.5)
 		var p := _point_at(d) + _right_at(i) * side * lat
 		if not _free_spot(p, 3.0):
