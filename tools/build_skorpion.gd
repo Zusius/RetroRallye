@@ -1,7 +1,6 @@
 extends "res://tools/build_form.gd"
 ## Skorpion (scenes/car/skorpion.scn): Wüstenbuggy, breit und hoch, mit riesigen Rädern. Der Motor liegt
-## offen hinter der Kabine, vorn sitzen zwei Scheren am Rammbügel, hinten biegt sich der Schwanz mit dem
-## Stachel über das Heck (gehört zum Bürzel, siehe _roof_blade()).
+## offen hinter der Kabine, vorn sitzt ein Rammbügel, über dem Heck steht ein großer Flügel.
 ##   godot --headless --path . -s res://tools/build_skorpion.gd
 
 const LIFT := 0.19               ## so viel höher sitzt die Karosserie über den Rädern als bei den anderen
@@ -116,18 +115,6 @@ func _front() -> void:
 		_bar(Vector3(s * 0.30, 0.02, NOSE - 0.24), Vector3(s * 0.26, 0.19, NOSE - 0.14), 0.042)
 	_bar(Vector3(-0.30, 0.02, NOSE - 0.24), Vector3(0.30, 0.02, NOSE - 0.24), 0.042)
 	add("Intake", "black")
-	# Scheren: gebogene Arme in Wagenfarbe, zwei dunkle Spitzen
-	for s in [-1.0, 1.0]:
-		_bar(Vector3(s * 0.66, -0.26, NOSE + 0.24), Vector3(s * 1.06, -0.20, NOSE - 0.10), 0.092)
-		_bar(Vector3(s * 1.05, -0.20, NOSE - 0.07), Vector3(s * 1.02, -0.13, NOSE - 0.40), 0.105, 0.165)
-		_bar(Vector3(s * 1.02, -0.13, NOSE - 0.40), Vector3(s * 0.94, -0.11, NOSE - 0.56), 0.165, 0.110)
-		add("Claw" + ("L" if s < 0 else "R"), "red")
-	for s in [-1.0, 1.0]:
-		_bar(Vector3(s * 0.97, -0.11, NOSE - 0.52), Vector3(s * 0.80, -0.09, NOSE - 0.74), 0.092, 0.060)
-		_bar(Vector3(s * 0.80, -0.09, NOSE - 0.74), Vector3(s * 0.56, -0.08, NOSE - 0.80), 0.060, 0.010)
-		_bar(Vector3(s * 0.90, -0.13, NOSE - 0.42), Vector3(s * 0.70, -0.13, NOSE - 0.56), 0.074, 0.046)
-		_bar(Vector3(s * 0.70, -0.13, NOSE - 0.56), Vector3(s * 0.52, -0.12, NOSE - 0.60), 0.046, 0.010)
-	add("Splitter", "yellow", Vector3.ZERO)
 	bx(Vector3(0, 0.045, NOSE + 0.08), Vector3(1.10, 0.05, 0.05))
 	add("LightPod", "black")
 	_pods()
@@ -171,23 +158,6 @@ func _rear() -> void:
 		_bar(Vector3(x, -0.12, TAIL - 0.02), Vector3(x * 1.1, 0.0, TAIL + 0.22), 0.066, 0.088)
 	add("Exhaust", "rim", Vector3.ZERO)
 	_high_wing(0.92, 0.86, 1.56)
-
-
-## Schwanz mit Stachel: Glieder, die nach oben kleiner werden, die Spitze leuchtet
-func _roof_blade() -> void:
-	var line := [Vector3(0, 0.36, 1.70), Vector3(0, 0.62, 1.93), Vector3(0, 0.92, 2.00), Vector3(0, 1.20, 1.90), Vector3(0, 1.39, 1.66), Vector3(0, 1.45, 1.37)]
-	var size := [0.215, 0.200, 0.180, 0.156, 0.130, 0.106]
-	for i in 5:
-		var d: Vector3 = (line[i + 1] - line[i]).normalized()
-		_bar(line[i] + d * 0.02, line[i + 1] - d * 0.03, size[i], size[i] * 0.92)
-	add("W_bürzel_1", "red", Vector3.ZERO)
-	for i in range(1, 6):
-		var d: Vector3 = (line[mini(i + 1, 5)] - line[i - 1]).normalized()
-		_bar(line[i] - d * 0.045, line[i] + d * 0.045, size[i] * 1.14)
-	add("W_bürzel_2", "black", Vector3.ZERO)
-	_bar(Vector3(0, 1.45, 1.34), Vector3(0, 1.43, 1.18), 0.150, 0.128)
-	_bar(Vector3(0, 1.43, 1.18), Vector3(0, 1.24, 0.92), 0.108, 0.008)
-	add("W_bürzel_3", "tail", Vector3.ZERO)
 
 
 func _wheels(parent: Node3D) -> void:

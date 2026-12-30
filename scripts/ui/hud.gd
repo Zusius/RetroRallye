@@ -4,7 +4,7 @@ extends Control
 ## Gezeichnet wird im 480x270-Raster (pixel_canvas.gd), angezeigt auf 960x540.
 ## Bildschirmaufteilung (960x540):
 ##   oben links   Etappenzeit, darunter Live-Abstand zum Ghost bzw. Bestzeit, Strafe, Gegner mit Abstand
-##   oben mittig  y 10-126   Beifahrer-Symbole                     (frei lassen)
+##   oben mittig  y 10-126   Beifahrer-Symbole, in der freien Fahrt der Pfeil zum Wegpunkt
 ##   y 148-202               "ZIEL!" bzw. "NEUSTART"-Balken
 ##   Mitte        y 204-492  Klapptafel mit Bestenliste            (frei lassen)
 ##   y 502-520               Tastenhinweis im Ziel
@@ -22,6 +22,7 @@ const Stages := preload("res://scripts/track/stages.gd")
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 const Pace := preload("res://scripts/core/pace.gd")
 const Dials := preload("res://scripts/ui/dials.gd")
+const Notes := preload("res://scripts/codriver/notes_display.gd")
 
 const COL_CYAN := Color("4cc9ff")
 const COL_WHITE := Color("f4f4f4")
@@ -31,6 +32,7 @@ const COL_PANEL := Color(0.05, 0.05, 0.07, 0.85)
 const DEFAULT_MAX_RPM := 8000.0
 const RPM_POS := Vector2(421, 210)
 const RPM_FULL := 8000.0       ## Skalenende (Zahl 8)
+const COMPASS_STEPS := 48      ## in so vielen Stufen dreht sich der Pfeil der freien Fahrt
 const BOOST_POS := Vector2(349, 236)
 const BOOST_FULL := 0.8        ## Zeigerstellung bei vollem Ladedruck (Beginn des roten Felds)
 const TAG_RANGE := 160.0       ## so weit weg steht noch ein Pfeil über dem Ghost (m) ...
@@ -67,6 +69,7 @@ var _tags: Array = []          ## Gegner, die gerade mitfahren, siehe _update_ri
 var _named := ""               ## wessen Name über dem Auto steht
 var _time_bottom := 40         ## untere Kante der Zeiten links oben
 var _boost_shown := 0.0
+var _symbols := {}             ## fertige Bilder für _symbol()
 var _pace := PackedFloat32Array()   ## Karriere: Zeitverlauf der Etappe, siehe pace.gd
 var _split := 0                ## zuletzt gefahrener Kilometer
 var _split_gap := 0            ## Abstand zum Rivalen dort (Ticks)
@@ -253,7 +256,8 @@ func _paint(p: PixelCanvas) -> void:
 	_paint_center(p)
 
 
-## Freie Fahrt: Pfeil zum nächsten Wegpunkt, dahin zeigt er aus Sicht der Kamera, und wie weit es noch ist
+## Freie Fahrt: Pfeil und Nummer des nächsten Wegpunkts, im Stil der Beifahrer-Symbole. Der Pfeil zeigt aus Sicht
+## der Kamera hin, die Farbe, wie weit man danebenliegt (Grün = genau drauf, Rot = falsche Richtung).
 func _paint_compass(p: PixelCanvas) -> void:
 	if not is_instance_valid(_car):
 		return
@@ -264,20 +268,38 @@ func _paint_compass(p: PixelCanvas) -> void:
 	if cam:
 		ahead = -cam.global_basis.z
 	var turn := wrapf(atan2(to.x, -to.z) - atan2(ahead.x, -ahead.z), -PI, PI)
-	var last: bool = points.next >= _track.gates.size()
-	var c := p.GREEN if points.got_t > 0.0 and fmod(points.got_t, 0.3) > 0.12 else p.YELLOW
-	var at := Vector2(240, 30)
-	p.box(at.x - 62, at.y - 25, 124, 50, p.INK)
-	p.box(at.x - 60, at.y - 23, 120, 46, Color(0.16, 0.17, 0.21))
-	var mid := at + Vector2(-37, 0)
-	var f := Vector2(sin(turn), -cos(turn))
-	var r := Vector2(-f.y, f.x)
-	for e: Array in [[p.INK, 2.0], [c, 0.0]]:
-		var g: float = e[1]
-		p.g.draw_colored_polygon(PackedVector2Array([mid + f * (17.0 + g), mid - f * (11.0 + g * 0.5) + r * (11.0 + g), mid - f * 5.0, mid - f * (11.0 + g * 0.5) - r * (11.0 + g)]), e[0])
+	var c: Color = Notes.SEV_COLORS[6 - mini(roundi(absf(turn) / PI * 7.0), 5)]
+	if points.got_t > 0.0 and fmod(points.got_t, 0.3) > 0.12:
+		c = p.WHITE
+	var step := posmod(roundi(turn / TAU * COMPASS_STEPS), COMPASS_STEPS)
+	_symbol(p, "pfeil%d" % step, func() -> Array[Vector2i]: return _needle_cells(TAU * step / COMPASS_STEPS), Vector2i(222, 28), 1, c)
+	if points.next >= _track.gates.size():
+		_symbol(p, "flagge", Notes.flag_cells, Vector2i(266, 28), 3, c)
+	else:
+		var digit := str(points.next + 1)
+		for i in digit.length():
+			_symbol(p, digit[i], Notes.glyph_cells.bind(digit[i]), Vector2i(263 + i * 30, 28), 5, c)
 	var m := Vector2(to.x, to.z).length()
-	p.text("ZIEL" if last else "WP %d/%d" % [points.next + 1, _track.gates.size()], int(at.x) + 19, int(at.y) - 17, 2, c, false, 1)
-	p.text("%d M" % (roundi(m / 10.0) * 10 if m > 100.0 else roundi(m)), int(at.x) + 19, int(at.y) + 4, 2, p.WHITE, false, 1)
+	p.text("%d M" % (roundi(m / 10.0) * 10 if m > 100.0 else roundi(m)), 240, 55, 2, p.WHITE, true, 1)
+
+
+## Gerader Pfeil als Pixelmenge, um die Mitte gedreht: gleiche Strichstärke wie bei den Beifahrer-Symbolen
+func _needle_cells(turn: float) -> Array[Vector2i]:
+	var arr: Array[Vector2i] = []
+	for y in range(-21, 22):
+		for x in range(-21, 22):
+			var q := Vector2(x, y).rotated(-turn)
+			if (absf(q.x) <= 4.0 and q.y > -6.0 and q.y <= 19.0) or (q.y <= -4.0 and absf(q.x) <= (q.y + 20.0) * 0.8):
+				arr.append(Vector2i(x, y))
+	return arr
+
+
+func _symbol(p: PixelCanvas, key: String, cells: Callable, center: Vector2i, s: int, c: Color) -> void:
+	if not _symbols.has(key):
+		_symbols[key] = Notes.build_symbol(cells.call(), s)
+	var pos := Vector2(center - Vector2i(_symbols[key][0].get_size()) / 2)
+	p.g.draw_texture(_symbols[key][0], pos)
+	p.g.draw_texture(_symbols[key][1], pos, c)
 
 
 ## Hinter dem Ziel weiter ins Teamzelt: wohin und wie weit noch

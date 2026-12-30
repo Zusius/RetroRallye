@@ -30,7 +30,7 @@ const STOCK := {
 		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
 	"luchs": {"body": "gelb", "design": "streifen", "stripe": "schwarz", "rimstyle": "stern", "rim": "gold", "wing": "bürzel",
 		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
-	"skorpion": {"body": "giftgrün", "design": "streifen", "stripe": "schwarz", "rimstyle": "kreuzgitter", "rim": "gold", "wing": "bürzel",
+	"skorpion": {"body": "giftgrün", "design": "streifen", "stripe": "schwarz", "rimstyle": "kreuzgitter", "rim": "gold", "wing": "gross",
 		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "sechs", "dial": "schwarz"},
 }
 const LOANER := {"body": "gelb", "stripe": "schwarz", "rim": "silber"}

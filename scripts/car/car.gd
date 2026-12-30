@@ -1296,7 +1296,7 @@ const _DENT_SKIP := ["Hull", "Underbody", "Cabin", "WindowsL", "WindowsR", "Wind
 const _DENT_GROUPS := {
 	"@front": [Vector3(0, -0.06, -1.0), 0.012, 0.11, ["Grille", "GrilleSlats", "HeadRingL", "HeadRingR", "HeadlightL", "HeadlightR", "IndicatorL", "IndicatorR",
 		"LightPod", "PodHousing", "PodLamp1", "PodLamp2", "PodLamp3", "PodLamp4"]],
-	"@bumper": [Vector3(0, -0.25, -1.0), 0.02, 0.15, ["BumperFront", "BumperStrip", "Intake", "Splitter", "ClawL", "ClawR"]],
+	"@bumper": [Vector3(0, -0.25, -1.0), 0.02, 0.15, ["BumperFront", "BumperStrip", "Intake", "Splitter"]],
 	"@tail": [Vector3(0, -0.05, 1.0), 0.012, 0.09, ["RearPanel", "TaillightL", "TaillightR", "ReverseLightL", "ReverseLightR", "Plate",
 		"BumperRear", "BumperRearStrip", "Diffuser", "Exhaust"]],
 	"@wing": [Vector3(0, 0.3, 1.0), 0.05, 0.16, ["Wing", "WingPostL", "WingPostR", "WingEndL", "WingEndR"]],

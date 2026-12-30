@@ -38,6 +38,7 @@ Du brauchst Windows oder Linux (64 Bit, etwa ab Ubuntu 22.04) und eine Grafikkar
 
 ## Was drin ist
 
+- **Karriere:** Mit dem kleinen Wiesel anfangen, Geld und Ruf einfahren, Autos kaufen, tunen und lackieren. Fünf Regionen: Heimat, Küste, Gebirge, Norden und Wüste
 - **Zeitjagd:** Strecken durch Wald, Moor und Berge, im Winter, Sommer, Regen, Nebel oder Schneesturm
 - **Daily:** jeden Tag eine neue Strecke, für alle dieselbe
 - **Rallye:** sechs Etappen, der Schaden bleibt, dazwischen flickt das Team dein Auto

@@ -218,7 +218,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 | Dachs (gebaut) | Küste | 12.000 | lange Limousine, schiebt von hinten, driftet lang und gutmütig, zieht im Matsch am schlechtesten an |
 | Luchs (gebaut) | Gebirge | 28.000 | flacher Keil mit Mittelmotor, schnell und nervös, geht eher kaputt |
 | Falke B8 (gebaut) | Norden | 60.000 | Allrad-Monster, das Nonplusultra vor der Wüste |
-| Skorpion (gebaut) | Wüste | 95.000 | breiter Buggy mit riesigen Rädern, Scheren und Stachelschwanz: stark auf Sand und Matsch, rutscht auf Asphalt früher weg |
+| Skorpion (gebaut) | Wüste | 95.000 | breiter Buggy mit riesigen Rädern, offenem Motor und großem Flügel: stark auf Sand und Matsch, rutscht auf Asphalt früher weg |
 
 - Die Region sagt nur, wann der Preis ungefähr erreichbar ist. Kaufen kann man jedes Auto, sobald das Geld reicht
 - Dachs und Luchs haben 20 und 18 Prozent Antrieb vorn. Als reine Hecktriebler kamen sie in Testfahrten im nassen Matsch kaum durch
@@ -260,7 +260,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
    - Preise 17.000 bis 38.000, die Schnellsten fahren Falken
    - **Wüste**, ab Ruf 5 (Karte: Große Durchquerung, Skizzen in `docs/bilder/karriere/wueste/`): Oasentour (Palmen und Lehmdörfer, zum Einfahren), Roter Fels (Schluchten und Felsbögen), Salzsee (Vollgas), Sandsturm (Dünen und die versunkene Stadt mit Sphinx) und das Finale Wüstenmarathon mit acht Etappen
    - Neue Untergründe: Piste (fester Sand, wie Schotter), Fels (griffig, dort lohnen sich Asphaltreifen), Salz (glatt und schnell) und Tiefsand neben der Straße (bremst stark, am besten mit Matschreifen)
-   - **Freie Fahrt** (vorletzte Etappe des Marathons, 9 km): keine Straße, acht Wegpunkte der Reihe nach, ein Kompass im HUD zeigt Richtung und Entfernung. Der feste Sand macht zwischen den Dünen Bögen; geradeaus über die Kämme ist es kürzer und zwei bis drei Sekunden schneller, wenn man es sauber trifft, sonst kippt man um. Das Ziel zählt erst mit allen Wegpunkten. Zurücksetzen bringt an die Stelle von vor zwei Sekunden
+   - **Freie Fahrt** (vorletzte Etappe des Marathons, 9 km): keine Straße, acht Wegpunkte der Reihe nach, ein Pfeil im Stil der Beifahrer-Symbole zeigt Richtung, Nummer und Entfernung (Grün = genau drauf, Rot = falsche Richtung). Der feste Sand macht zwischen den Dünen Bögen; geradeaus über die Kämme ist es kürzer und zwei bis drei Sekunden schneller, wenn man es sauber trifft, sonst kippt man um. Das Ziel zählt erst mit allen Wegpunkten. Zurücksetzen bringt an die Stelle von vor zwei Sekunden
    - **Nacht und Sturm** (letzte Etappe): Start im Dunkeln unter Sternen, nach zwei Dritteln geht die Sonne auf und der Sandsturm kommt
    - Preise 24.000 bis 60.000, der Rivale fährt einen schwarzen Skorpion
 4. **Finale (gebaut):** Skorpion und Wüstenmarathon

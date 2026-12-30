@@ -126,7 +126,7 @@ func _paint_note(p: PixelCanvas, entry: Dictionary, center: Vector2i, big: bool)
 			var akey := "a%d_%d_%d" % [int(nt.sev), int(nt.dir), fit.x]
 			_symbol(p, akey, _arrow_cells(int(nt.sev), int(nt.dir), fit), Vector2i(left + fit.x / 2, center.y), 1, color)
 			var digit := "H" if int(nt.sev) == 0 else str(nt.sev)
-			_symbol(p, "d" + digit, _glyph_cells(digit), Vector2i(left + fit.x + 4 + ds * 5 / 2, center.y), ds, color)
+			_symbol(p, "d" + digit, glyph_cells(digit), Vector2i(left + fit.x + 4 + ds * 5 / 2, center.y), ds, color)
 			if icon != "":
 				var names := icon.split(",")
 				var total := -4
@@ -141,7 +141,7 @@ func _paint_note(p: PixelCanvas, entry: Dictionary, center: Vector2i, big: bool)
 			var m := "sprung" if nt.mods.has("sprung") else "kuppe"
 			_symbol(p, m, _icon_cells(m), center, 6 if big else 3, color)
 		"finish":
-			_symbol(p, "flag", _flag_cells(), center - Vector2i(24 if big else 14, 0), 2 if big else 1, color)
+			_symbol(p, "flag", flag_cells(), center - Vector2i(24 if big else 14, 0), 2 if big else 1, color)
 			p.text("ZIEL", center.x - (6 if big else 4), center.y - (7 if big else 3), 2 if big else 1, color, true)
 
 
@@ -206,7 +206,7 @@ func _icon_cells(name: String) -> Array[Vector2i]:
 	return arr
 
 
-func _flag_cells() -> Array[Vector2i]:
+static func flag_cells() -> Array[Vector2i]:
 	var arr: Array[Vector2i] = []
 	for y in 14:
 		arr.append(Vector2i(0, y))
@@ -217,7 +217,7 @@ func _flag_cells() -> Array[Vector2i]:
 	return arr
 
 
-func _glyph_cells(ch: String) -> Array[Vector2i]:
+static func glyph_cells(ch: String) -> Array[Vector2i]:
 	var arr: Array[Vector2i] = []
 	var rows: PackedStringArray = String(PixelCanvas.FONT[ch]).split(" ")
 	for y in rows.size():
@@ -232,14 +232,14 @@ func _glyph_cells(ch: String) -> Array[Vector2i]:
 func _symbol(p: PixelCanvas, key: String, cells: Array[Vector2i], center: Vector2i, s: int, color: Color) -> void:
 	var id := "%s@%d" % [key, s]
 	if not _symbol_cache.has(id):
-		_symbol_cache[id] = _build_symbol(cells, s)
+		_symbol_cache[id] = build_symbol(cells, s)
 	var tex: Array = _symbol_cache[id]
 	var pos := Vector2(center - Vector2i(tex[0].get_size()) / 2)
 	p.g.draw_texture(tex[0], pos)
 	p.g.draw_texture(tex[1], pos, color)
 
 
-static func _build_symbol(cells: Array[Vector2i], s: int) -> Array:
+static func build_symbol(cells: Array[Vector2i], s: int) -> Array:
 	var mn := cells[0]
 	var mx := cells[0]
 	for c in cells:

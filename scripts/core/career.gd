@@ -285,7 +285,7 @@ const DESERT_CARS := {
 	"J. HOLM": ["falke", {"body": "weiss", "stripe": "blau", "rim": "weiss", "lamps": "sechs"}],
 	"A. VETTER": ["skorpion", {"body": "grün", "stripe": "weiss", "rim": "weiss"}],
 	"R. STAHL": ["falke", {"body": "blau", "stripe": "weiss", "rim": "silber", "roof": "ersatzrad"}],
-	"T. LINDE": ["skorpion", {"body": "türkis", "stripe": "weiss", "rim": "silber", "wing": "gross"}],
+	"T. LINDE": ["skorpion", {"body": "türkis", "stripe": "weiss", "rim": "silber", "wing": "bürzel"}],
 }
 ## Ihre Autos auf dem Podest: [Modell, Optik]
 const DRIVER_CARS := {
