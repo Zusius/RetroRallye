@@ -175,7 +175,7 @@ func _boulders() -> void:
 		var p := tb.points[i] + tb._right_at(i) * (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(15.0, 46.0)
 		var q := tb.nearest_any(p.x, p.z)
 		var s := rng.randf_range(0.5, 1.2) + 1.6 * high * pow(rng.randf(), 3.0)
-		if float(q.dist) < float(q.half_width) + 6.5 + s or not _spot_ok(_v2(p)) or not tb._no_neighbor(p, 2.0 + s):
+		if float(q.dist) < float(q.half_width) + 6.5 + s or not _spot_ok(_v2(p)) or not tb._no_neighbor(p, 2.0 + s) or coast and coast.on_wall(q):
 			continue
 		p.y = tb._terrain_height(p.x, p.z, q) + s * 0.1
 		xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.6, 0.95), s * rng.randf_range(0.8, 1.3))), p))
@@ -661,7 +661,7 @@ func _near_forest() -> void:
 				if _dens.get_noise_2dv(p2 * 1.5) < -0.28 or not _spot_ok(p2):
 					continue
 				var q := tb.nearest_any(p.x, p.z)
-				if float(q.dist) < float(q.half_width) + 2.3 or not tb._no_neighbor(p, 2.7):
+				if float(q.dist) < float(q.half_width) + 2.3 or not tb._no_neighbor(p, 2.7) or coast and coast.on_wall(q):
 					continue
 				p.y = tb._terrain_height(p.x, p.z, q) - 0.35
 				var kind := "spruce"
@@ -886,7 +886,7 @@ func _verge() -> void:
 				var lat := tb.half_widths[i] + 1.15 + 9.0 * pow(rng.randf(), 1.8)
 				var p := tb._point_at(d) + tb._right_at(i) * side * lat + tb.forwards[i] * rng.randf_range(-1.0, 1.0)
 				var q := tb.nearest_any(p.x, p.z)
-				if float(q.dist) < float(q.half_width) + 1.05 or not _spot_ok(_v2(p)):
+				if float(q.dist) < float(q.half_width) + 1.05 or not _spot_ok(_v2(p)) or coast and coast.on_wall(q):
 					continue
 				p.y = tb._terrain_height(p.x, p.z, q) - 0.06
 				var kind := "tuft_dry" if surf == "snow" or rng.randf() < 0.12 else ("tuft_fern" if rng.randf() < 0.35 and not _is_meadow(d) else "tuft")

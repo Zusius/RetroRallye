@@ -24,12 +24,17 @@ const ROCK := Color(0.43, 0.42, 0.42)
 const GORGE := 34.0                  ## Tiefe der Schlucht unter einer Brücke
 const LAKE_EDGE := 9.5               ## Ufer neben der Straßenmitte
 const LAKE_WIDE := 235.0
+const CELL := 24.0                   ## Raster für die weichen Übergänge zwischen den Zonen
+const SOFT := Vector2(16.0, 40.0)    ## m neben der Straße: davor gilt nur die eigene Zone, dahinter das Raster
 const FALL := 9.0                    ## so tief unter der Straße gilt das Auto als abgestürzt
 
 var bottom := 0.0
 var bridges: Array = []              ## [von, bis]
 var tunnels: Array = []
 var walls: Array = []                ## Staumauern
+var _mix_at := Vector2.ZERO         ## Raster: Ecke, Breite in Zellen, Werte (Tal, Hang, Wand, See, Stufen)
+var _mix_size := Vector2i.ZERO
+var _mix: Array[PackedFloat32Array] = []
 var _has_lake := false
 var _in_lake := false                ## der letzte Absturz endete im See
 
@@ -51,6 +56,74 @@ func setup() -> void:
 				_has_lake = true
 				walls.append([z[0], z[1]])
 	_sample_zones()
+	_spread_zones()
+
+
+## Das Gelände richtet sich nach der nächsten Stelle der Straße. Grenzt dort ein Abgrund an Kehren oder
+## einen Tunnel, spränge die Höhe um mehr als 100 m. Weiter weg zählen deshalb alle Straßenteile ringsum.
+func _spread_zones() -> void:
+	var at := PackedVector2Array()
+	var right := PackedVector2Array()
+	var val := []
+	var box := Rect2(tb.points[0].x, tb.points[0].z, 0.0, 0.0)
+	var d := 0.0
+	while d < tb.total_length:
+		var p := tb._point_at(d)
+		var r := tb._right_at(tb._index_at(d))
+		at.append(Vector2(p.x, p.z))
+		right.append(Vector2(r.x, r.z) * side)
+		val.append([get_v("valley", d), get_v("slope", d), get_v("rise", d), get_v("both", d), get_v("lake", d), get_v("step", d)])
+		box = box.expand(at[-1])
+		d += 30.0
+	box = box.grow(600.0)
+	_mix_at = box.position
+	_mix_size = Vector2i(ceili(box.size.x / CELL) + 1, ceili(box.size.y / CELL) + 1)
+	var rows := tb.rows_in_parallel(_mix_size.y, func(iz: int) -> Array:
+		var out := PackedFloat32Array()
+		out.resize(_mix_size.x * 5)
+		for ix in _mix_size.x:
+			var p := _mix_at + Vector2(ix, iz) * CELL
+			var ws := 0.0
+			var v := 0.0
+			var s := 0.0
+			var c := 0.0
+			var l := 0.0
+			var t := 0.0
+			for k in at.size():
+				var w := 1.0 / pow(p.distance_squared_to(at[k]) + 400.0, 2.0)
+				var e: Array = val[k]
+				ws += w
+				s += float(e[1]) * w
+				t += float(e[5]) * w
+				if (p - at[k]).dot(right[k]) >= 0.0:
+					v += float(e[0]) * w
+					c += float(e[3]) * w
+				else:
+					c += float(e[2]) * w
+					l += float(e[4]) * w
+			var o := ix * 5
+			out[o] = smoothstep(0.12, 0.78, v / ws)
+			out[o + 1] = s / ws
+			out[o + 2] = c / ws
+			out[o + 3] = l / ws
+			out[o + 4] = t / ws
+		return [out])
+	for row: Array in rows:
+		_mix.append(row[0])
+
+
+## Wert n aus dem Raster (0 Tal, 1 Hang, 2 Wand, 3 See, 4 Stufen); own = Wert der eigenen Zone
+func _mixed(p: Vector2, dist: float, n: int, own: float) -> float:
+	if dist <= SOFT.x:
+		return own
+	var g := ((p - _mix_at) / CELL).clamp(Vector2.ZERO, Vector2(_mix_size) - Vector2(1.001, 1.001))
+	var x := int(g.x)
+	var z := int(g.y)
+	var i := x * 5 + n
+	var a := _mix[z]
+	var b := _mix[z + 1]
+	var v := lerpf(lerpf(a[i], a[i + 5], g.x - x), lerpf(b[i], b[i + 5], g.x - x), g.y - z)
+	return lerpf(own, v, smoothstep(SOFT.x, SOFT.y, dist))
 
 
 ## Unter der Brücke: 0 = Land, 1 = Schluchtboden
@@ -77,6 +150,17 @@ func roofed(d: float) -> bool:
 	return false
 
 
+func on_wall(q: Dictionary) -> bool:
+	var d: float = q.along
+	var dist: float = q.dist
+	var valley := float(q.side) == side
+	if valley and get_v("valley", d) > 0.15:
+		var lat := get_v("lat", d)
+		return dist > lat - 0.2 and dist < lat + get_v("w", d) + 5.0
+	var from := lerpf(9.6, 8.7, get_v("steep", d))
+	return get_v("both" if valley else "rise", d) > 2.0 and dist > from - 0.3 and dist < from + 6.0 or _gorge(d) > 0.02
+
+
 ## Höhe direkt an und unter der Fahrbahn: nur unter Brücken fällt der Boden weg
 func under(q: Dictionary, base: float) -> float:
 	var g := _gorge(q.along)
@@ -100,17 +184,17 @@ func shape(p: Vector2, q: Dictionary, y: float, x: float) -> float:
 	var n := _rough.get_noise_2dv(p * 1.6)
 	y = lerpf(y, base, get_v("flat", d) * (1.0 - smoothstep(30.0, 80.0, x)))
 	var valley := float(q.side) == side
-	var v := get_v("valley", d) if valley else 0.0
-	var rise := get_v("both" if valley else "rise", d)
+	var v := _mixed(p, dist, 0, get_v("valley", d) if valley else 0.0)
+	var rise := _mixed(p, dist, 2, get_v("both" if valley else "rise", d))
 	if rise > 0.0:
 		var steep := get_v("steep", d)
 		var from := lerpf(9.6, 8.7, steep)
 		var t := clampf((dist - from) / lerpf(5.0, 2.6, steep) + n * 0.45 * (1.0 - steep) * smoothstep(from, from + 2.0, dist), 0.0, 1.0)
 		y += rise * (0.62 * smoothstep(0.0, 0.75, t) + 0.38 * smoothstep(from + 4.0, from + 15.0, dist))
-	var slope := get_v("slope", d)
+	var slope := _mixed(p, dist, 1, get_v("slope", d))
 	if slope > 0.0 and v < 1.0:
 		y += slope * clampf(dist - 14.0, 0.0, 190.0) * (1.0 - v)
-	var step := get_v("step", d)
+	var step := _mixed(p, dist, 4, get_v("step", d))
 	if step > 0.0:   # Abbaustufen, je 12 m breit
 		var s := maxf(x - 7.0 - n * 5.0, 0.0) / 12.0
 		y = lerpf(y, base, minf(step / 2.5, 1.0)) + step * minf(floorf(s) + smoothstep(0.0, 0.28, fposmod(s, 1.0)), 5.0)
@@ -129,8 +213,9 @@ func shape(p: Vector2, q: Dictionary, y: float, x: float) -> float:
 
 
 ## Berge erst jenseits von Tal und See
-func inland(_p: Vector2, q: Dictionary) -> float:
-	var open := get_v("valley", q.along) if float(q.side) == side else get_v("lake", q.along)
+func inland(p: Vector2, q: Dictionary) -> float:
+	var valley := float(q.side) == side
+	var open := maxf(_mixed(p, q.dist, 0, get_v("valley", q.along) if valley else 0.0), _mixed(p, q.dist, 3, 0.0 if valley else get_v("lake", q.along)))
 	return lerpf(1.0, smoothstep(170.0, 460.0, q.dist), open) * (1.0 - _gorge(q.along) * (1.0 - smoothstep(150.0, 400.0, q.dist)))
 
 
@@ -158,6 +243,9 @@ func ground(p: Vector2, q: Dictionary, h: float, grass: Color) -> Color:
 	var step := get_v("step", d)
 	if step > 0.0:
 		rock = maxf(rock, 0.6 * smoothstep(11.0, 14.0, dist) * grey)
+	if dist > SOFT.x and _drop(q) > 25.0:   # Flanke zwischen Tal und Berg
+		var m := _mixed(p, dist, 0, v)
+		rock = maxf(rock, smoothstep(0.02, 0.25, m) * (1.0 - smoothstep(0.75, 0.98, m)) * (1.0 - smoothstep(170.0, 260.0, dist)))
 	var g := _gorge(d)
 	if g > 0.0:
 		rock = maxf(rock, minf(g * 4.0, 1.0))
@@ -173,6 +261,11 @@ func ground(p: Vector2, q: Dictionary, h: float, grass: Color) -> Color:
 		return c
 	c.a = maxf(maxf(grey, rock), maxf(shore, pave))
 	return c
+
+
+## Wie tief das Tal unter der Straße liegt
+func _drop(q: Dictionary) -> float:
+	return float(q.height) - bottom
 
 
 func is_wet(p: Vector2) -> bool:

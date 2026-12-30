@@ -252,7 +252,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
    - Wer ins Meer fällt, wird nach einem Moment zurückgesetzt und bekommt 5 s Strafe. Am Damm schlagen an festen Stellen Wellen über die Straße, dort sind die Reifen danach nass
    - Preise 6.500 bis 15.000, das Feld fährt etwas schneller als in der Heimat
    - **Gebirge**, ab Ruf 3: Almabtrieb (Wiesen, zum Anfangen), Staudamm (am See entlang, Stollen, über die Staumauer), Steinbruch (Kipper, Kuppen, Brocken), Wolfsklamm (Schlucht, Viadukte, Tunnel), Passjagd (fünf Etappen von Sommer bis Schnee) und das Finale Gipfelpokal mit dem Königspass und der Talsperre bei Nacht
-   - Wer in den Abgrund fällt, wird wie am Meer zurückgesetzt und bekommt 5 s Strafe. Steinschlag liegt immer an denselben Stellen am Fahrbahnrand, ein Schild warnt davor. Im Tunnel gibt es weder Regen noch Wind
+   - Wer in den Abgrund fällt, wird wie am Meer zurückgesetzt und bekommt 5 s Strafe. Steinschlag liegt immer an denselben Stellen am Fahrbahnrand, ein Schild warnt davor. Im Tunnel gibt es weder Regen noch Wind, dafür hallt der Motor
    - Jede Etappe hat anderes Wetter. Oben am Berg kann ganz Schnee liegen, dort lohnen sich Spikes
    - Preise 11.000 bis 26.000, das Feld fährt noch etwas schneller, der Rivale im Falken
 4. **Finale:** Wüstenauto und Wüstenmarathon

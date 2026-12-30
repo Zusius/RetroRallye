@@ -272,6 +272,11 @@ func roofed(_d: float) -> bool:
 	return false
 
 
+## Steile Wand (Gebirge)? Dort wächst nichts.
+func on_wall(_q: Dictionary) -> bool:
+	return false
+
+
 func under(_q: Dictionary, base: float) -> float:
 	return base
 

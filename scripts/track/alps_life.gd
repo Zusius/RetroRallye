@@ -1,14 +1,22 @@
 extends "res://scripts/track/coast_life.gd"
 ## Was sich im Gebirge bewegt: Seilbahn, Wasserfälle und Dohlen (add_gulls mit dunklen Vögeln).
+## Dazu der Hall im Tunnel: ein Effekt auf dem Bus SFX, der sonst ganz aus ist.
 
 const CABIN_SPEED := 5.0             ## m/s
 
+const HALL := 0.30                   ## Anteil des Halls mitten im Tunnel
+const HALL_TIME := 0.35              ## s zum Ein- und Ausblenden
+
+var _hall: AudioEffectReverb
+var _hall_wet := 0.0
+var _car: Node3D
 var _cabins: Array = []              ## [Knoten, Punkte, Länge, Versatz]
 var _fall_mat: StandardMaterial3D
 
 
 func _process(delta: float) -> void:
 	super(delta)
+	_echo(delta)
 	if _fall_mat:
 		_fall_mat.uv1_offset.y = -fposmod(_t * 0.9, 1.0)
 	for c: Array in _cabins:
@@ -18,6 +26,43 @@ func _process(delta: float) -> void:
 		var n: Node3D = c[0]
 		n.position = _along(c[1], clampf(s, 0.0, way))
 		n.rotation.z = sin(_t * 1.1 + c[3]) * 0.03
+
+
+func _echo(delta: float) -> void:
+	if not is_instance_valid(_car):
+		_car = get_tree().get_first_node_in_group("player_car") as Node3D
+	var inside: bool = _car != null and track.roofed(track.nearest(_car.global_position.x, _car.global_position.z).along)
+	_hall_wet = move_toward(_hall_wet, HALL if inside else 0.0, HALL / HALL_TIME * delta)
+	var bus := AudioServer.get_bus_index(&"SFX")
+	if bus < 0 or _hall == null and _hall_wet <= 0.0:
+		return
+	if _hall == null:
+		_hall = AudioEffectReverb.new()
+		_hall.room_size = 0.62
+		_hall.damping = 0.35
+		_hall.spread = 0.8
+		_hall.hipass = 0.12
+		_hall.predelay_msec = 45.0
+		_hall.predelay_feedback = 0.25
+		_hall.dry = 1.0
+		_hall.wet = 0.0
+		AudioServer.add_bus_effect(bus, _hall)
+	_hall.wet = _hall_wet
+	if _hall_wet <= 0.0:
+		_stop_echo()
+
+
+func _stop_echo() -> void:
+	var bus := AudioServer.get_bus_index(&"SFX")
+	for i in range(AudioServer.get_bus_effect_count(bus) - 1, -1, -1) if bus >= 0 else []:
+		if AudioServer.get_bus_effect(bus, i) == _hall:
+			AudioServer.remove_bus_effect(bus, i)
+	_hall = null
+
+
+func _exit_tree() -> void:
+	if _hall:
+		_stop_echo()
 
 
 static func _along(pts: PackedVector3Array, s: float) -> Vector3:

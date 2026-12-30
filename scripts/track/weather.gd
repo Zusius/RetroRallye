@@ -23,6 +23,7 @@ const LOOK := {
 var condition := "winter"
 var moor := false                  ## Nebel an der Küste: heller, grünlich, etwas mehr Sicht
 const WIND := 4.2                  ## stärkste Böe: seitliche Beschleunigung (m/s²)
+const RAIN_DB := -9.0
 
 var track: Node3D
 var gusts: Array[Dictionary] = []  ## {from, to, dir, power}: Böen an festen Stellen, für alle gleich
@@ -106,12 +107,12 @@ func _build_rain() -> void:
 	p.name = "RainSound"
 	p.stream = _rain_loop()
 	p.bus = &"Surface"
-	p.volume_db = -9.0
+	p.volume_db = RAIN_DB
 	p.autoplay = true
 	add_child(p)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _wind_sound:
 		_wind_sound.volume_db = lerpf(-15.0, -2.0, _gust.length())
 		_wind_sound.pitch_scale = 0.9 + 0.35 * _gust.length()
@@ -120,7 +121,11 @@ func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		if track.def.has("alps"):   # im Tunnel bleibt es trocken
-			_rain.emitting = not track.roofed(track.nearest(cam.global_position.x, cam.global_position.z).along)
+			var dry: bool = track.roofed(track.nearest(cam.global_position.x, cam.global_position.z).along)
+			_rain.emitting = not dry
+			var sound := get_node_or_null("RainSound") as AudioStreamPlayer
+			if sound:
+				sound.volume_db = move_toward(sound.volume_db, RAIN_DB - (16.0 if dry else 0.0), 45.0 * delta)
 		var f := -cam.global_basis.z
 		var up := 4.0 if _flakes else 9.0
 		_rain.global_position = cam.global_position + Vector3(f.x, 0.0, f.z) * 14.0 + Vector3.UP * up
