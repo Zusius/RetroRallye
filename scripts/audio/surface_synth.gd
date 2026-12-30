@@ -25,6 +25,7 @@ const MIX := {
 	"snow_storm": Vector3(0.0, 0.0, 1.0), "snow_deep": Vector3(0.0, 0.35, 1.0),
 	"gravel_snow": Vector3(0.45, 0.0, 0.6), "mud_snow": Vector3(0.0, 0.7, 0.5),
 	"sand": Vector3(0.18, 0.0, 0.75), "sand_wet": Vector3(0.12, 0.35, 0.6), "cobble": Vector3(0.38, 0.0, 0.35), "cobble_wet": Vector3(0.30, 0.15, 0.7),
+	"ice": Vector3(0.10, 0.0, 0.45), "ash": Vector3(0.75, 0.0, 0.25),
 	"planks": Vector3(0.30, 0.22, 0.10), "planks_wet": Vector3(0.22, 0.35, 0.35),
 	"gravel_wet": Vector3(0.65, 0.35, 0.15), "mud_wet": Vector3(0.0, 1.0, 0.25),
 }

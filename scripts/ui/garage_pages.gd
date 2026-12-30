@@ -32,8 +32,9 @@ const LOOKS := [
 	["wing", Vector3(-0.5, 0.88, 1.85)], ["roof", Vector3(0.0, 0.62, 0.05)], ["roofpaint", Vector3(-0.35, 0.58, 0.5)],
 	["dial", Vector3(0.2, 0.38, -0.55)], ["lamps", Vector3(-0.36, 0.0, -2.08)],
 ]
-const GROUND := {"asphalt": Color("7d828c"), "gravel": Color("a89068"), "mud": Color("6e4a2c"), "sand": Color("e4d096"), "planks": Color("b0602c")}
-const GROUND_NAMES := {"asphalt": "STRASSE", "gravel": "SCHOTTER", "mud": "MATSCH", "sand": "SAND", "planks": "BOHLEN"}   ## Pflaster zählt als Straße
+const GROUND := {"asphalt": Color("7d828c"), "gravel": Color("a89068"), "mud": Color("6e4a2c"), "sand": Color("e4d096"), "planks": Color("b0602c"), "ice": Color("6fc0ea"), "ash": Color("5a5464")}
+const GROUND_NAMES := {"asphalt": "STRASSE", "gravel": "SCHOTTER", "mud": "MATSCH", "sand": "SAND", "planks": "BOHLEN", "ice": "EIS", "ash": "ASCHE"}   ## Pflaster zählt als Straße
+const SNOW_ROAD := Color("eef3f8")    ## Straße im Norden, immer verschneit
 const UNDER_SNOW := {"asphalt": "snow", "gravel": "gravel_snow", "mud": "mud_snow"}
 
 static var _shares := {}             ## Etappe -> {km, dazu je Untergrund aus GROUND der Anteil}
@@ -470,7 +471,7 @@ func _paint_picks(p: PixelCanvas, part: String) -> void:
 static func shares(id: String) -> Dictionary:
 	if not _shares.has(id):
 		var def: Dictionary = Stages.get_def(id)
-		var sum := {"asphalt": 0.0, "gravel": 0.0, "mud": 0.0, "sand": 0.0, "planks": 0.0}
+		var sum := {"asphalt": 0.0, "gravel": 0.0, "mud": 0.0, "sand": 0.0, "planks": 0.0, "ice": 0.0, "ash": 0.0}
 		var all := 0.0
 		for e: Array in def.layout:
 			var own: String = e[4] if e.size() > 4 else ""
@@ -500,12 +501,14 @@ func _paint_tires(p: PixelCanvas) -> void:
 	FlipBoard._plate(p, Rect2i(40, 8, 400, 138), PANEL)
 	p.text(def.title, 50, 14, 2, p.YELLOW)
 	var x := 428
-	for k: String in ["planks", "sand", "mud", "gravel", "asphalt"]:
-		if def.legs.all(func(l: Array) -> bool: return shares(l[0])[k] < 0.01) and not k in ["mud", "gravel", "asphalt"]:
+	var north: bool = int(def.get("region", 0)) == 3
+	for k: String in ["ash", "ice", "planks", "sand", "mud", "gravel", "asphalt"]:
+		if def.legs.all(func(l: Array) -> bool: return shares(l[0])[k] < 0.01) and (north or not k in ["mud", "gravel", "asphalt"]):
 			continue
-		x -= PixelCanvas.text_width(GROUND_NAMES[k], 1)
-		p.text(GROUND_NAMES[k], x, 18, 1, p.GREY)
-		p.box(x - 10, 18, 7, 7, GROUND[k])
+		var word: String = "SCHNEE" if north and k == "asphalt" else GROUND_NAMES[k]
+		x -= PixelCanvas.text_width(word, 1)
+		p.text(word, x, 18, 1, p.GREY)
+		p.box(x - 10, 18, 7, 7, SNOW_ROAD if north and k == "asphalt" else GROUND[k])
 		x -= 20
 	var y := 33
 	var pitch := mini((113 - 12 * def.service.size()) / def.legs.size(), 27)   # fünf Etappen rücken zusammen
@@ -543,7 +546,8 @@ func _leg(p: PixelCanvas, i: int, l: Array, y: int, high: int, done: bool, now: 
 	var x := 278.0
 	for k: String in GROUND:
 		var w := roundf(48.0 * s[k])
-		p.box(x, y + 7, w, 10, GROUND[k].darkened(0.5) if done else GROUND[k])
+		var tint: Color = SNOW_ROAD if k == "asphalt" and Career.region_of(_rally()) == 3 else GROUND[k]
+		p.box(x, y + 7, w, 10, tint.darkened(0.5) if done else tint)
 		x += w
 	if done:
 		p.text("GEFAHREN", 426, y + 9, 1, p.GREY, false, 2)
@@ -554,7 +558,7 @@ func _leg(p: PixelCanvas, i: int, l: Array, y: int, high: int, done: bool, now: 
 
 
 static func _weather(p: PixelCanvas, k: String, x: int, y: int) -> void:
-	if k in ["sommer", "wechsel"]:
+	if k in ["sommer", "wechsel", "klar"]:
 		p.box(x + 5, y + 3, 6, 8, p.YELLOW)
 		p.box(x + 4, y + 4, 8, 6, p.YELLOW)
 		for q: Vector2i in [Vector2i(7, 0), Vector2i(7, 12), Vector2i(1, 6), Vector2i(13, 6), Vector2i(3, 2), Vector2i(12, 2), Vector2i(3, 11), Vector2i(12, 11)]:
@@ -563,6 +567,16 @@ static func _weather(p: PixelCanvas, k: String, x: int, y: int) -> void:
 		for i in 3:
 			p.box(x + (i % 2) * 3, y + 3 + i * 4, 11 - i, 2, p.WHITE)
 			p.box(x + (i % 2) * 3 + 10 - i, y + 1 + i * 4, 2, 2, p.WHITE)
+	elif k == "abend":   # Sonne am Horizont
+		p.box(x + 4, y + 4, 8, 6, Color("ff9a4a"))
+		p.box(x + 6, y + 2, 4, 2, Color("ff9a4a"))
+		p.box(x, y + 10, 16, 2, p.GREY)
+	elif k == "polar":   # Mond und Polarlicht
+		p.box(x + 5, y + 5, 6, 9, p.WHITE)
+		p.box(x + 3, y + 7, 9, 5, p.WHITE)
+		p.box(x + 7, y + 5, 6, 6, ROW)
+		for i in 5:
+			p.box(x + i * 3, y + [2, 0, 1, 2, 0][i], 3, 3, p.GREEN)
 	elif k == "nacht":   # Mond und Regen
 		p.box(x + 5, y, 6, 9, p.YELLOW)
 		p.box(x + 3, y + 2, 9, 5, p.YELLOW)
@@ -572,14 +586,14 @@ static func _weather(p: PixelCanvas, k: String, x: int, y: int) -> void:
 	elif k == "nebel":
 		for i in 4:
 			p.box(x + (i % 2) * 3, y + 2 + i * 3, 13, 2, p.GREY)
-	elif k != "sommer":
+	elif not k in ["sommer", "klar"]:
 		p.box(x + 1, y + 6, 14, 4, p.GREY)
 		p.box(x + 4, y + 3, 7, 4, p.GREY)
 		p.box(x + 2, y + 5, 11, 3, p.GREY)
 		if k == "regen":
 			for i in 3:
 				p.box(x + 3 + i * 4, y + 11, 1, 3, p.BLUE)
-		elif k == "winter":
+		elif k in ["winter", "wehen"]:
 			for i in 3:
 				p.box(x + 2 + i * 5, y + 11 + i % 2, 2, 2, p.WHITE)
 
@@ -601,7 +615,8 @@ func _tire(p: PixelCanvas, i: int) -> void:
 				p.GREEN if times.size() > 1 and int(times[sort]) == times.values().min() else p.WHITE, false, 1)
 	# Untergrund beim Namen, Balken grün, gelb oder rot
 	for k in 4:
-		var ground: String = ["asphalt", "gravel", "mud", "sand" if Career.region_of(_rally()) == 1 else "snow"][k]
+		var region := Career.region_of(_rally())
+		var ground: String = (["snow", "ice", "ash", "gravel"] if region == 3 else ["asphalt", "gravel", "mud", "sand" if region == 1 else "snow"])[k]
 		var y := int(r.position.y) + 15 + k * 15
 		var n := _stars(sort, ground)
 		var c: Color = p.RED if n <= 2 else (p.YELLOW if n == 3 else p.GREEN)
@@ -614,7 +629,7 @@ func _tire(p: PixelCanvas, i: int) -> void:
 static func _stars(sort: String, ground: String) -> int:
 	var grip: Dictionary = Kit.TIRES[sort].grip
 	var g := (float(grip.get(ground, 1.0)) + float(grip.get(ground + "_wet", grip.get(ground, 1.0)))) * 0.5
-	if ground == "snow":   # ohne Spikes geht dort wenig
+	if ground in ["snow", "ice"]:   # ohne Spikes geht dort wenig
 		return 5 if sort == "spikes" else (1 if sort == "asphalt" else 2)
 	return clampi(roundi((g - 0.74) / 0.075), 1, 5)
 
@@ -622,8 +637,8 @@ static func _stars(sort: String, ground: String) -> int:
 ## Wie gut passt der Reifen zur Etappe laut Vorhersage: [Wort, Farbe]
 static func _fit(p: PixelCanvas, sort: String, l: Array) -> Array:
 	var s := shares(l[0])
-	var wet := "" if l[1] in ["sommer", "wind"] else "_wet"
-	var white: bool = l[1] == "winter"
+	var white: bool = l[1] == "winter" or l[1] in Stages.NORTH
+	var wet := "" if l[1] in ["sommer", "wind"] or white else "_wet"
 	var mine := 0.0
 	var best := 0.0
 	for t: String in Kit.TIRES:

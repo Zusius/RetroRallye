@@ -14,6 +14,14 @@ const LOOK := {
 		"density": 0.62, "far": 2200.0, "sun": Color(0.96, 0.95, 0.92), "energy": 0.85, "ambient": 1.0},
 	"nacht": {"top": Color(0.05, 0.07, 0.13), "horizon": Color(0.13, 0.16, 0.22), "fog": Color(0.11, 0.14, 0.20),
 		"density": 0.92, "far": 900.0, "sun": Color(0.55, 0.65, 0.90), "energy": 0.16, "ambient": 0.75},
+	"klar": {"top": Color(0.20, 0.45, 0.82), "horizon": Color(0.78, 0.87, 0.95), "fog": Color(0.74, 0.84, 0.93),
+		"density": 0.55, "far": 2600.0, "sun": Color(1.0, 0.94, 0.84), "energy": 1.05, "ambient": 0.9},
+	"abend": {"top": Color(0.20, 0.25, 0.50), "horizon": Color(0.95, 0.60, 0.50), "fog": Color(0.60, 0.50, 0.62),
+		"density": 0.70, "far": 1500.0, "sun": Color(1.0, 0.66, 0.46), "energy": 0.75, "ambient": 0.85},
+	"polar": {"top": Color(0.015, 0.03, 0.09), "horizon": Color(0.05, 0.12, 0.20), "fog": Color(0.05, 0.10, 0.17),
+		"density": 0.75, "far": 1500.0, "sun": Color(0.50, 0.68, 1.0), "energy": 0.42, "ambient": 1.5},
+	"wehen": {"top": Color(0.50, 0.56, 0.64), "horizon": Color(0.66, 0.71, 0.78), "fog": Color(0.66, 0.71, 0.78),
+		"density": 1.0, "near": 18.0, "far": 190.0, "sun": Color(0.86, 0.90, 1.0), "energy": 0.35, "ambient": 0.95},
 	"moor": {"top": Color(0.40, 0.45, 0.43), "horizon": Color(0.40, 0.45, 0.43), "fog": Color(0.40, 0.45, 0.43),
 		"density": 1.0, "near": 6.0, "far": 76.0, "sun": Color(0.90, 0.95, 0.90), "energy": 0.22, "ambient": 1.1},
 	"sturm": {"top": Color(0.24, 0.28, 0.36), "horizon": Color(0.24, 0.28, 0.36), "fog": Color(0.24, 0.28, 0.36),
@@ -43,7 +51,7 @@ func _ready() -> void:
 	elif condition == "wind":
 		_build_gusts()
 		_build_wind_sound()
-	elif condition == "sturm":
+	elif condition in ["sturm", "wehen"]:
 		_build_storm()
 
 

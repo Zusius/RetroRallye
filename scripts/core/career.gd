@@ -19,7 +19,7 @@ const START_MONEY := 1500
 ## Ruf-Punkte, ab denen das nächste Level beginnt
 const LEVELS := [0, 8, 20, 34, 50]
 const REGIONS := ["HEIMAT", "KÜSTE", "GEBIRGE", "NORDEN", "WÜSTE"]
-const BUILT_REGIONS := 3
+const BUILT_REGIONS := 4
 
 ## legs: [Etappe, Vorhersage, anderes Wetter, Wahrscheinlichkeit dafür]. Gewürfelt wird beim Losfahren.
 ## service = nach so vielen Etappen, pace = Faktor auf die Zeiten aller Gegner (unter 1 = schneller), final = erst nach FINAL_NEEDS Podestplätzen in der Region
@@ -84,6 +84,21 @@ const RALLIES := {
 	"gipfelpokal": {"title": "GIPFELPOKAL", "region": 2, "km": 24, "fee": 2500, "prize": 26000, "final": true,
 		"ground": "ALLES, WAS DIE BERGE HABEN", "text": "DAS FINALE: KÖNIGSPASS UND TALSPERRE BEI NACHT",
 		"legs": [["k_almrausch", "sommer", "regen", 0.25], ["k_steinschlag", "wind", "regen", 0.25], ["k_hoellental", "regen", "nebel", 0.25], ["k_koenigspass", "winter", "winter", 0.0], ["k_talsperre", "nacht", "nacht", 0.0]], "service": [3, 4]},
+	"eisangler": {"title": "EISANGLER", "region": 3, "km": 25, "fee": 1800, "prize": 17000,
+		"ground": "SCHNEE, WALD, EIN PAAR SEEN", "text": "ZUM EINFAHREN, MITTEN DURCH DIE ANGLER",
+		"legs": [["k_anglerpfad", "klar", "winter", 0.25], ["k_dorfstrasse", "abend", "klar", 0.25], ["k_fichtenweg", "winter", "klar", 0.25], ["k_rentierpfad", "klar", "wehen", 0.25], ["k_eisloch", "klar", "abend", 0.25]], "service": [2, 4]},
+	"polarlicht": {"title": "POLARLICHT", "region": 3, "km": 25, "fee": 2000, "prize": 18500,
+		"ground": "SCHNEE, EIS, ASCHE BEI NACHT", "text": "GRÜNES LICHT AM HIMMEL, SONST NUR SCHEINWERFER",
+		"legs": [["k_polarnacht", "polar", "polar", 0.0], ["k_sternsee", "polar", "polar", 0.0], ["k_mondeis", "abend", "polar", 0.25], ["k_feuernacht", "polar", "polar", 0.0], ["k_nordlicht", "polar", "polar", 0.0]], "service": [2, 4]},
+	"eissee": {"title": "EISSEE", "region": 3, "km": 25, "fee": 2000, "prize": 19000,
+		"ground": "BLANKES EIS, GLETSCHER", "text": "LANGE DRIFTS, OHNE SPIKES GEHT NICHTS",
+		"legs": [["k_blankeis", "klar", "winter", 0.25], ["k_spiegelsee", "winter", "klar", 0.25], ["k_gletschertor", "klar", "abend", 0.25], ["k_eiskante", "wehen", "klar", 0.25], ["k_tausendseen", "abend", "polar", 0.25]], "service": [2, 4]},
+	"schneesturm": {"title": "SCHNEESTURM", "region": 3, "km": 25, "fee": 2200, "prize": 20500,
+		"ground": "SCHNEEWÄNDE, ASCHE, EIS", "text": "ZWISCHEN MANNSHOHEN WÄNDEN ZUM VULKAN",
+		"legs": [["k_schneewand", "wehen", "winter", 0.25], ["k_weissewand", "wehen", "wehen", 0.0], ["k_feuerberg", "abend", "winter", 0.25], ["k_aschepfad", "winter", "wehen", 0.25], ["k_sturmgrat", "wehen", "winter", 0.25]], "service": [2, 4]},
+	"nordpokal": {"title": "NORDPOKAL", "region": 3, "km": 30, "fee": 3500, "prize": 38000, "final": true,
+		"ground": "ALLES, WAS DER NORDEN HAT", "text": "DAS FINALE: EISRUNDE BEI NACHT, DANN FEUER UND EIS",
+		"legs": [["k_polarkreis", "klar", "winter", 0.25], ["k_packeis", "winter", "wehen", 0.25], ["k_eishoehle", "klar", "wehen", 0.25], ["k_dampfquelle", "abend", "winter", 0.25], ["k_eisrunde", "polar", "polar", 0.0], ["k_feuereis", "wehen", "wehen", 0.0]], "service": [2, 4]},
 }
 const FINAL_NEEDS := 3
 
@@ -160,10 +175,38 @@ const PAR := {
 	"k_steinschlag:wind": 174.6, "k_steinschlag:regen": 185.7,
 	"k_koenigspass:winter": 199.2,
 	"k_talsperre:nacht": 181.2,
+	# Norden: aus Fahrten des Testfahrers mit dem besseren Reifen, im selben Verhältnis wie die Schnee-Etappen im Gebirge
+	"k_anglerpfad:klar": 182.0, "k_anglerpfad:winter": 182.0,
+	"k_dorfstrasse:abend": 191.1, "k_dorfstrasse:klar": 191.1,
+	"k_fichtenweg:winter": 173.6, "k_fichtenweg:klar": 173.6,
+	"k_rentierpfad:klar": 177.2, "k_rentierpfad:wehen": 182.5,
+	"k_eisloch:klar": 192.1, "k_eisloch:abend": 192.1,
+	"k_polarnacht:polar": 186.2,
+	"k_sternsee:polar": 215.4,
+	"k_mondeis:abend": 182.8, "k_mondeis:polar": 186.5,
+	"k_feuernacht:polar": 186.0,
+	"k_nordlicht:polar": 181.5,
+	"k_blankeis:klar": 211.1, "k_blankeis:winter": 211.1,
+	"k_spiegelsee:winter": 191.0, "k_spiegelsee:klar": 191.0,
+	"k_gletschertor:klar": 183.8, "k_gletschertor:abend": 183.8,
+	"k_eiskante:wehen": 193.1, "k_eiskante:klar": 187.5,
+	"k_tausendseen:abend": 198.8, "k_tausendseen:polar": 202.7,
+	"k_schneewand:wehen": 188.2, "k_schneewand:winter": 182.7,
+	"k_weissewand:wehen": 183.4,
+	"k_feuerberg:abend": 187.8, "k_feuerberg:winter": 187.8,
+	"k_aschepfad:winter": 175.5, "k_aschepfad:wehen": 180.7,
+	"k_sturmgrat:wehen": 194.4, "k_sturmgrat:winter": 188.8,
+	"k_polarkreis:klar": 185.2, "k_polarkreis:winter": 185.2,
+	"k_packeis:winter": 195.0, "k_packeis:wehen": 200.8,
+	"k_eishoehle:klar": 192.3, "k_eishoehle:wehen": 198.1,
+	"k_dampfquelle:abend": 179.8, "k_dampfquelle:winter": 179.8,
+	"k_eisrunde:polar": 208.5,
+	"k_feuereis:wehen": 195.5,
 }
 ## So schnell ist das Feld je Region: In der Heimat sitzen alle in Kleinwagen (pace.gd mit den Werten
-## des Wiesels), an der Küste in Autos wie dem Dachs mit etwas Tuning, im Gebirge in getunten Luchsen.
-const FIELD := [1.03, 1.005, 0.985]
+## des Wiesels), an der Küste in Autos wie dem Dachs mit etwas Tuning, im Gebirge in getunten Luchsen,
+## im Norden in Falken mit Spikes.
+const FIELD := [1.03, 1.005, 0.985, 0.97]
 
 ## Name und Können (Vielfaches der PAR-Zeit). Der erste ist der Rivale.
 const DRIVERS := [["M. KRANZ", 1.03], ["J. HOLM", 1.0], ["A. VETTER", 1.05], ["R. STAHL", 1.07], ["T. LINDE", 1.09],
@@ -180,6 +223,13 @@ const ALPS_CARS := {
 	"J. HOLM": ["luchs", {"body": "weiss", "stripe": "blau", "rim": "weiss"}],
 	"R. STAHL": ["luchs", {"body": "blau", "stripe": "weiss", "rim": "silber"}],
 	"T. LINDE": ["dachs", {"body": "türkis", "design": "diagonal", "stripe": "weiss"}],
+}
+## Im Norden fahren die Schnellsten Falken
+const NORTH_CARS := {
+	"M. KRANZ": ["falke", {"body": "schwarz", "stripe": "gelb", "rim": "gold"}],
+	"J. HOLM": ["falke", {"body": "weiss", "stripe": "blau", "rim": "weiss"}],
+	"A. VETTER": ["falke", {"body": "grün", "stripe": "weiss", "rim": "weiss"}],
+	"T. LINDE": ["luchs", {"body": "türkis", "stripe": "weiss", "rim": "silber"}],
 }
 ## Ihre Autos auf dem Podest: [Modell, Optik]
 const DRIVER_CARS := {
@@ -280,6 +330,8 @@ static func driver_cars(region: int) -> Dictionary:
 		out.merge(COAST_CARS, true)
 	if region > 1:
 		out.merge(ALPS_CARS, true)
+	if region > 2:
+		out.merge(NORTH_CARS, true)
 	return out
 
 
@@ -409,7 +461,8 @@ static func choose_tires(sort: String) -> void:
 
 ## Vorhersage für eine Etappe: [Wort, Symbol]
 static func forecast(l: Array) -> Array:
-	var word: String = {"sommer": "TROCKEN", "regen": "REGEN", "nebel": "NEBEL", "wind": "WIND", "nacht": "NACHT", "winter": "SCHNEE"}[l[1]]
+	var word: String = {"sommer": "TROCKEN", "regen": "REGEN", "nebel": "NEBEL", "wind": "WIND", "nacht": "NACHT", "winter": "SCHNEE",
+		"klar": "KLAR", "abend": "ABEND", "polar": "POLARLICHT", "wehen": "STURM"}[l[1]]
 	if float(l[3]) >= 0.5:
 		return ["UNSICHER", "wechsel"]
 	return ["WOHL " + word if float(l[3]) > 0.0 else word, l[1]]

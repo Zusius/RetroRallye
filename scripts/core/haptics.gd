@@ -17,7 +17,7 @@ extends Node
 ## Grundrauschen pro Untergrund bei Referenztempo.
 @export var surface_rumble := {"gravel": 0.10, "mud": 0.06, "snow": 0.03,
 	"asphalt": 0.02, "asphalt_wet": 0.02, "gravel_wet": 0.09, "mud_wet": 0.06,
-	"sand": 0.05, "sand_wet": 0.05, "cobble": 0.13, "cobble_wet": 0.12, "planks": 0.11, "planks_wet": 0.10,
+	"sand": 0.05, "sand_wet": 0.05, "cobble": 0.13, "cobble_wet": 0.12, "planks": 0.11, "planks_wet": 0.10, "ice": 0.02, "ash": 0.09,
 	"snow_storm": 0.03, "snow_deep": 0.06, "gravel_snow": 0.08, "mud_snow": 0.06}
 ## Tempo, bei dem das Untergrundrauschen voll ist.
 @export var surface_full_speed_kmh := 120.0

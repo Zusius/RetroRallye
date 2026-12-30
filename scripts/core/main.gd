@@ -84,7 +84,7 @@ func _ready() -> void:
 	haptics.name = "Haptics"
 	add_child(haptics)
 	_add_optional_scene(CODRIVER_SCENE, "CoDriver")
-	if (Stages.condition in Stages.HARD or Stages.condition == "nacht") and has_node("CoDriver"):
+	if (Stages.condition in Stages.HARD or Stages.condition in ["nacht", "polar", "wehen"]) and has_node("CoDriver"):
 		# Wenig Sicht: Kurven früher ansagen
 		var cd := get_node("CoDriver")
 		cd.lead_time *= 1.35
@@ -95,8 +95,8 @@ func _ready() -> void:
 		var splash: Node3D = preload("res://scripts/car/splash.gd").new()
 		splash.name = "Splash"
 		_car().add_child(splash)
-		_car().set_lights(Stages.condition in ["regen", "nebel", "sturm", "nacht"],
-			1.0 if Stages.condition == "sturm" else 1.9)   # nasser Asphalt schluckt Licht
+		_car().set_lights(Stages.condition in ["regen", "nebel", "sturm", "nacht", "polar", "wehen"],
+			1.0 if Stages.condition in ["sturm", "polar", "wehen"] else 1.9)   # nasser Asphalt schluckt Licht
 	if _car() and Rally.career and Rally.driving:
 		_car().set_kit(Career.event_kit())
 	checkpoints = Checkpoints.new()

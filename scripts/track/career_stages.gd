@@ -8,6 +8,7 @@ extends RefCounted
 const Daily := preload("res://scripts/track/daily.gd")
 const CoastStages := preload("res://scripts/track/coast_stages.gd")
 const AlpsStages := preload("res://scripts/track/alps_stages.gd")
+const NorthStages := preload("res://scripts/track/north_stages.gd")
 
 const MIN_LENGTH := 4700.0
 const MAX_LENGTH := 5400.0
@@ -87,6 +88,33 @@ const LIST := {
 	"k_steinschlag": {"title": "STEINSCHLAG", "kind": "steinbruch", "seed": 17},
 	"k_koenigspass": {"title": "KÖNIGSPASS", "kind": "koenigspass", "seed": 8},
 	"k_talsperre": {"title": "TALSPERRE", "kind": "talsperre", "seed": 4},
+	# Norden, siehe north_stages.gd
+	"k_anglerpfad": {"title": "ANGLERPFAD", "kind": "seenkette", "seed": 1},
+	"k_dorfstrasse": {"title": "DORFSTRASSE", "kind": "nordwald", "seed": 1},
+	"k_fichtenweg": {"title": "FICHTENWEG", "kind": "nordwald", "seed": 4},
+	"k_rentierpfad": {"title": "RENTIERPFAD", "kind": "nordwald", "seed": 9},
+	"k_eisloch": {"title": "EISLOCH", "kind": "seenkette", "seed": 5},
+	"k_polarnacht": {"title": "POLARNACHT", "kind": "nordwald", "seed": 13},
+	"k_sternsee": {"title": "STERNSEE", "kind": "seenkette", "seed": 8},
+	"k_mondeis": {"title": "MONDEIS", "kind": "gletscherweg", "seed": 2},
+	"k_feuernacht": {"title": "FEUERNACHT", "kind": "feuerland", "seed": 4},
+	"k_nordlicht": {"title": "NORDLICHT", "kind": "nordwald", "seed": 16},
+	"k_blankeis": {"title": "BLANKEIS", "kind": "seenkette", "seed": 11},
+	"k_spiegelsee": {"title": "SPIEGELSEE", "kind": "seenkette", "seed": 14},
+	"k_gletschertor": {"title": "GLETSCHERTOR", "kind": "gletscherweg", "seed": 5},
+	"k_eiskante": {"title": "EISKANTE", "kind": "gletscherweg", "seed": 9},
+	"k_tausendseen": {"title": "TAUSEND SEEN", "kind": "seenkette", "seed": 16},
+	"k_schneewand": {"title": "SCHNEEWAND", "kind": "sturmfeld", "seed": 1},
+	"k_weissewand": {"title": "WEISSE WAND", "kind": "sturmfeld", "seed": 8},
+	"k_feuerberg": {"title": "FEUERBERG", "kind": "feuerland", "seed": 3},
+	"k_aschepfad": {"title": "ASCHEPFAD", "kind": "feuerland", "seed": 9},
+	"k_sturmgrat": {"title": "STURMGRAT", "kind": "gletscherweg", "seed": 12},
+	"k_polarkreis": {"title": "POLARKREIS", "kind": "nordwald", "seed": 7},
+	"k_packeis": {"title": "PACKEIS", "kind": "seenkette", "seed": 3},
+	"k_eishoehle": {"title": "EISHÖHLE", "kind": "gletscherweg", "seed": 15},
+	"k_dampfquelle": {"title": "DAMPFQUELLE", "kind": "feuerland", "seed": 14},
+	"k_eisrunde": {"title": "EISRUNDE", "kind": "eisrunde", "seed": 1},
+	"k_feuereis": {"title": "FEUER UND EIS", "kind": "feuereis", "seed": 4},
 	"k_probe": {"title": "PROBEFAHRT", "kind": "probe", "seed": 8},
 }
 
@@ -114,6 +142,8 @@ static func make(kind: String, start: int) -> Dictionary:
 		return CoastStages.make(kind, start)
 	if kind in AlpsStages.KINDS:
 		return AlpsStages.make(kind, start)
+	if kind in NorthStages.KINDS:
+		return NorthStages.make(kind, start)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(kind) + start
 	var g := _Long.new(r)

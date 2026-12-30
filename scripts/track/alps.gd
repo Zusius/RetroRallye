@@ -38,13 +38,20 @@ var _mix_at := Vector2.ZERO         ## Raster: Ecke, Breite in Zellen, Werte (Ta
 var _mix_size := Vector2i.ZERO
 var _mix: Array[PackedFloat32Array] = []
 var _form := FastNoiseLite.new()     ## wo der Hang steiler oder flacher ist
+var more_mixed: Array[String] = []   ## weitere Felder, die weich übergehen sollen (Raster ab Platz 5)
+var _stride := 5
 var _has_lake := false
 var _in_lake := false                ## der letzte Absturz endete im See
 
 
-func setup() -> void:
+## Zonen und Felder; der Norden (north.gd) bringt eigene mit
+func _use_table() -> void:
 	table = ALPS
 	fields = ALPS_FIELDS
+
+
+func setup() -> void:
+	_use_table()
 	side = tb.def.alps.side
 	bottom = tb.def.alps.get("floor", 0.0)
 	level = tb.def.alps.get("lake", -1000.0)
@@ -96,6 +103,7 @@ func _terrace(p: Vector2, x: float, drop: float) -> Vector2:
 ## Das Gelände richtet sich nach der nächsten Stelle der Straße. Grenzt dort ein Abgrund an Kehren oder
 ## einen Tunnel, spränge die Höhe um mehr als 100 m. Weiter weg zählen deshalb alle Straßenteile ringsum.
 func _spread_zones() -> void:
+	_stride = 5 + more_mixed.size()
 	var at := PackedVector2Array()
 	var right := PackedVector2Array()
 	var val := []
@@ -106,7 +114,7 @@ func _spread_zones() -> void:
 		var r := tb._right_at(tb._index_at(d))
 		at.append(Vector2(p.x, p.z))
 		right.append(Vector2(r.x, r.z) * side)
-		val.append([get_v("valley", d), get_v("slope", d), get_v("rise", d), get_v("both", d), get_v("lake", d), get_v("step", d)])
+		val.append([get_v("valley", d), get_v("slope", d), get_v("rise", d), get_v("both", d), get_v("lake", d), get_v("step", d)] + more_mixed.map(func(key: String) -> float: return get_v(key, d)))
 		box = box.expand(at[-1])
 		d += 30.0
 	box = box.grow(600.0)
@@ -114,7 +122,7 @@ func _spread_zones() -> void:
 	_mix_size = Vector2i(ceili(box.size.x / CELL) + 1, ceili(box.size.y / CELL) + 1)
 	var rows := tb.rows_in_parallel(_mix_size.y, func(iz: int) -> Array:
 		var out := PackedFloat32Array()
-		out.resize(_mix_size.x * 5)
+		out.resize(_mix_size.x * _stride)
 		for ix in _mix_size.x:
 			var p := _mix_at + Vector2(ix, iz) * CELL
 			var ws := 0.0
@@ -123,19 +131,25 @@ func _spread_zones() -> void:
 			var c := 0.0
 			var l := 0.0
 			var t := 0.0
+			var more := PackedFloat32Array()
+			more.resize(_stride - 5)
 			for k in at.size():
 				var w := 1.0 / pow(p.distance_squared_to(at[k]) + 400.0, 2.0)
 				var e: Array = val[k]
 				ws += w
 				s += float(e[1]) * w
 				t += float(e[5]) * w
+				for m in more.size():
+					more[m] += float(e[6 + m]) * w
 				if (p - at[k]).dot(right[k]) >= 0.0:
 					v += float(e[0]) * w
 					c += float(e[3]) * w
 				else:
 					c += float(e[2]) * w
 					l += float(e[4]) * w
-			var o := ix * 5
+			var o := ix * _stride
+			for m in more.size():
+				out[o + 5 + m] = more[m] / ws
 			out[o] = smoothstep(0.12, 0.78, v / ws)
 			out[o + 1] = s / ws
 			out[o + 2] = c / ws
@@ -153,10 +167,10 @@ func _mixed(p: Vector2, dist: float, n: int, own: float) -> float:
 	var g := ((p - _mix_at) / CELL).clamp(Vector2.ZERO, Vector2(_mix_size) - Vector2(1.001, 1.001))
 	var x := int(g.x)
 	var z := int(g.y)
-	var i := x * 5 + n
+	var i := x * _stride + n
 	var a := _mix[z]
 	var b := _mix[z + 1]
-	var v := lerpf(lerpf(a[i], a[i + 5], g.x - x), lerpf(b[i], b[i + 5], g.x - x), g.y - z)
+	var v := lerpf(lerpf(a[i], a[i + _stride], g.x - x), lerpf(b[i], b[i + _stride], g.x - x), g.y - z)
 	return lerpf(own, v, smoothstep(SOFT.x, SOFT.y, dist))
 
 

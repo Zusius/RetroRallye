@@ -25,7 +25,7 @@ const TERRAIN_REACH := 55.0       ## Gelände reicht so weit neben die Mittellin
 const MAX_TREES := 290
 const SEED := 1986
 const FORK := 32.0                ## Rundkurs: so weit hinter der Weiche sind beide Wege kaum zu unterscheiden (m)
-const SPECIAL := ["sand", "cobble", "planks"]   ## Untergründe der Küste
+const SPECIAL := ["sand", "cobble", "planks", "ice", "ash"]   ## Untergründe von Küste und Norden
 const TREE_MIN_EDGE_DIST := SHOULDER + 0.6   ## Mindestabstand Hindernis <-> Fahrbahnrand
 const HANG_SIDE := -1.0           ## Hangseite (links) im Schnee-Abschnitt, dort Leitplanke
 
@@ -290,7 +290,7 @@ func build() -> void:
 	if _gen != null and is_instance_valid(_gen):
 		_gen.free()
 	def = Stages.get_def(stage_id)
-	snowy = condition in ["winter", "sturm"]
+	snowy = condition in ["winter", "sturm"] or condition in Stages.NORTH
 	run_id = Stages.run_id(stage_id, condition)
 	layout = def.layout
 	junction_segment = def.junction
@@ -785,6 +785,8 @@ func _special_road(kind: String) -> ShaderMaterial:
 	for n in ["tex_gravel", "tex_mud", "tex_snow", "tex_dirty"]:
 		m.set_shader_parameter(n, tex)
 	m.set_shader_parameter("own_edge", true)
+	if kind == "ash":   # die Asche ist warm, da bleibt kaum Schnee liegen
+		m.set_shader_parameter("snow_cover", 0.10)
 	return m
 
 
@@ -803,6 +805,25 @@ func _tex_special(kind: String) -> ImageTexture:
 						c = Color(0.20, 0.20, 0.21)
 					if x < 5 or x > 58:   # Bordstein
 						c = Color(0.50, 0.49, 0.47) if y % 8 else Color(0.25, 0.25, 0.25)
+				"ice":
+					var worn := x in [12, 13, 14, 15, 16, 47, 48, 49, 50, 51]
+					var roll := r.randf()
+					c = Color(0.40, 0.63, 0.77) if worn else Color(0.56, 0.76, 0.87)
+					if x < 7 + (y * 7 % 13) % 5 or x > 56 - (y * 5 % 11) % 5:
+						c = Color(0.88, 0.92, 0.97)
+					elif roll < (0.05 if worn else 0.24):
+						c = Color(0.86, 0.92, 0.97)
+					elif roll > 0.93:
+						c = Color(0.30, 0.52, 0.68)
+				"ash":
+					var roll := r.randf()
+					c = Color(0.20, 0.20, 0.22)
+					if x in [13, 14, 15, 16, 17, 46, 47, 48, 49, 50]:
+						c = Color(0.13, 0.13, 0.15)
+					elif roll < 0.12:
+						c = Color(0.34, 0.32, 0.33)
+					elif roll < 0.18:
+						c = Color(0.62, 0.66, 0.71)
 				"planks":
 					var row := y / 5
 					c = Color(0.33, 0.26, 0.19).lerp(Color(0.50, 0.42, 0.32), float((row * 53) % 13) / 13.0)
@@ -1359,7 +1380,7 @@ func _build_terrain() -> void:
 	_mats.ground.set_shader_parameter("splat_rect", Vector4(minp.x - GRID * 0.5, minp.y - GRID * 0.5, nx * GRID, nz * GRID))
 
 	var names := ["forest", "mud", "snow"]
-	var metas := ["mud", "mud", "snow"]
+	var metas := ["mud", "mud", "snow_deep" if def.has("north") else "snow"]   # im Norden liegt neben der Straße Tiefschnee
 	var tools: Array[SurfaceTool] = []
 	var maps: Array[Dictionary] = []
 	var counts := [0, 0, 0]

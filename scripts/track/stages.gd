@@ -35,6 +35,8 @@ const CONDITIONS := ["winter", "sommer", "regen", "nebel", "sturm"]
 const HARD := ["nebel", "sturm"]
 ## Nur in der Karriere: "wind" = trocken mit Seitenböen, "nacht" = Regen im Dunkeln
 const WET := ["regen", "nebel", "nacht"]
+## Im Norden: "klar" = Sonne auf Schnee, "abend" = tiefe Sonne, "polar" = Nacht mit Polarlicht, "wehen" = Schneetreiben mit Böen
+const NORTH := ["klar", "abend", "polar", "wehen"]
 
 const Daily := preload("res://scripts/track/daily.gd")
 const CareerStages := preload("res://scripts/track/career_stages.gd")

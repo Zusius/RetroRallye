@@ -17,6 +17,7 @@ const CRASHES := {
 	"fence": ["%s SUCHT", "EINE ABKÜRZUNG"], "crate": ["%s PACKT", "KISTEN AUS"], "box": ["%s ÖFFNET", "CONTAINER"],
 	"boat": ["%s WILL", "IN SEE STECHEN"], "hut": ["%s BUCHT", "STRANDHÜTTE"],
 	"tunnel": ["%s SUCHT", "DEN TUNNEL"], "logs": ["%s MACHT", "BRENNHOLZ"],
+	"icehut": ["%s GEHT", "EISANGELN"], "snow": ["%s BAUT", "SCHNEEMANN"], "ice": ["%s BRICHT", "DAS EIS"],
 }
 const HARD_CRASH := 11.0             ## m/s, ab da ist ein Einschlag eine Meldung wert
 const FAST_JUMP := 27.0              ## m/s beim Abheben
@@ -34,7 +35,7 @@ static func write(l: Dictionary, moments: Dictionary, car: String, rally: String
 	var list := []   # [Gewicht, Zeilen, Bild]
 	if place == 1:
 		if king_of != "":
-			list.append([120, ["KÖNIG DER", ("BERGE" if king_of == "GEBIRGE" else king_of) + ": %s"], "finish"])
+			list.append([120, ["KÖNIG DES" if king_of == "NORDEN" else "KÖNIG DER", {"GEBIRGE": "BERGE", "NORDEN": "NORDENS"}.get(king_of, king_of) + ": %s"], "finish"])
 		if hard and float(l.worst) >= 0.6:
 			list.append([95, ["SCHROTTREIF", "ZUM SIEG"], "crash"])
 		if hard:

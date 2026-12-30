@@ -6,14 +6,14 @@ extends RefCounted
 
 const STEP := 5.0                    ## m
 const GRIP := {"asphalt": 1.5, "gravel": 1.33, "mud": 1.02, "snow": 1.04, "asphalt_wet": 1.1, "gravel_wet": 1.12,
-	"sand": 1.06, "sand_wet": 1.10, "cobble": 1.34, "cobble_wet": 1.06, "planks": 1.20, "planks_wet": 0.97,
+	"sand": 1.06, "sand_wet": 1.10, "cobble": 1.34, "cobble_wet": 1.06, "planks": 1.20, "planks_wet": 0.97, "ice": 0.98, "ash": 1.22,
 	"mud_wet": 0.88, "snow_storm": 0.96, "gravel_snow": 1.08, "mud_snow": 0.9}
 const CORNER := 8.2                  ## Seitenbeschleunigung je Grip (m/s²)
 const BRAKE := 6.5                   ## Verzögerung je Grip
 const PULL := 6.0                    ## stärkste Beschleunigung (m/s²)
 const POWER := 105.0                 ## Leistung je Masse: Beschleunigung = POWER / Tempo
 const TOP := 43.0                    ## schneller wird es auf den kurzen Geraden kaum (m/s)
-const SIGHT := {"nebel": 0.9, "sturm": 0.78, "nacht": 0.96}   ## so viel vom Tempo bleibt bei schlechter Sicht
+const SIGHT := {"nebel": 0.9, "sturm": 0.78, "nacht": 0.96, "polar": 0.97, "wehen": 0.92}   ## so viel vom Tempo bleibt bei schlechter Sicht
 
 
 ## Sekunden vom Startplatz bis zu jedem Schritt; letzter Wert = Ziellinie.

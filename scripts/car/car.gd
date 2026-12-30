@@ -202,6 +202,9 @@ var assists_used := Vector2.ZERO
 	"cobble_wet": {"grip": 1.06, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.016, "drag": 0.0, "power_slide": 0.32},
 	"planks": {"grip": 1.20, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.85, "rolling": 0.016, "drag": 0.0, "power_slide": 0.30},
 	"planks_wet": {"grip": 0.97, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.018, "drag": 0.0, "power_slide": 0.30},
+	# Norden. Blankes Eis ist nur mit Spikes gut zu fahren, dann fast wie Schnee. Lava-Asche rollt wie feiner Schotter.
+	"ice": {"grip": 0.80, "brake": 0.95, "peak_slip": 6.0, "peak_slip_rear": 5.0, "tail": 0.90, "tail_rear": 0.82, "rolling": 0.010, "drag": 0.0},
+	"ash": {"grip": 1.22, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.90, "rolling": 0.022, "drag": 0.001, "power_slide": 0.32},
 }
 
 @export_group("Lenkung")

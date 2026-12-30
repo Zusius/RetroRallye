@@ -313,3 +313,12 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - Erzeugt werden die Etappen in `alps_stages.gd`. `serpentines()` legt Kehren übereinander, `check()` erlaubt dort kleinere Abstände. Für `KINDS` gilt derselbe Namensraum wie bei der Küste.
 - Winter im Gebirge: Schnee überall (`coast.white`), Schotter wird zu `gravel_snow`, Matsch zu `mud_snow`.
 - Richtzeiten: `pace.gd` mal 0,992, derselbe Faktor wie an der Küste. Ein Testfahrer kam hier wie dort auf das 1,035-fache der Rechnung.
+
+## Norden
+
+- Etappen im Norden haben `north = true` und zusätzlich `alps` {side, floor} und `zones`, denn `scripts/track/north.gd` erbt von `alps.gd`. Es ersetzt die Zonen (`NORTH`) und kennt drei weitere Felder: `icy` (Eis statt Schnee, eben bis `LAKE_FROM`), `blue` (Fels ist Gletschereis), `black` (Lava). Sie laufen über `more_mixed` in dasselbe weiche Raster wie im Gebirge. Abstürzen kann man hier nicht (`sunk()` ist immer falsch).
+- Untergründe `ice` und `ash` stehen wie an der Küste als fünfter Wert im `layout`. Neben der Straße ist der Boden `snow_deep`.
+- Wetter nur im Norden, siehe `Stages.NORTH`: `klar`, `abend`, `polar` (Nacht mit Polarlicht), `wehen` (Schneetreiben mit Böen). Dabei ist immer `snowy`.
+- Kulissen: `north_props.gd`, Bewegtes in `north_life.gd`. Dampf und Rauch über `add_steam()`, Polarlicht und Sterne über `add_aurora()` (`aurora.gdshader` zeichnet sie immer hinter die Berge). In den Eishöhlen (Zone `eistor`) gilt `roofed()`, dort hallt es und es schneit nicht.
+- Erzeugt werden die Etappen in `north_stages.gd`. Die Eisrunde ist ein Rundkurs von Hand (`LAP`) wie die Hafenrunde. `KINDS` teilt sich den Namensraum mit Küste und Gebirge, die Kennungen in `CareerStages.LIST` müssen ebenfalls einmalig sein.
+- Richtzeiten: Auf schnellem Schnee rechnet `pace.gd` zu optimistisch. Die Werte im Norden stammen deshalb aus Fahrten eines Testfahrers mit dem jeweils besseren Reifen, geteilt durch 0,975 (Schnee-Etappen im Gebirge: 0,966), `polar` mal 1,02, `wehen` mal 1,03.

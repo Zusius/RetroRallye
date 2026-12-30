@@ -170,7 +170,7 @@ Einstellbar in den Optionen:
 - Zeiten hängen an der Version des Generators, damit ein Update keine alten Zeiten verfälscht
 - Wer online mitmacht, steht auch dort in der Tagesliste: Alle fahren dieselbe Strecke
 
-### 5.4 Karriere (Kern, Garage, Heimat, Küste und Gebirge gebaut)
+### 5.4 Karriere (Kern, Garage, Heimat, Küste, Gebirge und Norden gebaut)
 
 Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regionen, Geld hält das Auto am Laufen und macht es besser. Ein Unfall soll wehtun, aber nie die Karriere beenden.
 
@@ -181,7 +181,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 | 1 | Heimat (lokal) | 7 | 3 | Wald, Schotter, Landstraße |
 | 2 | Küste (regional, gebaut) | 7 | 3 | Klippen, Sand, Pflaster, Bohlen, Damm; Seitenwind, Nebel, Nacht im Hafen |
 | 3 | Gebirge (national, gebaut) | 6 | 4 bis 5 | Pässe, Abhänge, Tunnel, Viadukte, Staumauer, Steinbruch; anderes Wetter je Etappe, oben Schnee |
-| 4 | Norden (international) | 5 | 5 bis 6 | Schnee, Eis, Sturm, Nacht |
+| 4 | Norden (international, gebaut) | 5 | 5 bis 6 | Zugefrorene Seen, Taiga, Gletscher mit Eishöhle, Dorf, Schneewände, Lavafeld; klar, Abend, Schneetreiben, Nacht mit Polarlicht |
 | 5 | Wüste (Marathon) | 5 | 6 bis 8 | Dünen, Geröll, Salzsee, Mittagshitze, Nacht, Sandsturm als schwere Variante. Kein Schnee |
 
 - Alle normalen Rallyes einer Region sind sofort offen. Für den nächsten Ruf reichen etwa vier gute Ergebnisse
@@ -246,7 +246,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 **Bauschritte**
 1. **Kern (gebaut):** Ruf, Geld, Gegnerzeiten, Leihwagen-Regel und drei kleine Rallyes (Birkental, Seeufer, Ackersprint), vorerst mit dem Falken, die Werkstatt als einfache Liste. Danach prüfen, ob es Spaß macht
 2. **Garage (gebaut):** Reparatur am Auto, Tuning, Optik, Startauto, Reifenwahl, Probefahrt, Podest, Zeitung, alle sieben Rallyes der Heimat. Der Heimatpokal öffnet nach drei Podestplätzen; Schlossberg und Heimatring sind eigens entworfen
-3. **Regionen und Wüste:** Küste (gebaut), Gebirge (gebaut), Norden, Wüstenlandschaft; neue Strecken auch in der Zeitjagd (offen)
+3. **Regionen und Wüste:** Küste (gebaut), Gebirge (gebaut), Norden (gebaut), Wüstenlandschaft; neue Strecken auch in der Zeitjagd (offen)
    - **Küste**, ab Ruf 2: Kap Finster (Klippe, Seitenwind), Klippenweg (Kehren am Abgrund), Hafennacht (nasses Pflaster im Dunkeln), Teufelsmoor (Bohlen, Matsch, Nebel), Strandlauf (Sand, Damm), Dünenjagd (Sand, Sprünge) und das Finale Küstenpokal mit dem Damm bei Flut und zwei Runden im Hafen
    - Neue Untergründe: Sand (weich, bremst), Kopfsteinpflaster (trocken griffig, nass glatt), Holzbohlen (nass sehr glatt)
    - Wer ins Meer fällt, wird nach einem Moment zurückgesetzt und bekommt 5 s Strafe. Am Damm schlagen an festen Stellen Wellen über die Straße, dort sind die Reifen danach nass
@@ -255,6 +255,9 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
    - Wer in den Abgrund fällt, wird wie am Meer zurückgesetzt und bekommt 5 s Strafe. Steinschlag liegt immer an denselben Stellen am Fahrbahnrand, ein Schild warnt davor. Im Tunnel gibt es weder Regen noch Wind, dafür hallt der Motor
    - Jede Etappe hat anderes Wetter. Oben am Berg kann ganz Schnee liegen, dort lohnen sich Spikes
    - Preise 11.000 bis 26.000, das Feld fährt noch etwas schneller, der Rivale im Falken
+   - **Norden**, ab Ruf 4 (Karte: Seenplatte, Skizzen in `docs/bilder/karriere/norden/`): Eisangler (zum Einfahren), Polarlicht (alles bei Nacht), Eissee (blankes Eis und Gletscher), Schneesturm (Schneewände und Vulkan) und das Finale Nordpokal mit sechs Etappen, darunter die Eisrunde (zwei Runden auf dem See unter dem Polarlicht) und Feuer und Eis (See, Schneewände, Lavafeld)
+   - Neue Untergründe: blankes Eis (ohne Spikes sehr glatt, mit Spikes fast wie Schnee) und Lava-Asche (wie feiner Schotter, dort greifen Spikes schlecht). So bleibt die Reifenwahl eine Entscheidung. Neben der Straße liegt Tiefschnee
+   - Preise 17.000 bis 38.000, die Schnellsten fahren Falken
 4. **Finale:** Wüstenauto und Wüstenmarathon
 
 **Größte Risiken:** Das Gelände ist bisher um eine feste Straße gebaut, offene Wüste braucht neue Technik. Jedes neue Auto braucht eigenen Feinschliff am Fahrverhalten. Der Generator kennt bisher nur Wald, See und Berge. Neue Zeitjagd-Strecken muss auch der Server der Bestenliste kennen.

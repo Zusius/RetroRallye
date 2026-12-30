@@ -10,6 +10,7 @@ extends RefCounted
 
 const Coast := preload("res://scripts/track/coast.gd")
 const Alps := preload("res://scripts/track/alps.gd")
+const North := preload("res://scripts/track/north.gd")
 const MID := 10.0
 const MID_REACH := 290.0
 const FAR := 50.0
@@ -66,7 +67,7 @@ func _init(builder: TrackBuilder) -> void:
 		C_FOREST = Color(0.34, 0.44, 0.22)
 		C_MEADOW = Color(0.46, 0.53, 0.28)
 	elif tb.def.has("alps"):
-		coast = Alps.new(tb)
+		coast = North.new(tb) if tb.def.has("north") else Alps.new(tb)
 		C_FOREST = Color(0.28, 0.42, 0.21)
 		C_MEADOW = Color(0.42, 0.55, 0.25)
 	_make_peaks()

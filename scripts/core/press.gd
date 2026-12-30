@@ -17,7 +17,8 @@ const DRIFT_TIME := 0.35
 ## Art des getroffenen Körpers (track_builder.gd) -> was in der Zeitung steht
 const THINGS := {"Trees": "tree", "HayBales": "hay", "Guardrail": "rail", "Signs": "sign", "Masts": "sign", "Building": "house",
 	"Boulders": "rock", "Rocks": "rock", "Fence": "fence", "Crates": "crate", "Container": "box", "Crane": "sign", "Boat": "boat", "Hut": "hut",
-	"Tunnel": "tunnel", "Bridge": "fence", "Logs": "logs", "Mast": "sign"}
+	"Tunnel": "tunnel", "Bridge": "fence", "Logs": "logs", "Mast": "sign",
+	"IceHut": "icehut", "SnowWall": "snow", "IceWall": "ice"}
 
 var _car: RigidBody3D
 var _track: Node3D
