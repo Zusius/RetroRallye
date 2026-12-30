@@ -431,6 +431,7 @@ func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) 
 	var dist := PackedFloat32Array()
 	var col := PackedColorArray()
 	curve.get_baked_length()
+	var alps: bool = tb.def.has("alps")
 	var rows := tb.rows_in_parallel(nz, func(iz: int) -> Array:
 		var rh := PackedFloat32Array()
 		var rd := PackedFloat32Array()
@@ -438,6 +439,8 @@ func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) 
 		rh.resize(nx)
 		rd.resize(nx)
 		rc.resize(nx)
+		var rb := PackedFloat32Array()
+		rb.resize(nx if alps else 0)
 		for ix in nx:
 			var p := box.position + Vector2(ix, iz) * step
 			var q := _query(p, curve)
@@ -449,12 +452,19 @@ func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) 
 				continue
 			rh[ix] = _height(p.x, p.y, q)
 			rc[ix] = ground_color(p, q, rh[ix])
-		return [rh, rd, rc])
+			if alps:
+				rb[ix] = coast.bare(p, q)
+		return [rh, rd, rc, rb])
+	var grey := PackedFloat32Array()
 	for r: Array in rows:
 		h.append_array(r[0])
 		dist.append_array(r[1])
 		col.append_array(r[2])
-	return {"box": box, "step": step, "nx": nx, "nz": nz, "h": h, "dist": dist, "col": col}
+		grey.append_array(r[3])
+	var out := {"box": box, "step": step, "nx": nx, "nz": nz, "h": h, "dist": dist, "col": col}
+	if alps:
+		out["bare"] = grey   # Anteil Fels, siehe grows_far()
+	return out
 
 
 ## Netz aus allen Zellen, die weiter als `from` von der Strecke weg liegen. Am
@@ -558,9 +568,11 @@ func _far_forest() -> void:
 				continue
 			if coast:
 				var qc := tb.nearest(p.x, p.y)
-				if coast.sea_dist(p, qc) > -9.0 or rng.randf() > lerpf(coast.get_v("trees", qc.along), 0.7, smoothstep(90.0, 220.0, qc.dist)):
+				if coast.sea_dist(p, qc) > -9.0 or not grows(p, qc, s.x, 2.0) or rng.randf() > lerpf(coast.get_v("trees", qc.along), 0.7, smoothstep(90.0, 220.0, qc.dist)):
 					continue
 			elif not _spot_ok(p):
+				continue
+			if not grows_far(p, s.x, 2.0, _mid):
 				continue
 			_tree("snag" if coast and s.z < 90.0 and coast.get_v("snag", tb.nearest(p.x, p.y).along) > 0.5 else "far", Vector3(p.x, s.x - 0.8, p.y), rng.randf_range(0.75, 1.35), _snow_tree(p, s.y))
 		y += step
@@ -574,12 +586,60 @@ func _far_forest() -> void:
 			var p := Vector2(x + rng.randf_range(-17, 17), y + rng.randf_range(-17, 17))
 			x += step
 			var s := _sample(_far, p)
-			if coast and coast.sea_dist(p, tb.nearest(p.x, p.y)) > -25.0:
-				continue
+			if coast:
+				var qc := tb.nearest(p.x, p.y)
+				if coast.sea_dist(p, qc) > -25.0 or not grows(p, qc, s.x, 9.0):
+					continue
 			if s.z < MID_REACH + 45.0 or s.x > _tree_line + rng.randf_range(-35, 25) or _dens.get_noise_2dv(p * 0.45) < -0.10:
+				continue
+			if not grows_far(p, s.x, 9.0, _far):
 				continue
 			_tree("clump", Vector3(p.x, s.x - 2.5, p.y), rng.randf_range(0.9, 1.5), _snow_tree(p, s.y))
 		y += step
+
+
+## Gebirge: Pflanzen stehen nur auf Grün, nie auf grauem Fels. q = nächste Stelle der Straße, room = Platz, den sie brauchen (m)
+func grows(p: Vector2, q: Dictionary, h: float, room: float) -> bool:
+	if coast == null or not tb.def.has("alps"):
+		return true
+	if _above_trees(p, h) or coast.on_wall(p, q):
+		return false
+	# ringsum: ein Stück quer und längs zur Straße, dafür reicht dieselbe Stelle
+	var f := _v2(tb.forwards[tb._index_at(q.along)]).normalized()
+	var out := Vector2(-f.y, f.x) * float(q.side)
+	var e := q.duplicate()
+	for k: float in [-room, room]:
+		e.dist = maxf(float(q.dist) + k, 0.0)
+		e.along = q.along
+		if coast.on_wall(p + out * k, e):
+			return false
+		e.dist = q.dist
+		e.along = clampf(float(q.along) + k, 0.0, tb.total_length)
+		if coast.on_wall(p + f * k, e):
+			return false
+	return true
+
+
+## Dasselbe weiter weg: dort zählt die Farbe des groben Netzes, die man sieht
+func grows_far(p: Vector2, h: float, room: float, grid: Dictionary) -> bool:
+	if not grid.has("bare"):
+		return true
+	if _above_trees(p, h):
+		return false
+	var grey: PackedFloat32Array = grid.bare
+	var nx: int = grid.nx
+	for o: Vector2 in [Vector2.ZERO, Vector2(room, 0), Vector2(-room, 0), Vector2(0, room), Vector2(0, -room)]:
+		var u: Vector2 = (p + o - grid.box.position) / float(grid.step)
+		var ix := clampi(int(u.x), 0, nx - 2)
+		var iz := clampi(int(u.y), 0, int(grid.nz) - 2)
+		var k := iz * nx + ix
+		if lerpf(lerpf(grey[k], grey[k + 1], u.x - ix), lerpf(grey[k + nx], grey[k + nx + 1], u.x - ix), u.y - iz) > Alps.BARE:
+			return false
+	return true
+
+
+func _above_trees(p: Vector2, h: float) -> bool:
+	return smoothstep(_tree_line - 30.0, _tree_line + 40.0, h + _dens.get_noise_2dv(p * 1.7) * 25.0) > 0.35
 
 
 ## Verschneite und grüne Bäume mischen sich im Übergang.
@@ -661,7 +721,7 @@ func _near_forest() -> void:
 				if _dens.get_noise_2dv(p2 * 1.5) < -0.28 or not _spot_ok(p2):
 					continue
 				var q := tb.nearest_any(p.x, p.z)
-				if float(q.dist) < float(q.half_width) + 2.3 or not tb._no_neighbor(p, 2.7) or coast and coast.on_wall(p2, q):
+				if float(q.dist) < float(q.half_width) + 2.3 or not tb._no_neighbor(p, 2.7) or not grows(p2, q, p.y, 1.4):
 					continue
 				p.y = tb._terrain_height(p.x, p.z, q) - 0.35
 				var kind := "spruce"

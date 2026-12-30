@@ -27,6 +27,7 @@ const LAKE_WIDE := 235.0
 const CELL := 24.0                   ## Raster für die weichen Übergänge zwischen den Zonen
 const SOFT := Vector2(16.0, 40.0)    ## m neben der Straße: davor gilt nur die eigene Zone, dahinter das Raster
 const STEP_H := 14.0                 ## Höhe einer Felsstufe am Abgrund (m)
+const BARE := 0.15                   ## ab diesem Anteil Fels wächst nichts mehr
 const FALL := 9.0                    ## so tief unter der Straße gilt das Auto als abgestürzt
 
 var bottom := 0.0
@@ -185,16 +186,41 @@ func roofed(d: float) -> bool:
 
 
 func on_wall(p: Vector2, q: Dictionary) -> bool:
+	return bare(p, q) > BARE
+
+
+## Wie grau der Boden ist (0 = Gras, 1 = blanker Fels, Schotter oder Ufer)
+func bare(p: Vector2, q: Dictionary) -> float:
+	var d: float = q.along
+	var dist: float = q.dist
+	var grey := get_v("grey", d) * (1.0 - smoothstep(70.0, 130.0, dist))
+	var pave := get_v("pave", d) * (1.0 - smoothstep(9.0, 11.0, dist))
+	return maxf(maxf(grey, pave), maxf(_rock(p, q, _rough.get_noise_2dv(p * 1.7)), smoothstep(-4.0, 0.0, sea_dist(p, q))))
+
+
+## Anteil Fels: wo es steil ist
+func _rock(p: Vector2, q: Dictionary, n: float) -> float:
 	var d: float = q.along
 	var dist: float = q.dist
 	var valley := float(q.side) == side
-	if valley and get_v("valley", d) > 0.15:
-		var x := dist - get_v("lat", d)
-		if get_v("flat", d) > 0.3:
-			return x > -0.2 and x < 20.0
-		return x > -0.4 and _terrace(p, x, maxf(float(q.height) - bottom, 5.0)).y > 0.45
-	var from := lerpf(9.6, 8.7, get_v("steep", d))
-	return get_v("both" if valley else "rise", d) > 2.0 and dist > from - 0.3 and dist < from + 4.6 or _gorge(d) > 0.02
+	var rock := 0.0
+	var v := get_v("valley", d) if valley else 0.0
+	if v > 0.0:
+		var x := dist - get_v("lat", d) - (n + 0.3) * 1.6 * smoothstep(9.0, 12.0, dist)
+		rock = v * clampf(_terrace(p, x, maxf(_drop(q), 5.0)).y * 1.5 + n * 0.35 * smoothstep(1.0, 4.0, x), 0.0, 1.0)
+	var rise := get_v("both" if valley else "rise", d)
+	if rise > 1.0:
+		rock = maxf(rock, smoothstep(8.4, 10.0, dist) * (1.0 - smoothstep(15.0, 24.0, dist + n * 9.0)) * minf(rise / 6.0, 1.0))
+	var step := get_v("step", d)
+	if step > 0.0:
+		rock = maxf(rock, 0.6 * smoothstep(11.0, 14.0, dist) * get_v("grey", d) * (1.0 - smoothstep(70.0, 130.0, dist)))
+	if dist > SOFT.x and _drop(q) > 25.0:   # Flanke zwischen Tal und Berg
+		var m := _mixed(p, dist, 0, v)
+		rock = maxf(rock, smoothstep(0.02, 0.25, m) * (1.0 - smoothstep(0.75, 0.98, m)) * (1.0 - smoothstep(170.0, 260.0, dist)))
+	var g := _gorge(d)
+	if g > 0.0:
+		rock = maxf(rock, minf(g * 4.0, 1.0))
+	return rock
 
 
 ## Höhe direkt an und unter der Fahrbahn: nur unter Brücken fällt der Boden weg
@@ -267,7 +293,6 @@ func ground(p: Vector2, q: Dictionary, h: float, grass: Color) -> Color:
 	var d: float = q.along
 	var dist: float = q.dist
 	var n := _rough.get_noise_2dv(p * 1.7)
-	var valley := float(q.side) == side
 	var c := grass
 	var grey := get_v("grey", d) * (1.0 - smoothstep(70.0, 130.0, dist))
 	if grey > 0.0:
@@ -275,24 +300,7 @@ func ground(p: Vector2, q: Dictionary, h: float, grass: Color) -> Color:
 	var pave := get_v("pave", d) * (1.0 - smoothstep(9.0, 11.0, dist))
 	if pave > 0.0:
 		c = c.lerp(Color(0.44, 0.43, 0.41), pave)
-	# Fels, wo es steil ist
-	var rock := 0.0
-	var v := get_v("valley", d) if valley else 0.0
-	if v > 0.0:
-		var x := dist - get_v("lat", d) - (n + 0.3) * 1.6 * smoothstep(9.0, 12.0, dist)
-		rock = v * clampf(_terrace(p, x, maxf(_drop(q), 5.0)).y * 1.5 + n * 0.35 * smoothstep(1.0, 4.0, x), 0.0, 1.0)
-	var rise := get_v("both" if valley else "rise", d)
-	if rise > 1.0:
-		rock = maxf(rock, smoothstep(8.4, 10.0, dist) * (1.0 - smoothstep(15.0, 24.0, dist + n * 9.0)) * minf(rise / 6.0, 1.0))
-	var step := get_v("step", d)
-	if step > 0.0:
-		rock = maxf(rock, 0.6 * smoothstep(11.0, 14.0, dist) * grey)
-	if dist > SOFT.x and _drop(q) > 25.0:   # Flanke zwischen Tal und Berg
-		var m := _mixed(p, dist, 0, v)
-		rock = maxf(rock, smoothstep(0.02, 0.25, m) * (1.0 - smoothstep(0.75, 0.98, m)) * (1.0 - smoothstep(170.0, 260.0, dist)))
-	var g := _gorge(d)
-	if g > 0.0:
-		rock = maxf(rock, minf(g * 4.0, 1.0))
+	var rock := _rock(p, q, n)
 	if rock > 0.0:
 		# liegende Schichten statt senkrechter Streifen
 		var bed := _rough.get_noise_2d(h * 5.0 + n * 3.0, (p.x + p.y) * 0.25)

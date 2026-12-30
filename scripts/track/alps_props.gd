@@ -224,7 +224,7 @@ func _pasture(a: float, b: float) -> void:
 		var lat := side * rng.randf_range(14.0, 30.0)
 		for k in rng.randi_range(2, 5):
 			var t := _at(d + rng.randf_range(-9, 9), lat + rng.randf_range(-5, 5))
-			if _free(t, Vector2(1, 1), 6.0):
+			if _free(t, Vector2(1, 1), 6.0) and _green(t.origin, 1.0):
 				_cow(t.rotated_local(Vector3.UP, rng.randf() * TAU))
 				_keep(t)
 		d += rng.randf_range(45.0, 90.0)
@@ -237,7 +237,7 @@ func _pasture(a: float, b: float) -> void:
 	if not white:   # Blumen
 		for k in int((b - a) / 2.2):
 			var t := _at(rng.randf_range(a, b), (1.0 if k % 2 else -1.0) * rng.randf_range(6.0, 22.0))
-			if _free(t, Vector2.ZERO, 0.6):
+			if _free(t, Vector2.ZERO, 0.6) and _green(t.origin, 0.3):
 				_b.box(t, Vector3(0, 0.24, 0), Vector3(0.2, 0.2, 0.2), [YELLOW, WHITE, Color(0.35, 0.35, 0.85), Color(0.9, 0.4, 0.6)][k % 4])
 
 
@@ -496,6 +496,8 @@ func _portal(d: float, out: float, other: float) -> void:
 		var p := _p(d - out * deep, lat, 0.0)
 		p.y = maxf(p.y + _cap_y(lat, deep), tb.terrain_height_at(p.x, p.z) if absf(lat) > 9.0 else -INF)
 		var roll := rng.randf()
+		if absf(lat) > 8.0 and not _green(p, 1.5):
+			continue
 		if roll < 0.24 and deep > 4.0:
 			land._tree(_pick(["small", "small", "spruce", "birch", "slim"]), p - Vector3.UP * 0.4, rng.randf_range(0.55, 0.95), white)
 		elif roll < 0.62:
@@ -504,6 +506,10 @@ func _portal(d: float, out: float, other: float) -> void:
 			_boulder(Transform3D(Basis(), p - Vector3.UP * 0.2), rng.randf_range(0.5, 1.3))
 		elif not white:
 			_tuft(p)
+
+
+func _green(p: Vector3, room: float) -> bool:
+	return tb._land.grows(Vector2(p.x, p.z), tb.nearest_any(p.x, p.z), p.y, room)
 
 
 func _tuft(p: Vector3) -> void:
@@ -522,13 +528,13 @@ func _crag(p: Vector3, s: float) -> void:
 		_b.tube(t, Vector3(s * 0.3, s * 0.95, s * 0.2), s * 0.4, s * 0.22, s * 0.16, SNOW, 5, false, lean)
 
 
-## Bewuchs am Hang: auf den Absätzen Bäume, Latschen und Brocken, an den Wänden Felsnasen und einzelne Büsche
+## Bewuchs am Hang: auf den grünen Absätzen Bäume, Latschen und Brocken, am grauen Fels nur Felsnasen
 func _overgrow(a: float, b: float, valley: bool) -> void:
 	var land: RefCounted = tb._land
 	var side := 1.0 if valley else -1.0
 	var d := a
 	while d < b:
-		d += 1.25 if valley else 2.4
+		d += 0.9 if valley else 2.0
 		var lat := rng.randf_range(9.4, 44.0) if valley else rng.randf_range(10.0, 32.0)
 		var p := _p(d, side * lat, 0.0)
 		var q := tb.nearest_any(p.x, p.z)
@@ -536,15 +542,11 @@ func _overgrow(a: float, b: float, valley: bool) -> void:
 		if float(q.dist) < lat - 3.0 or float(q.side) != float(coast.side) * side or coast.water_at(Vector3(p.x, -1000.0, p.z)) or coast._gorge(q.along) > 0.0:
 			continue
 		p.y = tb._terrain_height(p.x, p.z, q)
-		var wall: bool = coast.on_wall(p2, q)
+		var wall: bool = not land.grows(p2, q, p.y, 1.5)   # auf Grau nur Fels
 		var roll := rng.randf()
 		if wall:
-			if roll < 0.34 and (valley or lat > 11.5):
+			if roll < 0.24 and (valley or lat > 11.5) and coast.on_wall(p2, q):
 				_crag(p, rng.randf_range(0.7, lerpf(1.1, 2.6, smoothstep(12.0, 28.0, lat)) if valley else 1.3))
-			elif roll < 0.72:
-				land._tree("bush", p - Vector3.UP * 0.25, rng.randf_range(0.6, 1.3), white)
-			else:
-				_tuft(p)
 		elif float(q.dist) < 11.5:
 			_tuft(p)
 		elif roll < (0.36 if valley else 0.10):
@@ -555,6 +557,8 @@ func _overgrow(a: float, b: float, valley: bool) -> void:
 			for k in rng.randi_range(1, 3):
 				var e := p + Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6))
 				e.y = tb.terrain_height_at(e.x, e.z) - 0.12
+				if not _green(e, 1.5):
+					continue
 				land._tree("bush", e, rng.randf_range(0.6, 1.5), white)
 		elif roll < 0.84:
 			_boulder(Transform3D(Basis(), p), rng.randf_range(0.5, 1.7))

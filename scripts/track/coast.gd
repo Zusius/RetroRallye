@@ -272,7 +272,7 @@ func roofed(_d: float) -> bool:
 	return false
 
 
-## Steile Wand (Gebirge)? Dort wächst nichts.
+## Grauer Fels (Gebirge)? Dort wächst nichts.
 func on_wall(_p: Vector2, _q: Dictionary) -> bool:
 	return false
 
