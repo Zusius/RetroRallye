@@ -6,7 +6,7 @@ extends RefCounted
 ## Kit: {car, levels: Teil -> 1..3, tires: Reifensorte, look: siehe car_look.gd}
 
 ## Reihenfolge = Reihenfolge in der Garage. shape: hull und cabin = Stoßkörper gegenüber dem Falken,
-## nose = Lage der Scheinwerfer, signs = Schilder der Garage, hood = Motorraum im Service [Größe, Lage, hinten]
+## lift = so viel höher sitzt der Stoßkörper, eye = Kameras am Auto und Schilder, nose = Lage der Scheinwerfer, signs = Schilder der Garage, hood = Motorraum im Service [Größe, Lage, hinten]
 const CARS := {
 	"wiesel": {"title": "WIESEL", "price": 0, "scene": "res://scenes/car/wiesel.scn", "cost": 1.0,
 		"text": ["LEICHT UND GIFTIG,", "DREHT WILLIG EIN"], "bars": [3, 6, 4, 4, 4],
@@ -24,6 +24,10 @@ const CARS := {
 		"text": ["VIEL DRUCK, RUHIG", "BEI HOHEM TEMPO"], "bars": [6, 4, 5, 5, 5],
 		"shape": {"hull": Vector3.ONE, "cabin": [Vector3(1.4, 0.45, 1.8), Vector3(0, 0.35, 0.3)], "nose": 1.0,
 			"signs": Vector3.ONE, "hood": [Vector3.ONE, Vector3.ZERO, false]}},
+	"skorpion": {"title": "SKORPION", "price": 95000, "scene": "res://scenes/car/skorpion.scn", "cost": 1.9,
+		"text": ["WÜSTENBUGGY: SCHLUCKT", "ALLES, SCHWIMMT AUF SAND"], "bars": [7, 5, 5, 4, 7],
+		"shape": {"hull": Vector3(1.12, 1.25, 0.95), "lift": Vector3(0, 0.24, -0.04), "cabin": [Vector3(1.5, 0.62, 1.7), Vector3(0, 0.68, 0.15)], "nose": 0.96,
+			"signs": Vector3(1.12, 1.0, 0.96), "eye": 0.30, "hood": [Vector3(0.80, 1.0, 0.80), Vector3(0, 0.40, 0.14), true]}},
 }
 const BARS := ["LEISTUNG", "ANSPRECHEN", "GRIP", "BREMSEN", "HALTBAR"]
 const BAR_MAX := 10
@@ -69,6 +73,12 @@ const TOUCHED := BY_MASS + ["wheel_radius", "max_torque", "turbo_share", "turbo_
 	"landing_damage_speed", "engine_fragility", "engine_tone", "center_of_mass_offset"]
 
 
+## So viel höher als der Falke steht dieses Modell, wenn es nur hingestellt wird (große Räder)
+static func stand(visual: Node3D) -> float:
+	var tire := visual.get_node("Wheels/FL/Steer/Spin/Tire") as MeshInstance3D
+	return maxf(tire.mesh.get_aabb().size.z * 0.5 - 0.33, 0.0)
+
+
 static func level(kit: Dictionary, part: String) -> int:
 	return clampi(int(kit.get("levels", {}).get(part, 1)), 1, MAX_LEVEL)
 
@@ -95,6 +105,7 @@ static func values(stock: Dictionary, kit: Dictionary) -> Dictionary:
 		"wiesel": _wiesel(v)
 		"dachs": _dachs(v)
 		"luchs": _luchs(v)
+		"skorpion": _skorpion(v)
 	var n := {}
 	for part: String in PARTS:
 		n[part] = level(kit, part) - 1
@@ -153,6 +164,32 @@ static func _dachs(v: Dictionary) -> void:
 	v.rear_grip_factor = 1.08
 	v.engine_tone = 0.93
 	v.engine_fragility = 0.9
+
+
+## Wüstenbuggy: große Räder, langer Federweg, Motor hinten. Rollt über alles weg und versinkt im Sand kaum,
+## legt sich dafür in schnellen Kurven spürbar auf die Seite.
+static func _skorpion(v: Dictionary) -> void:
+	_weigh(v, 1120.0)
+	v.wheel_radius = 0.48
+	v.center_of_mass_offset += Vector3(0, -0.17, 0.04)
+	for k in ["spring_stiffness", "damping_compression", "damping_rebound"]:
+		v[k] *= 0.92
+	v.max_torque = 640.0
+	v.turbo_share = 0.26
+	v.turbo_start_rpm = 2300.0
+	v.turbo_full_rpm = 3700.0
+	v.final_drive = 5.5
+	v.front_drive_share = 0.42
+	v.tire_grip = 0.99
+	v.landing_damage_speed += 3.0
+	v.engine_fragility = 0.75
+	v.engine_tone = 0.86
+	for s: String in ["sand", "sand_wet", "mud", "mud_wet"]:
+		v.surfaces[s].rolling = float(v.surfaces[s].rolling) * 0.55
+		v.surfaces[s].drag = float(v.surfaces[s].drag) * 0.4
+		v.surfaces[s].grip = float(v.surfaces[s].grip) * 1.04
+	for s: String in ["asphalt", "asphalt_wet", "cobble", "cobble_wet"]:   # grobe Stollen, hoher Schwerpunkt
+		v.surfaces[s].grip = float(v.surfaces[s].grip) * 0.95
 
 
 ## Motor in der Mitte: Gewicht hinten, kurzer Radstand, wenig Trägheit. Dreht blitzschnell ein,

@@ -715,7 +715,7 @@ static func _valid_car(id: String, c: Dictionary) -> Dictionary:
 		if typeof(c.get(k)) == typeof(out[k]):
 			out[k] = c[k]
 	for part: String in out.look.keys():
-		if not Look.PARTS.has(part) or not out.look[part] in Look.PARTS[part].pick:
+		if not Look.PARTS.has(part) or not out.look[part] in Look.picks(part, id):
 			out.look.erase(part)
 	return out
 

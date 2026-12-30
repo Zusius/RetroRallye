@@ -515,7 +515,7 @@ func _set_model(model: String) -> void:
 	var pts := ((hull.get_node("ChassisShape") as CollisionShape3D).shape as ConvexPolygonShape3D).points
 	hull.free()
 	for i in pts.size():
-		pts[i] *= shape_of.hull
+		pts[i] = pts[i] * shape_of.hull + shape_of.get("lift", Vector3.ZERO)
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = pts
 	($ChassisShape as CollisionShape3D).shape = shape
@@ -533,6 +533,11 @@ func _set_model(model: String) -> void:
 	_update_damage_visuals()
 	if lit:
 		set_lights(true, _light_strength)
+
+
+## So viel höher als beim Falken sitzen Kameras und Licht
+func eye_lift() -> float:
+	return float(Kit.CARS[_model].shape.get("eye", 0.0))
 
 
 func _repaint() -> void:
@@ -1279,14 +1284,14 @@ func _corner_sag_weight(i: int) -> float:
 ## bzw. verschwinden die Aufkleber im Blech.
 const _DENT_SKIP := ["Hull", "Underbody", "Cabin", "WindowsL", "WindowsR", "Windshield", "RearWindow",
 	"WindshieldCrack", "Wipers", "RoofVent", "RoofVentSlot", "RoofStripe", "HoodStripe", "HoodSeam",
-	"HoodVentL", "HoodVentR", "HoodScoop", "EngineCover", "Buttress", "SideStripeL", "SideStripeR", "DoorSeamL", "DoorSeamR", "DoorPanelL",
+	"HoodVentL", "HoodVentR", "HoodScoop", "EngineCover", "EngineBlock", "Trumpets", "Cage", "Buttress", "SideStripeL", "SideStripeR", "DoorSeamL", "DoorSeamR", "DoorPanelL",
 	"DoorPanelR", "NumberL", "NumberR", "DoorHandleL", "DoorHandleR"]
 ## Was zusammen verschraubt ist, verrutscht auch zusammen: Name -> [Drehpunkt, größter Versatz nach
 ## innen, größte Schräglage, Teile]. Der Versatz bleibt klein, sonst verschwinden die Teile im Blech.
 const _DENT_GROUPS := {
 	"@front": [Vector3(0, -0.06, -1.0), 0.012, 0.11, ["Grille", "GrilleSlats", "HeadRingL", "HeadRingR", "HeadlightL", "HeadlightR", "IndicatorL", "IndicatorR",
 		"LightPod", "PodHousing", "PodLamp1", "PodLamp2", "PodLamp3", "PodLamp4"]],
-	"@bumper": [Vector3(0, -0.25, -1.0), 0.02, 0.15, ["BumperFront", "BumperStrip", "Intake", "Splitter"]],
+	"@bumper": [Vector3(0, -0.25, -1.0), 0.02, 0.15, ["BumperFront", "BumperStrip", "Intake", "Splitter", "ClawL", "ClawR"]],
 	"@tail": [Vector3(0, -0.05, 1.0), 0.012, 0.09, ["RearPanel", "TaillightL", "TaillightR", "ReverseLightL", "ReverseLightR", "Plate",
 		"BumperRear", "BumperRearStrip", "Diffuser", "Exhaust"]],
 	"@wing": [Vector3(0, 0.3, 1.0), 0.05, 0.16, ["Wing", "WingPostL", "WingPostR", "WingEndL", "WingEndR"]],
@@ -1489,7 +1494,7 @@ func set_lights(on: bool, strength := 1.0) -> void:
 	for e: Array in [[Vector3(-0.45, 0.05, -2.0), 19.0, 110.0, 1.0], [Vector3(0.45, 0.05, -2.0), 19.0, 110.0, 1.0],
 			[Vector3(0.0, 0.3, -1.95), 58.0, 45.0, 0.45]]:
 		var s := SpotLight3D.new()
-		s.position = e[0] * Vector3(1.0, 1.0, float(Kit.CARS[_model].shape.nose))
+		s.position = e[0] * Vector3(1.0, 1.0, float(Kit.CARS[_model].shape.nose)) + Vector3.UP * eye_lift()
 		s.rotation_degrees = Vector3(0.5 if float(e[3]) == 1.0 else -4.0, -4.0 * signf(s.position.x), 0.0)
 		s.spot_angle = e[1]
 		s.spot_range = e[2]

@@ -236,6 +236,9 @@ func _update_chase(car_xf: Transform3D, velocity: Vector3, delta: float) -> void
 
 
 func _update_attached(car_xf: Transform3D, offset: Vector3, look_offset: Vector3) -> void:
+	if _target.has_method("eye_lift"):
+		offset.y += _target.eye_lift()
+		look_offset.y += _target.eye_lift()
 	var look_dir := look_offset - offset
 	if look_dir.length_squared() < 1e-6:
 		look_dir = Vector3.FORWARD

@@ -2,6 +2,7 @@ extends Node
 ## Die Garage als kleiner 3D-Raum hinter den Menüseiten GARAGE und LOOK. Zeigt eine Kopie des
 ## echten Autos mit Lack und Dellen; spot() sagt, wo ein Punkt am Auto im 480x270-Bild liegt.
 
+const Kit := preload("res://scripts/car/car_kit.gd")
 const SIZE := Vector2i(960, 540)
 const GRID := Vector2(480, 270)
 const EYE := Vector3(3.9, 1.95, -5.6)
@@ -41,7 +42,7 @@ func show_car(visual: Node3D) -> void:
 	var lights := _car.get_node_or_null("Lights")
 	if lights:
 		lights.free()
-	_car.transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.68, 0))
+	_car.transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.68 + Kit.stand(visual), 0))
 	_vp.add_child(_car)
 	_view.visible = true
 	_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE

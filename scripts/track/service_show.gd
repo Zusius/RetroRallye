@@ -222,6 +222,13 @@ func _shape() -> Dictionary:
 ## Einstellung für ein Teil; beim Mittelmotor steht für den Motor alles hinten statt vorn
 func _shot(p: String) -> Dictionary:
 	var s: Dictionary = SHOTS[p]
+	var up := Vector3.UP * float(_shape().get("eye", 0.0))
+	if up != Vector3.ZERO:   # hohes Auto: alles entsprechend höher
+		s = s.duplicate()
+		s.cam += up * 1.5
+		s.look += up
+		if p == "engine" or p == "body":
+			s.work = s.work.map(func(v: Vector3) -> Vector3: return v + up)
 	if p != "engine" or not _shape().hood[2]:
 		return s
 	var back := Vector3(1, 1, -1)

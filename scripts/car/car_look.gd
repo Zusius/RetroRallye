@@ -5,8 +5,9 @@ extends RefCounted
 ## gebraucht werden.
 
 const COLORS := {"rot": "eb1a24", "blau": "1747b8", "weiss": "f0f0ea", "schwarz": "23232a", "gelb": "ffc714",
-	"grün": "1d7a3e", "orange": "ff7a1c", "silber": "9aa0aa", "gold": "f2c65a", "türkis": "19a7a0", "lila": "6b2fa0", "pink": "f0509a"}
+	"grün": "1d7a3e", "orange": "ff7a1c", "silber": "9aa0aa", "gold": "f2c65a", "türkis": "19a7a0", "lila": "6b2fa0", "pink": "f0509a", "giftgrün": "9ed81a"}
 const PALETTE := ["rot", "orange", "gelb", "grün", "türkis", "blau", "lila", "pink", "weiss", "silber", "schwarz"]
+const OWN_COLORS := {"skorpion": ["giftgrün"]}   ## Serienfarben, die es nur bei diesem Auto gibt
 ## pick = Auswahl, cost je neue Wahl; einmal gekauft, bleibt sie dabei. color = Farbfelder statt Namen
 const PARTS := {
 	"wing": {"title": "FLÜGEL", "cost": 250, "pick": ["gross", "doppel", "bürzel", "lamellen", "finne", "ohne"]},
@@ -29,6 +30,8 @@ const STOCK := {
 		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
 	"luchs": {"body": "gelb", "design": "streifen", "stripe": "schwarz", "rimstyle": "stern", "rim": "gold", "wing": "bürzel",
 		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+	"skorpion": {"body": "giftgrün", "design": "streifen", "stripe": "schwarz", "rimstyle": "kreuzgitter", "rim": "gold", "wing": "bürzel",
+		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "sechs", "dial": "schwarz"},
 }
 const LOANER := {"body": "gelb", "stripe": "schwarz", "rim": "silber"}
 const EXTRAS := "res://scenes/car/%s_extras.scn"
@@ -53,6 +56,11 @@ static func full(car: String, look: Dictionary) -> Dictionary:
 	var l: Dictionary = STOCK[car].duplicate()
 	l.merge(look, true)
 	return l
+
+
+## Was es für dieses Teil an diesem Auto zu wählen gibt
+static func picks(part: String, car: String) -> Array:
+	return OWN_COLORS.get(car, []) + PARTS[part].pick if part == "body" else PARTS[part].pick
 
 
 ## visual = Knoten "Visual" eines Autos. Kann Teile unter Body hinzufügen und entfernen.

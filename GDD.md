@@ -218,6 +218,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 | Dachs (gebaut) | Küste | 12.000 | lange Limousine, schiebt von hinten, driftet lang und gutmütig, zieht im Matsch am schlechtesten an |
 | Luchs (gebaut) | Gebirge | 28.000 | flacher Keil mit Mittelmotor, schnell und nervös, geht eher kaputt |
 | Falke B8 (gebaut) | Norden | 60.000 | Allrad-Monster, das Nonplusultra vor der Wüste |
+| Skorpion (gebaut) | Wüste | 95.000 | breiter Buggy mit riesigen Rädern, Scheren und Stachelschwanz: stark auf Sand und Matsch, rutscht auf Asphalt früher weg |
 | Wüstenauto | Wüste | offen | für das Finale |
 
 - Die Region sagt nur, wann der Preis ungefähr erreichbar ist. Kaufen kann man jedes Auto, sobald das Geld reicht

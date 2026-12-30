@@ -119,7 +119,7 @@ func steer(page: String, dir: Vector2i) -> void:
 				_reset_pick()
 			elif menu.sel < LOOKS.size():
 				var part: String = LOOKS[menu.sel][0]
-				var list: Array = Look.PARTS[part].pick
+				var list := Look.picks(part, Career.car)
 				_try(part, list[posmod(list.find(_pick) + dir.x, list.size())])
 		"TIRES":
 			if menu.sel < 4:
@@ -182,9 +182,10 @@ func click(page: String, m: Vector2) -> bool:
 			return true
 	elif page == "LOOK" and sel < LOOKS.size():
 		var part: String = LOOKS[sel][0]
-		for i in Look.PARTS[part].pick.size():
+		var list := Look.picks(part, Career.car)
+		for i in list.size():
 			if _pick_rect(part, i).grow(2).has_point(m):
-				_try(part, Look.PARTS[part].pick[i])
+				_try(part, list[i])
 				return true
 	return false
 
@@ -294,7 +295,8 @@ func _head(p: PixelCanvas, title: String) -> void:
 
 ## Schild mit Linie zur Stelle am Auto
 func _call(p: PixelCanvas, r: Rect2, on: bool, title: String, sub: String, c: Color, at: Vector3, car: String) -> void:
-	var to := Room.spot(at * (Kit.CARS[car].shape.signs as Vector3))
+	var shape: Dictionary = Kit.CARS[car].shape
+	var to := Room.spot(at * (shape.signs as Vector3) + Vector3.UP * float(shape.get("eye", 0.0)))
 	var from := Vector2(r.end.x if r.position.x < 240 else r.position.x, r.position.y + 13)
 	p.line(from, to, 1, p.YELLOW if on else p.WHITE)
 	p.box(to.x - 2, to.y - 2, 5, 5, p.YELLOW if on else p.WHITE)
@@ -436,22 +438,23 @@ func _paint_picks(p: PixelCanvas, part: String) -> void:
 	var def: Dictionary = Look.PARTS[part]
 	p.text(def.title, 12, 202, 2, p.YELLOW)
 	p.text(_pick.to_upper(), 22 + PixelCanvas.text_width(def.title, 2), 206, 1, p.WHITE)
-	for i in def.pick.size():
+	var list := Look.picks(part, Career.car)
+	for i in list.size():
 		var r := _pick_rect(part, i)
-		var on: bool = def.pick[i] == _pick
+		var on: bool = list[i] == _pick
 		if on:
 			p.box(r.position.x - 2, r.position.y - 2, r.size.x + 4, r.size.y + 4, p.YELLOW)
 			p.box(r.position.x - 1, r.position.y - 1, r.size.x + 2, r.size.y + 2, p.INK)
 		if not def.has("color"):
 			p.box(r.position.x, r.position.y, r.size.x, r.size.y, PANEL)
-			p.text(String(def.pick[i]).to_upper(), int(r.get_center().x), int(r.position.y) + 2, 1, p.YELLOW if on else p.WHITE, false, 1)
-		elif def.pick[i] == "wagenfarbe":
+			p.text(String(list[i]).to_upper(), int(r.get_center().x), int(r.position.y) + 2, 1, p.YELLOW if on else p.WHITE, false, 1)
+		elif list[i] == "wagenfarbe":
 			p.box(r.position.x, r.position.y, r.size.x, r.size.y, Look.color(Career.look_of("body")))
 			p.box(r.position.x + 3, r.position.y + 5, r.size.x - 6, 7, p.INK)
 			p.text("WIE", int(r.get_center().x), int(r.position.y) + 5, 1, p.WHITE, false, 1)
 		else:
-			p.box(r.position.x, r.position.y, r.size.x, r.size.y, Look.color(def.pick[i]))
-		if Career.look_price(part, def.pick[i]) == 0:
+			p.box(r.position.x, r.position.y, r.size.x, r.size.y, Look.color(list[i]))
+		if Career.look_price(part, list[i]) == 0:
 			p.box(r.position.x, r.end.y + 1, r.size.x, 2, p.GREEN)
 	if part == "dial":
 		Dials.rpm(p, Vector2(240, 118), _pick, 0.66, 0.91, "4", 128)

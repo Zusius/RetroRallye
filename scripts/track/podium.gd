@@ -31,7 +31,7 @@ func build(title: String, top: Array, drivers: Dictionary, my_visual: Node3D) ->
 		_sign(_number(str(i + 1), YELLOW if top[i].me else WHITE), 0.62, Vector3(x, h - 0.2 - 0.62 * 0.5 * minf(h, 1.0), -DEPTH * 0.5 - 0.03), h)
 		var car := _my_car(my_visual) if top[i].me else _driver_car(drivers[top[i].name])
 		add_child(car)
-		car.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-38.0)), Vector3(x, h + 0.74, 0.0))
+		car.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-38.0)), Vector3(x, h + 0.74 + Kit.stand(car), 0.0))
 	# Scheinwerfer von vorn, damit es auch im Regen und im Schatten festlich aussieht
 	for side: float in [-1.0, 1.0]:
 		var spot := SpotLight3D.new()
