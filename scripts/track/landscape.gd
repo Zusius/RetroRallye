@@ -11,6 +11,7 @@ extends RefCounted
 const Coast := preload("res://scripts/track/coast.gd")
 const Alps := preload("res://scripts/track/alps.gd")
 const North := preload("res://scripts/track/north.gd")
+const Desert := preload("res://scripts/track/desert.gd")
 const MID := 10.0
 const MID_REACH := 290.0
 const FAR := 50.0
@@ -24,7 +25,7 @@ const SOLID_TREES := 24.0         ## Bäume bis zu diesem Abstand sind fest
 var C_FOREST := Color(0.27, 0.38, 0.19)
 var C_MEADOW := Color(0.40, 0.48, 0.24)
 const C_SNOW := Color(0.90, 0.92, 0.97)
-const C_ROCK := Color(0.42, 0.42, 0.45)
+var C_ROCK := Color(0.42, 0.42, 0.45)
 
 var tb: TrackBuilder
 var rng := RandomNumberGenerator.new()
@@ -67,9 +68,13 @@ func _init(builder: TrackBuilder) -> void:
 		C_FOREST = Color(0.34, 0.44, 0.22)
 		C_MEADOW = Color(0.46, 0.53, 0.28)
 	elif tb.def.has("alps"):
-		coast = North.new(tb) if tb.def.has("north") else Alps.new(tb)
+		coast = Desert.new(tb) if tb.def.has("desert") else (North.new(tb) if tb.def.has("north") else Alps.new(tb))
 		C_FOREST = Color(0.28, 0.42, 0.21)
 		C_MEADOW = Color(0.42, 0.55, 0.25)
+		if tb.def.has("desert"):
+			C_FOREST = Desert.SAND[1]
+			C_MEADOW = Desert.SAND[0]
+			C_ROCK = Desert.RED_ROCK[0].lerp(Desert.RED_ROCK[1], 0.45)
 	_make_peaks()
 	_snow = tb._snow_ranges()
 	if tb.def.get("loop", false):
@@ -160,6 +165,8 @@ func bank_look(idx: int, px: float, pz: float, q: Dictionary, hgt: PackedFloat32
 
 ## Felsbrocken am Hang, oben mehr und größer. Nahe der Strecke fest.
 func _boulders() -> void:
+	if tb.def.has("desert"):
+		return
 	var mesh := SphereMesh.new()
 	mesh.radius = 1.0
 	mesh.height = 2.0
@@ -341,6 +348,8 @@ func water_at(p: Vector3) -> bool:
 
 ## 0..1: verschneit? Rund um die Schneestraße und oben auf den Bergen.
 func _snowy(p: Vector2, q: Dictionary, h: float) -> float:
+	if tb.def.has("desert"):
+		return 0.0
 	if tb.condition == "sturm":
 		return 1.0
 	if coast and coast.white:
@@ -433,6 +442,7 @@ func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) 
 	var col := PackedColorArray()
 	curve.get_baked_length()
 	var alps: bool = tb.def.has("alps")
+	var desert: bool = tb.def.has("desert") and reach < INF
 	var rows := tb.rows_in_parallel(nz, func(iz: int) -> Array:
 		var rh := PackedFloat32Array()
 		var rd := PackedFloat32Array()
@@ -442,6 +452,8 @@ func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) 
 		rc.resize(nx)
 		var rb := PackedFloat32Array()
 		rb.resize(nx if alps else 0)
+		var rk := PackedByteArray()
+		rk.resize(nx if desert else 0)
 		for ix in nx:
 			var p := box.position + Vector2(ix, iz) * step
 			var q := _query(p, curve)
@@ -455,24 +467,39 @@ func _grid(box: Rect2, step: float, _from: float, reach: float, curve: Curve3D) 
 			rc[ix] = ground_color(p, q, rh[ix])
 			if alps:
 				rb[ix] = coast.bare(p, q)
-		return [rh, rd, rc, rb])
+			if desert:
+				rk[ix] = coast.kind_at(p, q)
+		return [rh, rd, rc, rb, rk])
 	var grey := PackedFloat32Array()
+	var kind := PackedByteArray()
 	for r: Array in rows:
 		h.append_array(r[0])
 		dist.append_array(r[1])
 		col.append_array(r[2])
 		grey.append_array(r[3])
+		kind.append_array(r[4])
 	var out := {"box": box, "step": step, "nx": nx, "nz": nz, "h": h, "dist": dist, "col": col}
 	if alps:
 		out["bare"] = grey   # Anteil Fels, siehe grows_far()
+	if desert:
+		out["kind"] = kind   # Untergrund, siehe Desert.GROUND
 	return out
 
 
 ## Netz aus allen Zellen, die weiter als `from` von der Strecke weg liegen. Am
 ## inneren Rand liegt es `sink` m tiefer, damit das feinere Gelände oben bleibt.
 func _grid_mesh(g: Dictionary, n: String, from: float, sink: float, blend: Vector2, solid: bool) -> void:
+	if g.has("kind"):   # Wüste: je Untergrund ein eigener Körper
+		for k in Desert.GROUND.size():
+			_grid_part(g, n + "_" + Desert.GROUND[k], from, sink, blend, solid, k, Desert.GROUND[k])
+		return
+	_grid_part(g, n, from, sink, blend, solid, -1, "mud")
+
+
+func _grid_part(g: Dictionary, n: String, from: float, sink: float, blend: Vector2, solid: bool, only: int, surface: String) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var some := false
 	var nx: int = g.nx
 	var step: float = g.step
 	var dist: PackedFloat32Array = g.dist
@@ -487,8 +514,9 @@ func _grid_mesh(g: Dictionary, n: String, from: float, sink: float, blend: Vecto
 			for k: int in ids:
 				lo = minf(lo, dist[k])
 				hi = maxf(hi, dist[k])
-			if hi < from or hi > limit:
+			if hi < from or hi > limit or only >= 0 and g.kind[ids[0]] != only:
 				continue
+			some = true
 			var v: Array[Vector3] = []
 			for k: int in ids:
 				var y := h[k] - sink * (1.0 - smoothstep(blend.x, blend.y, dist[k]))
@@ -505,6 +533,8 @@ func _grid_mesh(g: Dictionary, n: String, from: float, sink: float, blend: Vecto
 					st.set_color(c)
 					st.set_uv(Vector2(v[t].x, v[t].z) / (12.0 if solid else 60.0))
 					st.add_vertex(v[t])
+	if not some:
+		return
 	var mesh := st.commit()
 	var m := tb._mat(grain(tb), true)
 	m.vertex_color_is_srgb = true
@@ -514,7 +544,7 @@ func _grid_mesh(g: Dictionary, n: String, from: float, sink: float, blend: Vecto
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if solid:
-		var body := tb._static_body(n + "Body", "mud")
+		var body := tb._static_body(n + "Body", surface)
 		body.add_child(mi)
 		var cs := CollisionShape3D.new()
 		cs.shape = mesh.create_trimesh_shape()
@@ -539,6 +569,8 @@ func _sample(g: Dictionary, p: Vector2) -> Vector3:
 # --- Wald -------------------------------------------------------------------
 
 func _far_forest() -> void:
+	if tb.def.has("desert"):
+		return
 	# Zwischen 30 und 280 m: einzelne Bäume
 	var box: Rect2 = _mid.box
 	var step := 10.5
@@ -863,6 +895,9 @@ func _make_meshes() -> void:
 		var m := tb._mat(_tex_tuft(t[1], t[0] == "tuft_fern"), true)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if tb.def.has("desert"):   # auf hellem Sand wäre die Rückseite schwarz
+			m.backlight_enabled = true
+			m.backlight = Color(0.75, 0.75, 0.75)
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for a in [0.3, 0.3 + PI / 2.0]:

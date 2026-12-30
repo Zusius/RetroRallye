@@ -25,7 +25,7 @@ const TERRAIN_REACH := 55.0       ## Gelände reicht so weit neben die Mittellin
 const MAX_TREES := 290
 const SEED := 1986
 const FORK := 32.0                ## Rundkurs: so weit hinter der Weiche sind beide Wege kaum zu unterscheiden (m)
-const SPECIAL := ["sand", "cobble", "planks", "ice", "ash"]   ## Untergründe von Küste und Norden
+const SPECIAL := ["sand", "cobble", "planks", "ice", "ash", "piste", "fels", "salz"]   ## Untergründe von Küste, Norden und Wüste
 const TREE_MIN_EDGE_DIST := SHOULDER + 0.6   ## Mindestabstand Hindernis <-> Fahrbahnrand
 const HANG_SIDE := -1.0           ## Hangseite (links) im Schnee-Abschnitt, dort Leitplanke
 
@@ -747,13 +747,14 @@ func _build_materials() -> void:
 		_mats.ground.set_shader_parameter(n, tex[n])
 	if def.has("sea") or def.has("alps"):
 		_mats.ground.set_shader_parameter("tint_grain", 0.16)
+		_mats.ground.set_shader_parameter("strata", 1.0 if _land.coast is Landscape.Desert and _has_zone("canyon") else 0.0)
 	for s: String in SPECIAL:
 		if s in sample_special:
 			_mats["road_" + s] = _special_road(s)
 	_mats["trunk"] = _mat(_tex_noise(16, Color(0.36, 0.25, 0.16), 0.10, 7))
 	_mats["crown"] = _mat(_tex_crown(false))
 	_mats["crown_snow"] = _mat(_tex_crown(snowy))
-	_mats["rock"] = _mat(_tex_noise(16, Color(0.46, 0.46, 0.48), 0.14, 11))
+	_mats["rock"] = _mat(_tex_noise(16, Color(0.46, 0.46, 0.48) if not def.has("desert") else Color(0.62, 0.34, 0.20), 0.14, 11))
 	_mats["hay"] = _mat(_tex_noise(16, Color(0.78, 0.66, 0.36), 0.12, 13))
 	_mats["post"] = _mat(_tex_noise(8, Color(0.85, 0.85, 0.82), 0.05, 17))
 	var tape := _mat(_tex_tape())
@@ -778,13 +779,17 @@ func _build_materials() -> void:
 	_mats["under"] = under
 
 
+func _has_zone(z: String) -> bool:
+	return def.get("zones", []).any(func(e: Array) -> bool: return e[2] == z)
+
+
 ## Fahrbahn aus Sand, Pflaster oder Bohlen: überall dieselbe Textur, am Rand nicht ausgefranst
 func _special_road(kind: String) -> ShaderMaterial:
 	var m := (_mats.road as ShaderMaterial).duplicate() as ShaderMaterial
 	var tex := _tex_special(kind)
 	for n in ["tex_gravel", "tex_mud", "tex_snow", "tex_dirty"]:
 		m.set_shader_parameter(n, tex)
-	m.set_shader_parameter("own_edge", true)
+	m.set_shader_parameter("own_edge", not kind in ["piste", "fels"])   # dort läuft der Rand in den Sand aus
 	if kind == "ash":   # die Asche ist warm, da bleibt kaum Schnee liegen
 		m.set_shader_parameter("snow_cover", 0.10)
 	return m
@@ -824,6 +829,24 @@ func _tex_special(kind: String) -> ImageTexture:
 						c = Color(0.34, 0.32, 0.33)
 					elif roll < 0.18:
 						c = Color(0.62, 0.66, 0.71)
+				"piste":
+					var roll := r.randf()
+					c = Color(0.80, 0.57, 0.31) if roll < 0.7 else Color(0.74, 0.51, 0.27)
+					if x in [16, 17, 18, 19, 20, 43, 44, 45, 46, 47] and (y + (x % 5)) % 4 < 3:   # Profil der Reifen
+						c = Color(0.62, 0.41, 0.21)
+				"fels":
+					var roll := r.randf()
+					c = Color(0.72, 0.42, 0.24)
+					if roll < 0.18:
+						c = Color(0.82, 0.54, 0.34)
+					elif roll < 0.34:
+						c = Color(0.56, 0.30, 0.17)
+					if x in [14, 15, 16, 17, 18, 45, 46, 47, 48, 49] and roll > 0.3:
+						c = Color(0.62, 0.35, 0.20)
+				"salz":
+					c = Color(0.93, 0.91, 0.89) if r.randf() < 0.75 else Color(0.86, 0.83, 0.81)
+					if x in [16, 17, 18, 19, 44, 45, 46, 47]:
+						c = Color(0.80, 0.76, 0.73)
 				"planks":
 					var row := y / 5
 					c = Color(0.33, 0.26, 0.19).lerp(Color(0.50, 0.42, 0.32), float((row * 53) % 13) / 13.0)
@@ -1045,7 +1068,12 @@ func _tex_ground(kind: String) -> ImageTexture:
 	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	var base: Color
 	var spots: Array[Color]
+	if def.has("desert"):
+		kind = "dune"
 	match kind:
+		"dune":
+			base = Color(0.84, 0.60, 0.33)
+			spots = [Color(0.88, 0.66, 0.39), Color(0.76, 0.51, 0.27), Color(0.80, 0.55, 0.30)]
 		"mud":
 			base = Color(0.27, 0.29, 0.16)
 			spots = [Color(0.34, 0.25, 0.15), Color(0.20, 0.22, 0.12), Color(0.33, 0.36, 0.19)]
@@ -1115,7 +1143,7 @@ func _build_road() -> void:
 			k = "snow_dirty"
 		if sample_special[i] != "":
 			k = sample_special[i]
-		keys.append("" if passed_twice(dists[i]) else k)
+		keys.append("" if passed_twice(dists[i]) or def.has("free") else k)   # freie Fahrt: nur Gelände, keine Fahrbahn
 	var counter := {}
 	var s := 0
 	for i in range(1, points.size() + 1):
@@ -1328,6 +1356,7 @@ func _build_terrain() -> void:
 			for dx in range(-reach_cells, reach_cells + 1):
 				near[Vector2i(cx + dx, cz + dz)] = true
 
+	var desert := def.has("desert")
 	# Zeile für Zeile auf alle Kerne verteilt, siehe rows_in_parallel()
 	var rows := rows_in_parallel(nz, func(iz: int) -> Array:
 		var hgt := PackedFloat32Array()
@@ -1349,7 +1378,7 @@ func _build_terrain() -> void:
 			if float(q.dist) > TERRAIN_REACH:
 				continue
 			hgt[ix] = _terrain_height(px, pz, q)
-			grp[ix] = _ground_group(q.surface)
+			grp[ix] = _land.coast.kind_at(Vector2(px, pz), q) if desert else _ground_group(q.surface)
 			splat[ix * 3] = 255 if grp[ix] == 2 else 0
 			splat[ix * 3 + 1] = 255 if grp[ix] == 1 else 0
 			splat[ix * 3 + 2] = 255
@@ -1381,10 +1410,15 @@ func _build_terrain() -> void:
 
 	var names := ["forest", "mud", "snow"]
 	var metas := ["mud", "mud", "snow_deep" if def.has("north") else "snow"]   # im Norden liegt neben der Straße Tiefschnee
+	if desert:
+		names = Landscape.Desert.GROUND
+		metas = names
 	var tools: Array[SurfaceTool] = []
 	var maps: Array[Dictionary] = []
-	var counts := [0, 0, 0]
-	for g in 3:
+	var counts := []
+	counts.resize(names.size())
+	counts.fill(0)
+	for g in names.size():
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		tools.append(st)
@@ -1422,7 +1456,7 @@ func _build_terrain() -> void:
 			# (p00, p10, p01) und (p10, p11, p01) -> Vorderseite oben
 			st.add_index(li[0]); st.add_index(li[1]); st.add_index(li[2])
 			st.add_index(li[1]); st.add_index(li[3]); st.add_index(li[2])
-	for g in 3:
+	for g in names.size():
 		if counts[g] == 0:
 			continue
 		var mesh := tools[g].commit()
@@ -1479,6 +1513,7 @@ func _build_banners() -> void:
 	_road_stripe(finish_dist, true)
 
 
+const WAYPOINT := 14.0            ## freie Fahrt: so weit stehen die Fahnen eines Wegpunkts neben der Mitte (m)
 const GATE_ALWAYS := 140.0        ## Kehren ab diesem Winkel bekommen immer ein Tor (Grad) ...
 const GATE_MIN := 95.0            ## ... ab diesem nur mit genug Abstand zum nächsten
 const GATE_SPACING := 200.0
@@ -1488,6 +1523,11 @@ const GATE_REACH := 130.0         ## ... wenn die Straßenteile höchstens so we
 
 ## Tore stehen im Scheitel der Kehre, dort hilft nur Durchfahren. [Lauflänge, Winkel (+ = links)]
 func _gate_spots() -> Array[Array]:
+	if def.has("free"):
+		var points_on: Array[Array] = []
+		for d: float in def.waypoints:
+			points_on.append([d, 1.0])
+		return points_on
 	var turns := []
 	for k in layout.size():
 		if absf(float(layout[k][1])) > 0.0:
@@ -1573,7 +1613,7 @@ func _build_gates() -> void:
 	for s: Array in _gate_spots():
 		var i := _index_at(s[0])
 		var t := transform_at(s[0])
-		var span := half_widths[i] + SHOULDER + 1.0
+		var span := half_widths[i] + SHOULDER + 1.0 if not def.has("free") else WAYPOINT
 		gates.append({"dist": s[0], "xf": t, "span": span, "outer": 1.0 if s[1] > 0.0 else -1.0})
 		if passed_twice(s[0]):
 			continue   # die Fahnen stehen schon
@@ -1582,7 +1622,7 @@ func _build_gates() -> void:
 			p.y = terrain_height_at(p.x, p.z)
 			var flag := Node3D.new()
 			flag.name = "Flag"
-			flag.transform = Transform3D(t.basis, p)
+			flag.transform = Transform3D(t.basis if not def.has("free") else t.basis.scaled(Vector3(1.7, 1.9, 1.7)), p)   # von Weitem zu sehen
 			_gen.add_child(flag)
 			var mi := MeshInstance3D.new()
 			mi.mesh = pole
@@ -2358,6 +2398,8 @@ func _marshal_tex() -> ImageTexture:
 
 
 func _build_rocks() -> void:
+	if def.has("desert"):
+		return   # eigene Steine, siehe desert_props.gd
 	var mesh := SphereMesh.new()
 	mesh.radius = 1.0
 	mesh.height = 2.0

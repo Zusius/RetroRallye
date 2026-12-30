@@ -19,7 +19,7 @@ const START_MONEY := 1500
 ## Ruf-Punkte, ab denen das nächste Level beginnt
 const LEVELS := [0, 8, 20, 34, 50]
 const REGIONS := ["HEIMAT", "KÜSTE", "GEBIRGE", "NORDEN", "WÜSTE"]
-const BUILT_REGIONS := 4
+const BUILT_REGIONS := 5
 
 ## legs: [Etappe, Vorhersage, anderes Wetter, Wahrscheinlichkeit dafür]. Gewürfelt wird beim Losfahren.
 ## service = nach so vielen Etappen, pace = Faktor auf die Zeiten aller Gegner (unter 1 = schneller), final = erst nach FINAL_NEEDS Podestplätzen in der Region
@@ -99,6 +99,21 @@ const RALLIES := {
 	"nordpokal": {"title": "NORDPOKAL", "region": 3, "km": 30, "fee": 3500, "prize": 38000, "final": true,
 		"ground": "ALLES, WAS DER NORDEN HAT", "text": "DAS FINALE: EISRUNDE BEI NACHT, DANN FEUER UND EIS",
 		"legs": [["k_polarkreis", "klar", "winter", 0.25], ["k_packeis", "winter", "wehen", 0.25], ["k_eishoehle", "klar", "wehen", 0.25], ["k_dampfquelle", "abend", "winter", 0.25], ["k_eisrunde", "polar", "polar", 0.0], ["k_feuereis", "wehen", "wehen", 0.0]], "service": [2, 4]},
+	"oasentour": {"title": "OASENTOUR", "region": 4, "km": 30, "fee": 2500, "prize": 24000,
+		"ground": "PISTE, SAND, DÖRFER", "text": "VON BRUNNEN ZU BRUNNEN, GUT ZUM ANFANGEN",
+		"legs": [["k_palmengarten", "hitze", "abendrot", 0.25], ["k_kamelpfad", "hitze", "sandsturm", 0.25], ["k_lehmgassen", "abendrot", "hitze", 0.25], ["k_datteltal", "hitze", "abendrot", 0.25], ["k_brunnenweg", "sandsturm", "hitze", 0.25], ["k_nachtbasar", "sternnacht", "sternnacht", 0.0]], "service": [2, 4]},
+	"roterfels": {"title": "ROTER FELS", "region": 4, "km": 30, "fee": 2800, "prize": 26000,
+		"ground": "FELS, PISTE, SCHLUCHTEN", "text": "TIEF IN DER SCHLUCHT, UNTER STEINBÖGEN DURCH",
+		"legs": [["k_rotstein", "hitze", "abendrot", 0.25], ["k_geierschlucht", "abendrot", "hitze", 0.25], ["k_steinmeer", "sandsturm", "hitze", 0.25], ["k_felsnadel", "hitze", "sandsturm", 0.25], ["k_schlangenpass", "sternnacht", "sternnacht", 0.0], ["k_rotestor", "abendrot", "hitze", 0.25]], "service": [2, 4]},
+	"salzsee": {"title": "SALZSEE", "region": 4, "km": 31, "fee": 2800, "prize": 27000,
+		"ground": "SALZ, PISTE, SAND", "text": "VOLLGAS BIS ZUM HORIZONT",
+		"legs": [["k_salzkruste", "hitze", "abendrot", 0.25], ["k_weissesmeer", "hitze", "sandsturm", 0.25], ["k_luftspiegel", "hitze", "hitze", 0.0], ["k_salzstrasse", "abendrot", "sternnacht", 0.25], ["k_flirrgrund", "sandsturm", "hitze", 0.25], ["k_horizont", "abendrot", "hitze", 0.25]], "service": [2, 4]},
+	"sandsturm": {"title": "SANDSTURM", "region": 4, "km": 30, "fee": 3200, "prize": 30000,
+		"ground": "DÜNEN, RUINEN, KAUM SICHT", "text": "ÜBER DIE KÄMME ZUR VERSUNKENEN STADT",
+		"legs": [["k_gelbewand", "sandsturm", "hitze", 0.25], ["k_sphinx", "hitze", "sandsturm", 0.25], ["k_sandteufel", "sandsturm", "abendrot", 0.25], ["k_saeulengang", "abendrot", "sandsturm", 0.25], ["k_duenenkamm", "hitze", "sandsturm", 0.25], ["k_stadtimsand", "sandsturm", "sandsturm", 0.0]], "service": [2, 4]},
+	"wuestenmarathon": {"title": "WÜSTENMARATHON", "region": 4, "km": 44, "fee": 5000, "prize": 60000, "final": true,
+		"ground": "ALLES, WAS DIE WÜSTE HAT", "text": "DAS FINALE: FREIE FAHRT NACH WEGPUNKTEN, DANN NACHT UND STURM",
+		"legs": [["k_aufbruch", "hitze", "abendrot", 0.25], ["k_rotewand", "abendrot", "hitze", 0.25], ["k_weisseebene", "hitze", "sandsturm", 0.25], ["k_duenental", "hitze", "sandsturm", 0.25], ["k_oasennacht", "sternnacht", "sternnacht", 0.0], ["k_koenigsgrab", "sandsturm", "hitze", 0.25], ["k_durchquerung", "hitze", "hitze", 0.0], ["k_wuestennacht", "nachtsturm", "nachtsturm", 0.0]], "service": [3, 6]},
 }
 const FINAL_NEEDS := 3
 
@@ -202,11 +217,44 @@ const PAR := {
 	"k_dampfquelle:abend": 179.8, "k_dampfquelle:winter": 179.8,
 	"k_eisrunde:polar": 208.5,
 	"k_feuereis:wehen": 195.5,
+	# Wüste: aus Fahrten des Testfahrers, im selben Verhältnis wie die trockenen Etappen der anderen Regionen
+	"k_palmengarten:hitze": 182.0, "k_palmengarten:abendrot": 182.0,
+	"k_kamelpfad:hitze": 175.5, "k_kamelpfad:sandsturm": 180.7,
+	"k_lehmgassen:abendrot": 184.3, "k_lehmgassen:hitze": 184.3,
+	"k_datteltal:hitze": 169.7, "k_datteltal:abendrot": 169.7,
+	"k_brunnenweg:sandsturm": 179.6, "k_brunnenweg:hitze": 174.4,
+	"k_nachtbasar:sternnacht": 176.4,
+	"k_rotstein:hitze": 185.2, "k_rotstein:abendrot": 185.2,
+	"k_geierschlucht:abendrot": 187.4, "k_geierschlucht:hitze": 187.4,
+	"k_steinmeer:sandsturm": 167.8, "k_steinmeer:hitze": 162.9,
+	"k_felsnadel:hitze": 193.6, "k_felsnadel:sandsturm": 199.4,
+	"k_schlangenpass:sternnacht": 178.2,
+	"k_rotestor:abendrot": 186.8, "k_rotestor:hitze": 186.8,
+	"k_salzkruste:hitze": 169.7, "k_salzkruste:abendrot": 169.7,
+	"k_weissesmeer:hitze": 163.5, "k_weissesmeer:sandsturm": 168.4,
+	"k_luftspiegel:hitze": 153.8,
+	"k_salzstrasse:abendrot": 178.1, "k_salzstrasse:sternnacht": 179.9,
+	"k_flirrgrund:sandsturm": 160.5, "k_flirrgrund:hitze": 155.9,
+	"k_horizont:abendrot": 157.5, "k_horizont:hitze": 157.5,
+	"k_gelbewand:sandsturm": 196.9, "k_gelbewand:hitze": 191.2,
+	"k_sphinx:hitze": 183.9, "k_sphinx:sandsturm": 189.4,
+	"k_sandteufel:sandsturm": 191.3, "k_sandteufel:abendrot": 185.8,
+	"k_saeulengang:abendrot": 178.7, "k_saeulengang:sandsturm": 184.0,
+	"k_duenenkamm:hitze": 196.6, "k_duenenkamm:sandsturm": 202.5,
+	"k_stadtimsand:sandsturm": 197.2,
+	"k_aufbruch:hitze": 165.9, "k_aufbruch:abendrot": 165.9,
+	"k_rotewand:abendrot": 174.9, "k_rotewand:hitze": 174.9,
+	"k_weisseebene:hitze": 157.2, "k_weisseebene:sandsturm": 161.9,
+	"k_duenental:hitze": 188.3, "k_duenental:sandsturm": 193.9,
+	"k_oasennacht:sternnacht": 183.1,
+	"k_koenigsgrab:sandsturm": 183.0, "k_koenigsgrab:hitze": 177.7,
+	"k_durchquerung:hitze": 224.9,
+	"k_wuestennacht:nachtsturm": 187.5,
 }
 ## So schnell ist das Feld je Region: In der Heimat sitzen alle in Kleinwagen (pace.gd mit den Werten
 ## des Wiesels), an der Küste in Autos wie dem Dachs mit etwas Tuning, im Gebirge in getunten Luchsen,
-## im Norden in Falken mit Spikes.
-const FIELD := [1.03, 1.005, 0.985, 0.97]
+## im Norden in Falken mit Spikes, in der Wüste kommen getunte Skorpione dazu.
+const FIELD := [1.03, 1.005, 0.985, 0.97, 0.96]
 
 ## Name und Können (Vielfaches der PAR-Zeit). Der erste ist der Rivale.
 const DRIVERS := [["M. KRANZ", 1.03], ["J. HOLM", 1.0], ["A. VETTER", 1.05], ["R. STAHL", 1.07], ["T. LINDE", 1.09],
@@ -230,6 +278,14 @@ const NORTH_CARS := {
 	"J. HOLM": ["falke", {"body": "weiss", "stripe": "blau", "rim": "weiss"}],
 	"A. VETTER": ["falke", {"body": "grün", "stripe": "weiss", "rim": "weiss"}],
 	"T. LINDE": ["luchs", {"body": "türkis", "stripe": "weiss", "rim": "silber"}],
+}
+## In der Wüste hat der Rivale einen Skorpion
+const DESERT_CARS := {
+	"M. KRANZ": ["skorpion", {"body": "schwarz", "stripe": "gelb", "rim": "gold"}],
+	"J. HOLM": ["falke", {"body": "weiss", "stripe": "blau", "rim": "weiss", "lamps": "sechs"}],
+	"A. VETTER": ["skorpion", {"body": "grün", "stripe": "weiss", "rim": "weiss"}],
+	"R. STAHL": ["falke", {"body": "blau", "stripe": "weiss", "rim": "silber", "roof": "ersatzrad"}],
+	"T. LINDE": ["skorpion", {"body": "türkis", "stripe": "weiss", "rim": "silber", "wing": "gross"}],
 }
 ## Ihre Autos auf dem Podest: [Modell, Optik]
 const DRIVER_CARS := {
@@ -332,6 +388,8 @@ static func driver_cars(region: int) -> Dictionary:
 		out.merge(ALPS_CARS, true)
 	if region > 2:
 		out.merge(NORTH_CARS, true)
+	if region > 3:
+		out.merge(DESERT_CARS, true)
 	return out
 
 
@@ -462,7 +520,8 @@ static func choose_tires(sort: String) -> void:
 ## Vorhersage für eine Etappe: [Wort, Symbol]
 static func forecast(l: Array) -> Array:
 	var word: String = {"sommer": "TROCKEN", "regen": "REGEN", "nebel": "NEBEL", "wind": "WIND", "nacht": "NACHT", "winter": "SCHNEE",
-		"klar": "KLAR", "abend": "ABEND", "polar": "POLARLICHT", "wehen": "STURM"}[l[1]]
+		"klar": "KLAR", "abend": "ABEND", "polar": "POLARLICHT", "wehen": "STURM",
+		"hitze": "HITZE", "abendrot": "ABEND", "sternnacht": "NACHT", "sandsturm": "STURM", "nachtsturm": "NACHT, STURM"}[l[1]]
 	if float(l[3]) >= 0.5:
 		return ["UNSICHER", "wechsel"]
 	return ["WOHL " + word if float(l[3]) > 0.0 else word, l[1]]

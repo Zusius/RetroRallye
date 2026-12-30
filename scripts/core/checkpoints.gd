@@ -1,6 +1,8 @@
 extends Node
 ## Fahnentore an den Kehren (track.gates): Wer innen abkürzt, muss zurück vor das Tor.
 ## Außen vorbeirutschen ist erlaubt, das bringt keinen Vorteil. Kind von main.gd.
+## Freie Fahrt (def.free): Die Tore sind Wegpunkte. Man muss nur der Reihe nach nah genug heran, von wo ist egal;
+## solange einer fehlt, zählt das Ziel nicht.
 
 signal missed(gate_dist: float)
 
@@ -9,9 +11,11 @@ const OUTER := 40.0
 const BEHIND := 12.0                ## so weit hinter dem Tor wieder auf der Straße = abgekürzt
 const FAR_BEHIND := 70.0            ## spätestens hier fällt es auch neben der Straße auf
 const SHOW_TIME := 2.5
+const REACH := 19.0                 ## freie Fahrt: so nah muss man an den Wegpunkt (m)
 
 var next := 0                       ## Nummer des Tors, das als Nächstes dran ist
 var missed_t := 0.0                 ## Restzeit der Meldung im HUD
+var got_t := 0.0                    ## Restzeit der Meldung "Wegpunkt erreicht"
 var _prev := Vector3.INF
 var _track: Node3D
 var _car: Node3D
@@ -20,6 +24,7 @@ var _timer: Node
 
 func _physics_process(delta: float) -> void:
 	missed_t = maxf(missed_t - delta, 0.0)
+	got_t = maxf(got_t - delta, 0.0)
 	if not is_instance_valid(_timer) or not is_instance_valid(_car) or not is_instance_valid(_track):
 		_timer = get_tree().get_first_node_in_group("stage_timer")
 		_car = get_tree().get_first_node_in_group("player_car") as Node3D
@@ -28,8 +33,15 @@ func _physics_process(delta: float) -> void:
 	if _timer.state != StageTimer.State.RUNNING:
 		next = 0
 		_prev = Vector3.INF
+		_timer.locked = false
 		return
 	var at := _track.to_local(_car.global_position)
+	if is_open():
+		if next < _track.gates.size() and _flat_to(at) < REACH:
+			next += 1
+			got_t = SHOW_TIME
+		_timer.locked = next < _track.gates.size()
+		return
 	var from := _prev
 	_prev = at
 	if next >= _track.gates.size():
@@ -44,6 +56,20 @@ func _physics_process(delta: float) -> void:
 		missed_t = SHOW_TIME
 		_prev = Vector3.INF
 		missed.emit(gate.dist)
+
+
+func is_open() -> bool:
+	return is_instance_valid(_track) and _track.def.has("free")
+
+
+## Nächstes Ziel auf der freien Fahrt (lokal zur Strecke): der nächste Wegpunkt, am Ende die Ziellinie
+func goal() -> Vector3:
+	return _track.gates[next].xf.origin if next < _track.gates.size() else _track.transform_at(_track.finish_dist).origin
+
+
+func _flat_to(at: Vector3) -> float:
+	var g := goal()
+	return Vector2(at.x - g.x, at.z - g.z).length()
 
 
 func _crossed(gate: Dictionary, from: Vector3, to: Vector3) -> bool:

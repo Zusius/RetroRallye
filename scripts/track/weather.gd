@@ -4,6 +4,16 @@ extends Node3D
 
 const SynthUtil := preload("res://scripts/audio/synth_util.gd")
 const LOOK := {
+	"hitze": {"top": Color(0.22, 0.46, 0.80), "horizon": Color(0.95, 0.85, 0.68), "fog": Color(0.94, 0.82, 0.64),
+		"density": 0.62, "far": 2200.0, "sun": Color(1.0, 0.92, 0.74), "energy": 1.35, "ambient": 0.95},
+	"abendrot": {"top": Color(0.24, 0.20, 0.44), "horizon": Color(1.0, 0.54, 0.30), "fog": Color(0.86, 0.50, 0.38),
+		"density": 0.70, "far": 1700.0, "sun": Color(1.0, 0.72, 0.50), "energy": 0.95, "ambient": 0.85},
+	"sternnacht": {"top": Color(0.02, 0.03, 0.10), "horizon": Color(0.20, 0.13, 0.22), "fog": Color(0.14, 0.10, 0.18),
+		"density": 0.80, "far": 1300.0, "sun": Color(0.62, 0.70, 1.0), "energy": 0.38, "ambient": 1.2},
+	"sandsturm": {"top": Color(0.62, 0.40, 0.20), "horizon": Color(0.78, 0.54, 0.29), "fog": Color(0.78, 0.54, 0.29),
+		"density": 1.0, "near": 8.0, "far": 118.0, "sun": Color(1.0, 0.80, 0.55), "energy": 0.35, "ambient": 0.95},
+	"morgen": {"top": Color(0.20, 0.24, 0.46), "horizon": Color(1.0, 0.58, 0.28), "fog": Color(0.80, 0.50, 0.36),
+		"density": 0.80, "far": 900.0, "sun": Color(1.0, 0.60, 0.34), "energy": 0.75, "ambient": 0.95},
 	"sommer": {"top": Color(0.24, 0.47, 0.80), "horizon": Color(0.74, 0.84, 0.92), "fog": Color(0.70, 0.80, 0.89),
 		"density": 0.50, "far": 2800.0, "sun": Color(1.0, 0.93, 0.80), "energy": 1.25, "ambient": 1.0},
 	"regen": {"top": Color(0.22, 0.25, 0.30), "horizon": Color(0.40, 0.44, 0.48), "fog": Color(0.38, 0.42, 0.46),
@@ -30,6 +40,9 @@ const LOOK := {
 
 var condition := "winter"
 var moor := false                  ## Nebel an der Küste: heller, grünlich, etwas mehr Sicht
+## Finale der Wüste: [Anteil der Strecke, Himmel], dazwischen geht eins ins andere über
+const DAWN := [[0.0, "sternnacht"], [0.46, "sternnacht"], [0.62, "morgen"], [0.70, "morgen"], [0.84, "sandsturm"], [1.0, "sandsturm"]]
+const DAWN_STORM := Vector2(0.64, 0.82)   ## in diesem Stück legt der Sturm los
 const WIND := 4.2                  ## stärkste Böe: seitliche Beschleunigung (m/s²)
 const RAIN_DB := -9.0
 
@@ -40,6 +53,11 @@ var _flakes: ParticleProcessMaterial
 var _wind_sound: AudioStreamPlayer
 var _gust := Vector3.ZERO          ## aktuelle Böe am Auto (Welt), Länge 0..1
 var _car: RigidBody3D
+var _env: Environment              ## nur beim Wechsel unterwegs (DAWN)
+var _sun: DirectionalLight3D
+var _fog := Vector2.ZERO           ## Nebelanfang und Anteil am Himmel ohne dichten Nebel
+var _shown := -1.0
+var _storm := 1.0                  ## 0..1 wie stark der Sturm gerade ist
 
 
 func _ready() -> void:
@@ -51,8 +69,13 @@ func _ready() -> void:
 	elif condition == "wind":
 		_build_gusts()
 		_build_wind_sound()
-	elif condition in ["sturm", "wehen"]:
+	elif condition in ["sturm", "wehen", "sandsturm"]:
 		_build_storm()
+	elif condition == "nachtsturm":
+		_storm = 0.0
+		_apply_look.call_deferred(LOOK["sternnacht"])
+		_build_storm()
+		gusts = gusts.filter(func(e: Dictionary) -> bool: return float(e.from) > DAWN_STORM.x * track.finish_dist)
 
 
 func _apply_look(look: Dictionary) -> void:
@@ -70,14 +93,50 @@ func _apply_look(look: Dictionary) -> void:
 			env.fog_light_color = look.fog
 			env.fog_density = look.density
 			env.fog_depth_end = look.far
+			_fog = Vector2(env.fog_depth_begin, env.fog_sky_affect)
 			if look.has("near"):   # dicht: auch der Himmel verschwindet
 				env.fog_depth_begin = look.near
 				env.fog_sky_affect = 1.0
 			env.ambient_light_energy = look.ambient
 			n.environment = env
+			_env = env
 		elif n is DirectionalLight3D:
 			n.light_color = look.sun
 			n.light_energy = look.energy
+			_sun = n
+
+
+## Der Himmel hängt daran, wie weit man ist, nicht an der Zeit
+func _dawn() -> void:
+	if not is_instance_valid(_car):
+		_car = get_tree().get_first_node_in_group("player_car") as RigidBody3D
+	if _env == null or _sun == null or _car == null:
+		return
+	var at: float = track.project_distance(_car.global_position) / float(track.finish_dist)
+	_storm = smoothstep(DAWN_STORM.x, DAWN_STORM.y, at)
+	_rain.amount_ratio = _storm
+	_rain.emitting = _storm > 0.01
+	if absf(at - _shown) < 0.002:
+		return
+	_shown = at
+	var k := 0
+	while k < DAWN.size() - 2 and at > float(DAWN[k + 1][0]):
+		k += 1
+	var a: Dictionary = LOOK[DAWN[k][1]]
+	var b: Dictionary = LOOK[DAWN[k + 1][1]]
+	var t := smoothstep(float(DAWN[k][0]), float(DAWN[k + 1][0]), at)
+	var sky := _env.sky.sky_material as ProceduralSkyMaterial
+	sky.sky_top_color = (a.top as Color).lerp(b.top, t)
+	sky.sky_horizon_color = (a.horizon as Color).lerp(b.horizon, t)
+	sky.ground_horizon_color = sky.sky_horizon_color
+	_env.fog_light_color = (a.fog as Color).lerp(b.fog, t)
+	_env.fog_density = lerpf(a.density, b.density, t)
+	_env.fog_depth_end = 1.0 / lerpf(1.0 / float(a.far), 1.0 / float(b.far), t)
+	_env.fog_depth_begin = lerpf(a.get("near", _fog.x), b.get("near", _fog.x), t)
+	_env.fog_sky_affect = lerpf(1.0 if a.has("near") else _fog.y, 1.0 if b.has("near") else _fog.y, t)
+	_env.ambient_light_energy = lerpf(a.ambient, b.ambient, t)
+	_sun.light_color = (a.sun as Color).lerp(b.sun, t)
+	_sun.light_energy = lerpf(a.energy, b.energy, t)
 
 
 func _build_rain() -> void:
@@ -121,8 +180,10 @@ func _build_rain() -> void:
 
 
 func _process(delta: float) -> void:
+	if condition == "nachtsturm":
+		_dawn()
 	if _wind_sound:
-		_wind_sound.volume_db = lerpf(-15.0, -2.0, _gust.length())
+		_wind_sound.volume_db = lerpf(lerpf(-34.0, -15.0, _storm), -2.0, _gust.length())
 		_wind_sound.pitch_scale = 0.9 + 0.35 * _gust.length()
 	if _rain == null:
 		return
@@ -194,7 +255,7 @@ func _build_storm() -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.66, 0.71, 0.80, 0.85)
+	m.albedo_color = Color(0.92, 0.72, 0.44, 0.75) if condition in ["sandsturm", "nachtsturm"] else Color(0.66, 0.71, 0.80, 0.85)
 	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
 	m.distance_fade_min_distance = 1.5
 	m.distance_fade_max_distance = 3.5

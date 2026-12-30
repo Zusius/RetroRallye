@@ -170,7 +170,7 @@ Einstellbar in den Optionen:
 - Zeiten hängen an der Version des Generators, damit ein Update keine alten Zeiten verfälscht
 - Wer online mitmacht, steht auch dort in der Tagesliste: Alle fahren dieselbe Strecke
 
-### 5.4 Karriere (Kern, Garage, Heimat, Küste, Gebirge und Norden gebaut)
+### 5.4 Karriere (gebaut, alle fünf Regionen)
 
 Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regionen, Geld hält das Auto am Laufen und macht es besser. Ein Unfall soll wehtun, aber nie die Karriere beenden.
 
@@ -182,7 +182,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 | 2 | Küste (regional, gebaut) | 7 | 3 | Klippen, Sand, Pflaster, Bohlen, Damm; Seitenwind, Nebel, Nacht im Hafen |
 | 3 | Gebirge (national, gebaut) | 6 | 4 bis 5 | Pässe, Abhänge, Tunnel, Viadukte, Staumauer, Steinbruch; anderes Wetter je Etappe, oben Schnee |
 | 4 | Norden (international, gebaut) | 5 | 5 bis 6 | Zugefrorene Seen, Taiga, Gletscher mit Eishöhle, Dorf, Schneewände, Lavafeld; klar, Abend, Schneetreiben, Nacht mit Polarlicht |
-| 5 | Wüste (Marathon) | 5 | 6 bis 8 | Dünen, Geröll, Salzsee, Mittagshitze, Nacht, Sandsturm als schwere Variante. Kein Schnee |
+| 5 | Wüste (Marathon, gebaut) | 5 | 6 bis 8 | Dünenmeer, Canyon, Salzsee, Oasen und Lehmdörfer, Ruinen, Biwak; Hitze, Abendrot, Sternnacht, Sandsturm. Kein Schnee |
 
 - Alle normalen Rallyes einer Region sind sofort offen. Für den nächsten Ruf reichen etwa vier gute Ergebnisse
 - Jede Region hat ein Finale, das sich nach ein paar guten Ergebnissen öffnet. Das letzte ist der Wüstenmarathon im Dakar-Stil: längere Etappen, offenes Gelände, Wegpunkte statt Straße
@@ -219,7 +219,6 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 | Luchs (gebaut) | Gebirge | 28.000 | flacher Keil mit Mittelmotor, schnell und nervös, geht eher kaputt |
 | Falke B8 (gebaut) | Norden | 60.000 | Allrad-Monster, das Nonplusultra vor der Wüste |
 | Skorpion (gebaut) | Wüste | 95.000 | breiter Buggy mit riesigen Rädern, Scheren und Stachelschwanz: stark auf Sand und Matsch, rutscht auf Asphalt früher weg |
-| Wüstenauto | Wüste | offen | für das Finale |
 
 - Die Region sagt nur, wann der Preis ungefähr erreichbar ist. Kaufen kann man jedes Auto, sobald das Geld reicht
 - Dachs und Luchs haben 20 und 18 Prozent Antrieb vorn. Als reine Hecktriebler kamen sie in Testfahrten im nassen Matsch kaum durch
@@ -247,7 +246,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 **Bauschritte**
 1. **Kern (gebaut):** Ruf, Geld, Gegnerzeiten, Leihwagen-Regel und drei kleine Rallyes (Birkental, Seeufer, Ackersprint), vorerst mit dem Falken, die Werkstatt als einfache Liste. Danach prüfen, ob es Spaß macht
 2. **Garage (gebaut):** Reparatur am Auto, Tuning, Optik, Startauto, Reifenwahl, Probefahrt, Podest, Zeitung, alle sieben Rallyes der Heimat. Der Heimatpokal öffnet nach drei Podestplätzen; Schlossberg und Heimatring sind eigens entworfen
-3. **Regionen und Wüste:** Küste (gebaut), Gebirge (gebaut), Norden (gebaut), Wüstenlandschaft; neue Strecken auch in der Zeitjagd (offen)
+3. **Regionen und Wüste:** Küste (gebaut), Gebirge (gebaut), Norden (gebaut), Wüste (gebaut); neue Strecken auch in der Zeitjagd (offen)
    - **Küste**, ab Ruf 2: Kap Finster (Klippe, Seitenwind), Klippenweg (Kehren am Abgrund), Hafennacht (nasses Pflaster im Dunkeln), Teufelsmoor (Bohlen, Matsch, Nebel), Strandlauf (Sand, Damm), Dünenjagd (Sand, Sprünge) und das Finale Küstenpokal mit dem Damm bei Flut und zwei Runden im Hafen
    - Neue Untergründe: Sand (weich, bremst), Kopfsteinpflaster (trocken griffig, nass glatt), Holzbohlen (nass sehr glatt)
    - Wer ins Meer fällt, wird nach einem Moment zurückgesetzt und bekommt 5 s Strafe. Am Damm schlagen an festen Stellen Wellen über die Straße, dort sind die Reifen danach nass
@@ -259,9 +258,14 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
    - **Norden**, ab Ruf 4 (Karte: Seenplatte, Skizzen in `docs/bilder/karriere/norden/`): Eisangler (zum Einfahren), Polarlicht (alles bei Nacht), Eissee (blankes Eis und Gletscher), Schneesturm (Schneewände und Vulkan) und das Finale Nordpokal mit sechs Etappen, darunter die Eisrunde (zwei Runden auf dem See unter dem Polarlicht) und Feuer und Eis (See, Schneewände, Lavafeld)
    - Neue Untergründe: blankes Eis (ohne Spikes sehr glatt, mit Spikes fast wie Schnee) und Lava-Asche (wie feiner Schotter, dort greifen Spikes schlecht). So bleibt die Reifenwahl eine Entscheidung. Neben der Straße liegt Tiefschnee
    - Preise 17.000 bis 38.000, die Schnellsten fahren Falken
-4. **Finale:** Wüstenauto und Wüstenmarathon
+   - **Wüste**, ab Ruf 5 (Karte: Große Durchquerung, Skizzen in `docs/bilder/karriere/wueste/`): Oasentour (Palmen und Lehmdörfer, zum Einfahren), Roter Fels (Schluchten und Felsbögen), Salzsee (Vollgas), Sandsturm (Dünen und die versunkene Stadt mit Sphinx) und das Finale Wüstenmarathon mit acht Etappen
+   - Neue Untergründe: Piste (fester Sand, wie Schotter), Fels (griffig, dort lohnen sich Asphaltreifen), Salz (glatt und schnell) und Tiefsand neben der Straße (bremst stark, am besten mit Matschreifen)
+   - **Freie Fahrt** (vorletzte Etappe des Marathons, 9 km): keine Straße, acht Wegpunkte der Reihe nach, ein Kompass im HUD zeigt Richtung und Entfernung. Der feste Sand macht zwischen den Dünen Bögen; geradeaus über die Kämme ist es kürzer und zwei bis drei Sekunden schneller, wenn man es sauber trifft, sonst kippt man um. Das Ziel zählt erst mit allen Wegpunkten. Zurücksetzen bringt an die Stelle von vor zwei Sekunden
+   - **Nacht und Sturm** (letzte Etappe): Start im Dunkeln unter Sternen, nach zwei Dritteln geht die Sonne auf und der Sandsturm kommt
+   - Preise 24.000 bis 60.000, der Rivale fährt einen schwarzen Skorpion
+4. **Finale (gebaut):** Skorpion und Wüstenmarathon
 
-**Größte Risiken:** Das Gelände ist bisher um eine feste Straße gebaut, offene Wüste braucht neue Technik. Jedes neue Auto braucht eigenen Feinschliff am Fahrverhalten. Der Generator kennt bisher nur Wald, See und Berge. Neue Zeitjagd-Strecken muss auch der Server der Bestenliste kennen.
+**Größte Risiken:** Jedes neue Auto braucht eigenen Feinschliff am Fahrverhalten, und ob Gegnerzeiten und Preise passen, zeigen erst Playtests. Neue Zeitjagd-Strecken muss auch der Server der Bestenliste kennen.
 
 **Bewusst nicht dabei:** Mitarbeiter verwalten, Funkgespräche, herumlaufende Figuren, Online-Karriere
 
@@ -410,7 +414,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Höhe der Zeitstrafe beim Zurücksetzen
 - Woher die Eurobeat-Stücke kommen (selbst produzieren, beauftragen, lizenzfrei)
 - Beifahrer-Stimme: selbst eingesprochen oder beauftragt?
-- Karriere: endgültiger Name fürs Startauto (bisher Wiesel), Name fürs Wüstenauto; wo Elch und Kranich hineinpassen; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
+- Karriere: endgültiger Name fürs Startauto (bisher Wiesel); wo Elch und Kranich hineinpassen; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
 
 ## 14. Entscheidungsprotokoll
 
@@ -431,7 +435,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - HUD mit Rundinstrumenten und blauer Turbo-Nadel (statt Digitalcockpit); Beifahrer nur als farbige Symbole ohne Schild, kein Beige
 - Strecken in mehreren Zuständen (Winter, Sommer, Regen); Daily mit täglich erzeugter Strecke
 - Karriere mit Ruf, Geld, Tuning und Optik, von lokalen Rallyes bis zur Wüste. Geld ist spürbar, aber ohne Pleite dank Leihwagen; Etappen etwa 5 km; viele Rallyes je Ruf-Level; Oberfläche wie in 5.4
-- Autos der Karriere: Wiesel, Dachs, Luchs, Falke als Spitze, danach das Wüstenauto; Elch (Rallye-Kombi) und Kranich vorgemerkt
+- Autos der Karriere: Wiesel, Dachs, Luchs, Falke als Spitze, danach der Skorpion für die Wüste; Elch (Rallye-Kombi) und Kranich vorgemerkt
 - Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
 
 **Vorschläge des Designers (änderbar)**

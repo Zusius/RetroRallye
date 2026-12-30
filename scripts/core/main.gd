@@ -14,6 +14,8 @@ extends Node
 
 const CODRIVER_SCENE := "res://scenes/codriver/codriver.tscn"
 const GATE_RUNUP := 38.0               ## so weit vor einem verpassten Tor geht es weiter (m)
+## Bei diesem Wetter brennt das Licht; nasser Asphalt schluckt viel davon, Schnee und Sandsturm werfen es zurück
+const LIGHTS := {"regen": 1.9, "nebel": 1.9, "nacht": 1.9, "sturm": 1.0, "polar": 1.0, "wehen": 1.0, "sandsturm": 1.0, "sternnacht": 1.4, "nachtsturm": 1.4}
 const Checkpoints := preload("res://scripts/core/checkpoints.gd")
 const GHOST_SCENE := "res://scenes/ghost/ghost_system.tscn"
 const CAR_AUDIO_SCENE := "res://scenes/audio/car_audio.tscn"
@@ -61,6 +63,7 @@ var checkpoints: Checkpoints           ## Fahnentore an den Kehren
 var last_valid_dist: float = -1.0
 var sunk_t := 0.0                  ## Restzeit der Meldung im HUD
 var _in_sea := 0.0
+var _trail: Array[Transform3D] = []   ## freie Fahrt: die letzten sicheren Stellen, älteste zuerst
 
 var _hold_time := 0.0
 var _hold_active := false
@@ -84,7 +87,7 @@ func _ready() -> void:
 	haptics.name = "Haptics"
 	add_child(haptics)
 	_add_optional_scene(CODRIVER_SCENE, "CoDriver")
-	if (Stages.condition in Stages.HARD or Stages.condition in ["nacht", "polar", "wehen"]) and has_node("CoDriver"):
+	if (Stages.condition in Stages.HARD or Stages.condition in ["nacht", "polar", "wehen", "sandsturm", "nachtsturm"]) and has_node("CoDriver"):
 		# Wenig Sicht: Kurven früher ansagen
 		var cd := get_node("CoDriver")
 		cd.lead_time *= 1.35
@@ -95,8 +98,7 @@ func _ready() -> void:
 		var splash: Node3D = preload("res://scripts/car/splash.gd").new()
 		splash.name = "Splash"
 		_car().add_child(splash)
-		_car().set_lights(Stages.condition in ["regen", "nebel", "sturm", "nacht", "polar", "wehen"],
-			1.0 if Stages.condition in ["sturm", "polar", "wehen"] else 1.9)   # nasser Asphalt schluckt Licht
+		_car().set_lights(LIGHTS.has(Stages.condition), LIGHTS.get(Stages.condition, 1.0))
 	if _car() and Rally.career and Rally.driving:
 		_car().set_kit(Career.event_kit())
 	checkpoints = Checkpoints.new()
@@ -220,6 +222,7 @@ func restart_stage() -> void:
 		_service_park().set_working(false)
 	get_tree().call_group("chase_camera", "snap")
 	last_valid_dist = _dist_of(spawn.global_position)
+	_trail.clear()
 	_sample_accum = 0.0
 
 
@@ -711,6 +714,8 @@ func _track_reset_transform() -> Variant:
 	var t := _track()
 	if t == null or last_valid_dist < 0.0:
 		return null
+	if not _trail.is_empty():
+		return _free_spot(t)
 	var d := maxf(last_valid_dist - reset_back_distance, 0.0)
 	if t.service_park:
 		d = minf(d, float(t.def.service_at) - 25.0)   # an der Box vorbei: noch mal davor
@@ -718,6 +723,30 @@ func _track_reset_transform() -> Variant:
 	xf.basis = xf.basis.orthonormalized()
 	xf.origin += xf.basis.y * reset_height
 	return _settled(xf)
+
+
+## Freie Fahrt: zurück an die Stelle von vor zwei Sekunden, Nase zum nächsten Wegpunkt
+func _free_spot(t: Node3D) -> Transform3D:
+	var at: Vector3 = _trail[0].origin
+	_trail = [_trail[0]]
+	var hit := _car().get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 25.0, at - Vector3.UP * 25.0, 1, [_car().get_rid()]))
+	var up: Vector3 = hit.normal if not hit.is_empty() else Vector3.UP
+	if not hit.is_empty():
+		at = hit.position
+	var to: Vector3 = t.to_global(checkpoints.goal()) - at
+	to = (to - up * to.dot(up)).normalized()
+	if not to.is_finite() or to.length() < 0.5:
+		to = -_trail[0].basis.z
+	return _settled(Transform3D(Basis.looking_at(to, up), at + up * reset_height))
+
+
+## Merkt sich die letzten Stellen, an denen das Auto sicher stand oder fuhr (alle 0,25 s eine)
+func _sample_free(car: RigidBody3D, t: Node3D) -> void:
+	if car.linear_velocity.length() < 2.0 or car.global_basis.y.y < 0.82 or t.sunk(car.global_position):
+		return
+	_trail.append(car.global_transform)
+	if _trail.size() > 8:
+		_trail.pop_front()
 
 
 ## Merkt sich die Lauflaenge, wenn das Auto auf der Fahrbahn ist, Bodenkontakt
@@ -728,6 +757,9 @@ func _sample_track_position() -> void:
 	if car == null or t == null:
 		return
 	if "is_grounded" in car and not bool(car.get("is_grounded")):
+		return
+	if t.def.has("free") and checkpoints.is_open():
+		_sample_free(car, t)
 		return
 	var pos := car.global_position
 	var d := float(t.project_distance(pos))

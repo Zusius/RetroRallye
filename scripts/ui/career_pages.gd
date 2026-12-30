@@ -32,6 +32,8 @@ const REGION_PINS := [[
 	["PASSJAGD", "passjagd"], ["GIPFELPOKAL", "gipfelpokal"],
 ], [
 	["POLARLICHT", "polarlicht"], ["EISANGLER", "eisangler"], ["EISSEE", "eissee"], ["SCHNEESTURM", "schneesturm"], ["NORDPOKAL", "nordpokal"],
+], [
+	["ROTER FELS", "roterfels"], ["OASENTOUR", "oasentour"], ["SALZSEE", "salzsee"], ["SANDSTURM", "sandsturm"], ["WÜSTENMARATHON", "wuestenmarathon"],
 ]]
 ## Dieselbe Reihenfolge, am Ende die Garage
 const REGION_PLACES: Array = [
@@ -39,8 +41,9 @@ const REGION_PLACES: Array = [
 	[Vector2i(78, 152), Vector2i(138, 104), Vector2i(212, 58), Vector2i(254, 112), Vector2i(340, 110), Vector2i(406, 152), Vector2i(72, 196), Vector2i(352, 64)],
 	[Vector2i(82, 148), Vector2i(152, 102), Vector2i(292, 126), Vector2i(402, 142), Vector2i(364, 66), Vector2i(232, 90), Vector2i(214, 172)],
 	[Vector2i(78, 134), Vector2i(196, 80), Vector2i(292, 116), Vector2i(392, 122), Vector2i(262, 162), Vector2i(338, 184)],
+	[Vector2i(80, 132), Vector2i(200, 178), Vector2i(326, 92), Vector2i(404, 164), Vector2i(262, 108), Vector2i(284, 164)],
 ]
-const MAPS := ["home", "coast", "alps", "north"]
+const MAPS := ["home", "coast", "alps", "north", "desert"]
 
 var menu: Node                       ## main_menu.gd
 var rally := "ackersprint"           ## auf der Karte gewählt

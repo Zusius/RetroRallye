@@ -1,5 +1,5 @@
 extends Node
-## Die Karten der Karriere als kleines 3D-Modell: Weltkarte und je eine Karte für Heimat, Küste, Gebirge und Norden.
+## Die Karten der Karriere als kleines 3D-Modell: Weltkarte und je eine Karte für Heimat, Küste, Gebirge, Norden und Wüste.
 ## Höhen, Farben und Bäume rechnet Land einmal im Hintergrund aus (prepare()), das Modell wird
 ## daraus gebaut und einmal in einen SubViewport gezeichnet. spots() sagt, wo ein Ort im Bild liegt.
 
@@ -11,6 +11,7 @@ const VIEW := {
 	"home": {"tall": 50.0, "eye": Vector3(240, 420, 480), "aim": Vector3(240, 0, 137), "fov": 25.5},
 	"coast": {"tall": 48.0, "eye": Vector3(240, 420, 512), "aim": Vector3(240, 0, 169), "fov": 24.5},   # weiter vorn: oben kein Kartenrand
 	"north": {"tall": 46.0, "eye": Vector3(240, 420, 516), "aim": Vector3(240, 0, 175), "fov": 23.6},
+	"desert": {"tall": 54.0, "eye": Vector3(240, 420, 512), "aim": Vector3(240, 0, 171), "fov": 24.0},
 	"alps": {"tall": 66.0, "eye": Vector3(240, 420, 512), "aim": Vector3(240, 0, 169), "fov": 24.5},
 }
 const TOWNS := {
@@ -36,7 +37,7 @@ var _views := {}                     ## Name -> SubViewport
 ## Rechnet alle Karten im Hintergrund; mehrfach aufrufen schadet nicht.
 static func prepare() -> void:
 	if _task < 0 and _lands.is_empty():
-		_lands = {"world": Land.new("world"), "home": Land.new("home"), "coast": Land.new("coast"), "alps": Land.new("alps"), "north": Land.new("north")}
+		_lands = {"world": Land.new("world"), "home": Land.new("home"), "coast": Land.new("coast"), "alps": Land.new("alps"), "north": Land.new("north"), "desert": Land.new("desert")}
 		_task = WorkerThreadPool.add_task(func() -> void:
 			for l: Land in _lands.values():
 				l.make(), false, "Karrierekarten")
@@ -113,6 +114,8 @@ func _model(l: Land) -> SubViewport:
 		_alps_marks(vp, l)
 	elif l.key == "north":
 		_north_marks(vp, l)
+	elif l.key == "desert":
+		_desert_marks(vp, l)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -58, 0)
 	sun.light_energy = 1.25
@@ -176,6 +179,27 @@ func _north_marks(vp: SubViewport, l: Land) -> void:
 	for q: Array in SPRINGS:
 		for i in 3:
 			_puff(vp, l.ground(q[0], q[1]) + Vector3(i * 1.8, 2.0 + i * 3.0, 0.0), 1.3 + i * 0.5, Color("eef5fa"))
+
+
+## Biwak an der Strecke des Marathons, eine Karawane und die Pyramiden
+func _desert_marks(vp: SubViewport, l: Land) -> void:
+	for q in 5:
+		var tent := PrismMesh.new()
+		tent.size = Vector3(6, 4.5, 6)
+		_mesh(vp, tent, _mat([Color("f4f5f7"), Color("e8291c"), Color("ffc81e"), Color("2f6fa8")][q % 4]), l.ground(228 + q * 8, 132 + (q % 2) * 6) + Vector3.UP * 2.0)
+	for q in 5:
+		var g := l.ground(322 + q * 9, 200 + (q % 2) * 2)
+		for e: Array in [[Vector3(3.4, 2.2, 1.6), Vector3(0, 2.6, 0), Color("8a5a34")], [Vector3(1.0, 2.6, 1.0), Vector3(2.0, 4.2, 0), Color("8a5a34")], [Vector3(1.6, 1.4, 1.8), Vector3(0, 4.2, 0), [Color("e8291c"), Color("2f6fa8"), Color("ffc81e")][q % 3]]]:
+			var box := BoxMesh.new()
+			box.size = e[0]
+			_mesh(vp, box, _mat(e[2]), g + e[1])
+	for e: Array in [[128, 208, 19.0], [152, 216, 14.0], [108, 218, 10.0]]:
+		var stone := CylinderMesh.new()
+		stone.bottom_radius = e[2]
+		stone.top_radius = 0.0
+		stone.height = float(e[2]) * 1.1
+		stone.radial_segments = 4
+		_mesh(vp, stone, _mat(Color("f4dcae")), l.ground(e[0], e[1]) + Vector3.UP * float(e[2]) * 0.5)
 
 
 static func _puff(vp: SubViewport, at: Vector3, r: float, c: Color) -> void:
@@ -292,6 +316,10 @@ class Land:
 			[[24, 150], [78, 134], [120, 104], [150, 98], [196, 80], [250, 88], [292, 116], [340, 124], [392, 122], [456, 138]],
 			[[78, 134], [130, 160], [190, 174], [262, 162], [300, 140], [292, 116]], [[250, 88], [330, 68], [392, 78], [392, 122]], [[196, 80], [206, 40], [220, 10]], [[262, 162], [330, 186], [420, 180]],
 		],
+		"desert": [
+			[[20, 146], [80, 132], [140, 100], [206, 88], [262, 108], [326, 92], [392, 104], [460, 90]],
+			[[80, 132], [124, 166], [200, 178], [270, 162], [336, 176], [404, 164], [392, 104]], [[262, 108], [270, 162]], [[140, 100], [122, 54], [136, 10]],
+		],
 		"home": [
 			[[62, 100], [146, 78], [240, 80], [330, 78], [404, 84]],
 			[[404, 84], [418, 130], [398, 166], [350, 178], [236, 166], [112, 168], [58, 140], [62, 100]],
@@ -299,6 +327,7 @@ class Land:
 		],
 	}
 	const RIVERS := {
+		"desert": [],
 		"north": [],
 		"world": [[[238, 92], [196, 118], [176, 150], [168, 206]], [[262, 92], [292, 140], [282, 178]], [[110, 110], [70, 140], [20, 170]]],
 		"coast": [[[196, 14], [208, 60], [262, 108], [262, 160]], [[96, 30], [112, 84], [66, 118]], [[420, 20], [404, 78], [366, 120]]],
@@ -331,7 +360,7 @@ class Land:
 		_tall = VIEW[k].tall
 
 	func make() -> void:
-		_coast = _noise({"world": 5, "home": 21, "coast": 71, "alps": 93, "north": 14}[key], 0.018, 4)
+		_coast = _noise({"world": 5, "home": 21, "coast": 71, "alps": 93, "north": 14, "desert": 65}[key], 0.018, 4)
 		_hill = _noise(8, 0.02, 4)
 		_ridge = _noise(11, 0.022 if _world else 0.016, 4)
 		_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
@@ -352,6 +381,8 @@ class Land:
 			[_build_roads(1.5 if _world else 2.4, 0.5), Color("35352f")],
 			[_build_roads(0.75 if _world else 1.3, 0.9), Color("ece6d6")],
 		]
+		if key == "desert":
+			road_meshes = [[_build_roads(2.6, 0.5), Color("4a2a18")], [_build_roads(1.4, 0.9), Color("fff4dc")]]
 		if key == "north":   # auf Schnee sieht man nur kräftige Farben
 			road_meshes = [[_build_roads(2.6, 0.5), Color("3c4450")], [_build_roads(1.4, 0.9), Color("ffd23c")]]
 
@@ -361,6 +392,7 @@ class Land:
 			"home": return _home_height(x, y)
 			"alps": return _alps_height(x, y)
 			"north": return _north_height(x, y)
+			"desert": return _desert_height(x, y)
 		return _coast_height(x, y)
 
 	## Punkt auf dem Boden im Modell
@@ -563,6 +595,8 @@ class Land:
 			return _alps_color(x, y, v, n, dither)
 		if key == "north":
 			return _north_color(x, y, v, n, dither)
+		if key == "desert":
+			return _desert_color(x, y, v, n, dither)
 		if r == 4:   # Wüste mit Dünen
 			if v < 0.055:
 				return Color("eac684")
@@ -637,6 +671,56 @@ class Land:
 			return _pick(["545b68", "687080", "808897", "a4adba"], n * 0.8 + dither * 0.4)
 		return _pick(["bccbd9", "cddae5", "dde7ef", "edf3f8"], n * 0.9 + dither * 0.25 + 0.05)
 
+	const OASES := [[204, 180, 16, 10], [404, 168, 11, 7]]
+	const SALT := [[332, 134, 58, 19]]
+	const MESAS := [[58, 74, 30], [104, 90, 17], [64, 186, 24], [170, 52, 22], [36, 122, 15], [150, 134, 13], [250, 40, 16]]
+
+	static func _spot(list: Array, x: int, y: int) -> float:
+		var best := 9.0
+		for c: Array in list:
+			best = minf(best, Vector2((x - c[0]) / float(c[2]), (y - c[1]) / float(c[3])).length())
+		return best
+
+	func salt_at(x: int, y: int) -> float:
+		return _spot(SALT, x, y) + _coast.get_noise_2d(x * 1.4, y * 1.4) * 0.4
+
+	func oasis_at(x: int, y: int) -> float:
+		return _spot(OASES, x, y) + _fine.get_noise_2d(x * 1.6, y * 1.6) * 0.35
+
+	## 0..1: wie sehr hier Dünen liegen; links ist Fels, rechts das Sandmeer
+	func dune_at(x: int, y: int) -> float:
+		return smoothstep(210, 290, x + _coast.get_noise_2d(x, y) * 60.0)
+
+	func _desert_height(x: int, y: int) -> float:
+		var n := _coast.get_noise_2d(x, y)
+		var f := _fine.get_noise_2d(x * 1.3, y * 1.3)
+		var v := 0.07 + maxf(0.0, _hill.get_noise_2d(x, y)) * 0.10 + maxf(0.0, f) * 0.02
+		var saw := fposmod(((x * 0.42 + y * 1.05) * 0.135 + n * 4.2 + f * 0.35) / TAU, 1.0)
+		v += dune_at(x, y) * (0.17 + 0.14 * n) * (smoothstep(0.0, 0.72, saw) * (1.0 - smoothstep(0.72, 1.0, saw)))
+		v += pow(_ridge.get_noise_2d(x, y) * 0.5 + 0.5, 1.6) * 0.42 * smoothstep(46, 0, y)
+		for c: Array in MESAS:   # Tafelberge mit Stufen
+			var d := Vector2(x - c[0], (y - c[1]) * 1.35).length() / float(c[2]) + n * 0.7 + f * 0.25
+			var top := 0.34 + 0.20 * fposmod(c[0] * 0.37, 1.0)
+			v = maxf(v, 0.10 + top * (0.45 * (1.0 - smoothstep(0.92, 1.05, d)) + 0.55 * (1.0 - smoothstep(0.62, 0.74, d))))
+		v = lerpf(0.05, v, smoothstep(1.0, 1.35, salt_at(x, y)))
+		return lerpf(0.05, v, smoothstep(0.7, 1.3, oasis_at(x, y)))
+
+	func _desert_color(x: int, y: int, v: float, n: float, dither: float) -> Color:
+		var steep := absf(_at(x, y + 2) - _at(x, y - 2)) + absf(_at(x + 2, y) - _at(x - 2, y))
+		var o := oasis_at(x, y)
+		if o < 0.34:
+			return Color("3f9db8")
+		if o < 1.0:
+			return _pick(["3f7a34", "549046", "6aa552"], n + dither * 0.3)
+		if salt_at(x, y) < 1.02:   # Salz mit Rissen
+			return Color("c9b8b0") if absf(_hill.get_noise_2d(x * 3.4, y * 3.4)) < 0.028 else _pick(["e8e2de", "f2eeea", "faf8f5"], n + dither * 0.3)
+		var rock := 0.0
+		for c: Array in MESAS:
+			rock = maxf(rock, 1.0 - smoothstep(0.9, 1.3, Vector2(x - c[0], (y - c[1]) * 1.35).length() / float(c[2]) + _coast.get_noise_2d(x, y) * 0.7))
+		if rock > 0.35 or steep > 0.17 and dune_at(x, y) < 0.5 or steep > 0.34:
+			return _pick(["8a3f22", "a3512c", "bc6636", "cf7c46", "9a4a28"], fposmod(v * 13.0 + n * 0.5, 1.0) * 0.9 + dither * 0.2)
+		return _pick(["b8702e", "cc8438", "dc9a4a", "e8ae5e", "f2c47a"], n * 0.25 + dither * 0.2 + clampf((_at(x + 2, y + 3) - _at(x - 2, y - 3)) * -5.0 + 0.45, 0.0, 0.75))
+
 	func _coast_color(x: int, y: int, v: float, n: float, dither: float) -> Color:
 		if bog_at(x, y) < 0.95:
 			return _pick(["4f5a34", "5f6638", "74703e", "6a5a3a"], n + dither * 0.3)
@@ -700,6 +784,11 @@ class Land:
 				if _fine.get_noise_2d(x * 1.1 + 40.0, y * 1.1) < [0.02, 0.10, -0.06, 0.06][r] - (0.0 if _world else 0.06):
 					continue
 				if key == "home" and Vector2((x - 240) / 74.0, (y - 166) / 40.0).length() < 1.0 and keep < 0.93:
+					continue
+				if key == "desert":   # Palmen an den Oasen, sonst ein paar dürre Büsche
+					var o := oasis_at(x, y)
+					if o < 1.25 and o > 0.4 or keep < 0.05 and salt_at(x, y) > 1.2 and v < 0.2:
+						trees.append({"x": x, "y": y, "leafy": o < 1.25, "size": 1.0 if o < 1.25 else 0.55, "color": Color("3f8a34").lightened(roll * 0.15) if o < 1.25 else Color("8a7a40")})
 					continue
 				if key == "north":
 					if lake_at(x, y) > 1.15 and ice_at(x, y) < -0.1 and fire_at(x, y) > 1.05 and keep < 0.95:

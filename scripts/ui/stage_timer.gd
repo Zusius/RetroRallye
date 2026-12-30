@@ -42,6 +42,8 @@ var ticks: int = 0
 var penalty_ticks: int = 0
 ## Beste GESAMTZEIT (inkl. Strafen) der Sitzung in Ticks, -1 = noch keine.
 var best_ticks: int = -1
+## Freie Fahrt: Es fehlen noch Wegpunkte, die Ziellinie zählt nicht (setzt checkpoints.gd).
+var locked := false
 ## Delta des letzten Ziellaufs zur damals gueltigen Bestzeit (Ticks).
 var last_delta_ticks: int = 0
 var last_had_previous_best: bool = false
@@ -174,7 +176,7 @@ func _on_start_entered(body: Node) -> void:
 func _on_finish_entered(body: Node) -> void:
 	if not body.is_in_group("player_car"):
 		return
-	if state != State.RUNNING:
+	if state != State.RUNNING or locked:
 		return
 	var total := total_ticks()
 	last_had_previous_best = best_ticks >= 0

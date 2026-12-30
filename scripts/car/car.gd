@@ -205,6 +205,11 @@ var assists_used := Vector2.ZERO
 	# Norden. Blankes Eis ist nur mit Spikes gut zu fahren, dann fast wie Schnee. Lava-Asche rollt wie feiner Schotter.
 	"ice": {"grip": 0.80, "brake": 0.95, "peak_slip": 6.0, "peak_slip_rear": 5.0, "tail": 0.90, "tail_rear": 0.82, "rolling": 0.010, "drag": 0.0},
 	"ash": {"grip": 1.22, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.90, "rolling": 0.022, "drag": 0.001, "power_slide": 0.32},
+	# Wüste. Piste ist festgefahrener Sand, Salz glatt und schnell; im Tiefsand gräbt sich das Auto ein.
+	"piste": {"grip": 1.24, "peak_slip": 7.0, "peak_slip_rear": 6.5, "tail": 0.89, "rolling": 0.018, "drag": 0.0005, "power_slide": 0.32},
+	"fels": {"grip": 1.36, "peak_slip": 6.0, "peak_slip_rear": 5.5, "tail": 0.87, "rolling": 0.016, "drag": 0.0, "power_slide": 0.32},
+	"salz": {"grip": 1.20, "peak_slip": 6.5, "peak_slip_rear": 6.0, "tail": 0.88, "rolling": 0.011, "drag": 0.0, "power_slide": 0.32},
+	"tiefsand": {"grip": 0.96, "peak_slip": 9.0, "peak_slip_rear": 8.5, "tail": 0.93, "rolling": 0.05, "drag": 0.0045, "power_slide": 0.28},
 }
 
 @export_group("Lenkung")

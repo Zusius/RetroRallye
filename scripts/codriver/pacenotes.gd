@@ -167,6 +167,9 @@ static func generate(track: Node) -> Array[Dictionary]:
 			})
 	notes.sort_custom(func(x, y): return float(x.entry) < float(y.entry))
 
+	if track.def.has("free"):   # keine Straße, keine Kurven: der Kompass im HUD zeigt den Weg
+		notes.clear()
+
 	# --- Ziel ---
 	var fin: float = track.finish_dist
 	var kept: Array[Dictionary] = []

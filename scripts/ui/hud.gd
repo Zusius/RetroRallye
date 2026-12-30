@@ -248,7 +248,36 @@ func _paint(p: PixelCanvas) -> void:
 		_paint_boost(p)
 	_paint_rpm(p)
 	_paint_damage(p)
+	if timer.state != StageTimer.State.FINISHED and is_instance_valid(_main) and _main.checkpoints and _main.checkpoints.is_open():
+		_paint_compass(p)
 	_paint_center(p)
+
+
+## Freie Fahrt: Pfeil zum nächsten Wegpunkt, dahin zeigt er aus Sicht der Kamera, und wie weit es noch ist
+func _paint_compass(p: PixelCanvas) -> void:
+	if not is_instance_valid(_car):
+		return
+	var points: Node = _main.checkpoints
+	var to: Vector3 = _track.to_global(points.goal()) - _car.global_position
+	var ahead := -_car.global_basis.z
+	var cam := _car.get_viewport().get_camera_3d()
+	if cam:
+		ahead = -cam.global_basis.z
+	var turn := wrapf(atan2(to.x, -to.z) - atan2(ahead.x, -ahead.z), -PI, PI)
+	var last: bool = points.next >= _track.gates.size()
+	var c := p.GREEN if points.got_t > 0.0 and fmod(points.got_t, 0.3) > 0.12 else p.YELLOW
+	var at := Vector2(240, 30)
+	p.box(at.x - 62, at.y - 25, 124, 50, p.INK)
+	p.box(at.x - 60, at.y - 23, 120, 46, Color(0.16, 0.17, 0.21))
+	var mid := at + Vector2(-37, 0)
+	var f := Vector2(sin(turn), -cos(turn))
+	var r := Vector2(-f.y, f.x)
+	for e: Array in [[p.INK, 2.0], [c, 0.0]]:
+		var g: float = e[1]
+		p.g.draw_colored_polygon(PackedVector2Array([mid + f * (17.0 + g), mid - f * (11.0 + g * 0.5) + r * (11.0 + g), mid - f * 5.0, mid - f * (11.0 + g * 0.5) - r * (11.0 + g)]), e[0])
+	var m := Vector2(to.x, to.z).length()
+	p.text("ZIEL" if last else "WP %d/%d" % [points.next + 1, _track.gates.size()], int(at.x) + 19, int(at.y) - 17, 2, c, false, 1)
+	p.text("%d M" % (roundi(m / 10.0) * 10 if m > 100.0 else roundi(m)), int(at.x) + 19, int(at.y) + 4, 2, p.WHITE, false, 1)
 
 
 ## Hinter dem Ziel weiter ins Teamzelt: wohin und wie weit noch
@@ -457,6 +486,11 @@ func _paint_center(p: PixelCanvas) -> void:
 	elif is_instance_valid(_main) and _main.checkpoints and _main.checkpoints.missed_t > 0.0:
 		p.text("TOR VERPASST!", 240, 74, 2, p.RED, true, 1)
 		p.text("DURCH DIE FAHNEN FAHREN", 240, 93, 1, p.WHITE, true, 1)
+	elif is_instance_valid(_main) and _main.checkpoints and _main.checkpoints.got_t > 0.0:
+		p.text("WEGPUNKT %d" % _main.checkpoints.next, 240, 74, 2, p.GREEN, true, 1)
+	elif is_instance_valid(_main) and _main.checkpoints and _main.checkpoints.is_open() and timer.locked and _main.checkpoints.goal().distance_to(_track.to_local(_car.global_position)) > 60.0 \
+			and _track.to_local(_car.global_position).distance_to(_track.transform_at(_track.finish_dist).origin) < 45.0:
+		p.text("ERST WEGPUNKT %d" % (_main.checkpoints.next + 1), 240, 74, 2, p.RED, true, 1)
 	elif is_instance_valid(_main) and "sunk_t" in _main and _main.sunk_t > 0.0:
 		p.text(_track.fall_text(), 240, 74, 2, p.RED, true, 1)
 	elif timer.state == StageTimer.State.READY and Rally.testing:

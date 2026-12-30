@@ -47,18 +47,18 @@ const PARTS := {
 const TIRES := {
 	"schotter": {"title": "SCHOTTER", "text": "KANN ALLES EIN BISSCHEN",
 		"grip": {"gravel": 1.03, "gravel_wet": 1.02, "mud": 0.97, "mud_wet": 0.96, "asphalt": 0.97, "asphalt_wet": 0.97,
-			"cobble": 0.97, "cobble_wet": 0.97, "planks": 0.98, "planks_wet": 0.98, "ash": 1.03}},
-	"matsch": {"title": "MATSCH", "text": "GROBE STOLLEN FÜR MATSCH UND NÄSSE",
+			"cobble": 0.97, "cobble_wet": 0.97, "planks": 0.98, "planks_wet": 0.98, "ash": 1.03, "piste": 1.04, "fels": 1.0, "salz": 1.0, "tiefsand": 0.98}},
+	"matsch": {"title": "MATSCH", "text": "GROBE STOLLEN FÜR MATSCH, NÄSSE UND SAND",
 		"grip": {"gravel": 0.96, "gravel_wet": 1.0, "mud": 1.09, "mud_wet": 1.12, "asphalt": 0.91, "asphalt_wet": 0.95,
-			"gravel_snow": 1.03, "mud_snow": 1.06, "sand": 1.05, "sand_wet": 1.05, "cobble": 0.92, "cobble_wet": 0.95, "planks": 0.95, "planks_wet": 1.0, "ash": 1.04}},
+			"gravel_snow": 1.03, "mud_snow": 1.06, "sand": 1.05, "sand_wet": 1.05, "cobble": 0.92, "cobble_wet": 0.95, "planks": 0.95, "planks_wet": 1.0, "ash": 1.04, "piste": 1.01, "fels": 0.94, "salz": 0.94, "tiefsand": 1.10}},
 	"asphalt": {"title": "ASPHALT", "text": "KLEBT AUF DER STRASSE, SCHWIMMT IM MATSCH",
 		"grip": {"gravel": 0.93, "gravel_wet": 0.90, "mud": 0.82, "mud_wet": 0.78, "asphalt": 1.09, "asphalt_wet": 1.08,
 			"snow": 0.82, "snow_storm": 0.8, "snow_deep": 0.8, "gravel_snow": 0.85, "mud_snow": 0.8,
-			"sand": 0.86, "sand_wet": 0.86, "cobble": 1.07, "cobble_wet": 1.06, "planks": 1.03, "planks_wet": 1.01, "ice": 0.80, "ash": 0.90}},
+			"sand": 0.86, "sand_wet": 0.86, "cobble": 1.07, "cobble_wet": 1.06, "planks": 1.03, "planks_wet": 1.01, "ice": 0.80, "ash": 0.90, "piste": 0.93, "fels": 1.08, "salz": 1.08, "tiefsand": 0.80}},
 	"spikes": {"title": "SPIKES", "text": "NUR FÜR SCHNEE UND EIS",
 		"grip": {"gravel": 0.93, "gravel_wet": 0.95, "mud": 0.95, "mud_wet": 0.95, "asphalt": 0.84, "asphalt_wet": 0.86,
 			"snow": 1.16, "snow_storm": 1.18, "snow_deep": 1.12, "gravel_snow": 1.08, "mud_snow": 1.05,
-			"sand": 0.93, "sand_wet": 0.93, "cobble": 0.82, "cobble_wet": 0.84, "planks": 0.90, "planks_wet": 0.92, "ice": 1.32, "ash": 0.84}},
+			"sand": 0.93, "sand_wet": 0.93, "cobble": 0.82, "cobble_wet": 0.84, "planks": 0.90, "planks_wet": 0.92, "ice": 1.32, "ash": 0.84, "piste": 0.90, "fels": 0.80, "salz": 0.92, "tiefsand": 0.92}},
 }
 
 ## Werte, die mit dem Gewicht wachsen: So federt und bremst ein leichtes Auto wie ein schweres.
@@ -184,11 +184,11 @@ static func _skorpion(v: Dictionary) -> void:
 	v.landing_damage_speed += 3.0
 	v.engine_fragility = 0.75
 	v.engine_tone = 0.86
-	for s: String in ["sand", "sand_wet", "mud", "mud_wet"]:
+	for s: String in ["sand", "sand_wet", "tiefsand", "mud", "mud_wet"]:
 		v.surfaces[s].rolling = float(v.surfaces[s].rolling) * 0.55
 		v.surfaces[s].drag = float(v.surfaces[s].drag) * 0.4
 		v.surfaces[s].grip = float(v.surfaces[s].grip) * 1.04
-	for s: String in ["asphalt", "asphalt_wet", "cobble", "cobble_wet"]:   # grobe Stollen, hoher Schwerpunkt
+	for s: String in ["asphalt", "asphalt_wet", "cobble", "cobble_wet", "fels"]:   # grobe Stollen, hoher Schwerpunkt
 		v.surfaces[s].grip = float(v.surfaces[s].grip) * 0.95
 
 

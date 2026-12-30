@@ -9,6 +9,7 @@ const Daily := preload("res://scripts/track/daily.gd")
 const CoastStages := preload("res://scripts/track/coast_stages.gd")
 const AlpsStages := preload("res://scripts/track/alps_stages.gd")
 const NorthStages := preload("res://scripts/track/north_stages.gd")
+const DesertStages := preload("res://scripts/track/desert_stages.gd")
 
 const MIN_LENGTH := 4700.0
 const MAX_LENGTH := 5400.0
@@ -115,6 +116,39 @@ const LIST := {
 	"k_dampfquelle": {"title": "DAMPFQUELLE", "kind": "feuerland", "seed": 14},
 	"k_eisrunde": {"title": "EISRUNDE", "kind": "eisrunde", "seed": 1},
 	"k_feuereis": {"title": "FEUER UND EIS", "kind": "feuereis", "seed": 4},
+	# Wüste, siehe desert_stages.gd
+	"k_rotstein": {"title": "ROTSTEIN", "kind": "felsschlucht", "seed": 2},
+	"k_geierschlucht": {"title": "GEIERSCHLUCHT", "kind": "felsschlucht", "seed": 5},
+	"k_steinmeer": {"title": "STEINMEER", "kind": "karawane", "seed": 2},
+	"k_felsnadel": {"title": "FELSNADEL", "kind": "felsschlucht", "seed": 11},
+	"k_schlangenpass": {"title": "SCHLANGENPASS", "kind": "felsschlucht", "seed": 16},
+	"k_rotestor": {"title": "ROTES TOR", "kind": "felsschlucht", "seed": 19},
+	"k_palmengarten": {"title": "PALMENGARTEN", "kind": "palmenhain", "seed": 1},
+	"k_lehmgassen": {"title": "LEHMGASSEN", "kind": "palmenhain", "seed": 6},
+	"k_kamelpfad": {"title": "KAMELPFAD", "kind": "karawane", "seed": 9},
+	"k_brunnenweg": {"title": "BRUNNENWEG", "kind": "palmenhain", "seed": 12},
+	"k_nachtbasar": {"title": "NACHTBASAR", "kind": "palmenhain", "seed": 15},
+	"k_datteltal": {"title": "DATTELTAL", "kind": "karawane", "seed": 17},
+	"k_salzkruste": {"title": "SALZKRUSTE", "kind": "salzfahrt", "seed": 3},
+	"k_weissesmeer": {"title": "WEISSES MEER", "kind": "salzfahrt", "seed": 7},
+	"k_luftspiegel": {"title": "LUFTSPIEGEL", "kind": "salzfahrt", "seed": 12},
+	"k_horizont": {"title": "HORIZONT", "kind": "salzfahrt", "seed": 17},
+	"k_salzstrasse": {"title": "SALZSTRASSE", "kind": "karawane", "seed": 21},
+	"k_flirrgrund": {"title": "FLIRRGRUND", "kind": "salzfahrt", "seed": 21},
+	"k_gelbewand": {"title": "GELBE WAND", "kind": "duenenmeer", "seed": 3},
+	"k_sphinx": {"title": "SPHINX", "kind": "ruinenfeld", "seed": 3},
+	"k_sandteufel": {"title": "SANDTEUFEL", "kind": "duenenmeer", "seed": 8},
+	"k_saeulengang": {"title": "SÄULENGANG", "kind": "ruinenfeld", "seed": 10},
+	"k_duenenkamm": {"title": "DÜNENKAMM", "kind": "duenenmeer", "seed": 15},
+	"k_stadtimsand": {"title": "STADT IM SAND", "kind": "ruinenfeld", "seed": 20},
+	"k_aufbruch": {"title": "AUFBRUCH", "kind": "karawane", "seed": 11},
+	"k_rotewand": {"title": "ROTE WAND", "kind": "felsschlucht", "seed": 7},
+	"k_weisseebene": {"title": "WEISSE EBENE", "kind": "salzfahrt", "seed": 9},
+	"k_duenental": {"title": "DÜNENTAL", "kind": "duenenmeer", "seed": 18},
+	"k_oasennacht": {"title": "OASENNACHT", "kind": "palmenhain", "seed": 9},
+	"k_koenigsgrab": {"title": "KÖNIGSGRAB", "kind": "ruinenfeld", "seed": 5},
+	"k_durchquerung": {"title": "DURCHQUERUNG", "kind": "durchquerung", "seed": 1},
+	"k_wuestennacht": {"title": "NACHT UND STURM", "kind": "wuestennacht", "seed": 2},
 	"k_probe": {"title": "PROBEFAHRT", "kind": "probe", "seed": 8},
 }
 
@@ -144,6 +178,8 @@ static func make(kind: String, start: int) -> Dictionary:
 		return AlpsStages.make(kind, start)
 	if kind in NorthStages.KINDS:
 		return NorthStages.make(kind, start)
+	if kind in DesertStages.KINDS:
+		return DesertStages.make(kind, start)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(kind) + start
 	var g := _Long.new(r)

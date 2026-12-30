@@ -37,6 +37,9 @@ const HARD := ["nebel", "sturm"]
 const WET := ["regen", "nebel", "nacht"]
 ## Im Norden: "klar" = Sonne auf Schnee, "abend" = tiefe Sonne, "polar" = Nacht mit Polarlicht, "wehen" = Schneetreiben mit Böen
 const NORTH := ["klar", "abend", "polar", "wehen"]
+## In der Wüste: "hitze" = Mittagssonne, "abendrot" = tiefe Sonne, "sternnacht" = trockene Nacht, "sandsturm" = kaum Sicht und Böen,
+## "nachtsturm" = beginnt in der Nacht, dann geht im Sandsturm die Sonne auf (nur Finale)
+const DESERT := ["hitze", "abendrot", "sternnacht", "sandsturm", "nachtsturm"]
 
 const Daily := preload("res://scripts/track/daily.gd")
 const CareerStages := preload("res://scripts/track/career_stages.gd")

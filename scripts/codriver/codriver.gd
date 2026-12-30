@@ -95,6 +95,8 @@ func car_distance() -> float:
 ## Die nächsten count Noten vor dem Auto (inkl. verketteter), mit Distanz.
 func upcoming(count: int = 2) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if is_instance_valid(_track) and _track.def.has("free"):
+		return out   # dort steht der Kompass
 	for i in notes.size():
 		var nt := notes[i]
 		if float(nt.entry) < _car_d - 3.0:

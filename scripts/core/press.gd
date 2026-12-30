@@ -18,7 +18,9 @@ const DRIFT_TIME := 0.35
 const THINGS := {"Trees": "tree", "HayBales": "hay", "Guardrail": "rail", "Signs": "sign", "Masts": "sign", "Building": "house",
 	"Boulders": "rock", "Rocks": "rock", "Fence": "fence", "Crates": "crate", "Container": "box", "Crane": "sign", "Boat": "boat", "Hut": "hut",
 	"Tunnel": "tunnel", "Bridge": "fence", "Logs": "logs", "Mast": "sign",
-	"IceHut": "icehut", "SnowWall": "snow", "IceWall": "ice"}
+	"IceHut": "icehut", "SnowWall": "snow", "IceWall": "ice",
+	"Palm": "palm", "Tent": "tent", "Truck": "truck", "ClayHouse": "clay", "Stall": "stall", "Column": "ruin", "RuinWall": "ruin", "Sphinx": "sphinx",
+	"Plane": "plane", "Wreck": "wreck", "Pond": "pond", "Needle": "rock", "RockArch": "rock"}
 
 var _car: RigidBody3D
 var _track: Node3D

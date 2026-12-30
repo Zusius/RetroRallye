@@ -18,6 +18,9 @@ const CRASHES := {
 	"boat": ["%s WILL", "IN SEE STECHEN"], "hut": ["%s BUCHT", "STRANDHÜTTE"],
 	"tunnel": ["%s SUCHT", "DEN TUNNEL"], "logs": ["%s MACHT", "BRENNHOLZ"],
 	"icehut": ["%s GEHT", "EISANGELN"], "snow": ["%s BAUT", "SCHNEEMANN"], "ice": ["%s BRICHT", "DAS EIS"],
+	"palm": ["%s PFLÜCKT", "DATTELN"], "tent": ["%s ZELTET", "OHNE HERINGE"], "truck": ["%s PARKT", "IM LKW EIN"], "clay": ["%s WOHNT", "JETZT IM LEHM"],
+	"stall": ["%s KAUFT", "DEN MARKT LEER"], "ruin": ["%s MACHT", "RUINEN NEU"], "sphinx": ["%s STÖRT", "DIE SPHINX"], "plane": ["%s RAMMT", "EIN FLUGZEUG"],
+	"wreck": ["%s FINDET", "ERSATZTEILE"], "pond": ["%s GEHT", "BADEN"],
 }
 const HARD_CRASH := 11.0             ## m/s, ab da ist ein Einschlag eine Meldung wert
 const FAST_JUMP := 27.0              ## m/s beim Abheben

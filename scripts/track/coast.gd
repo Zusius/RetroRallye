@@ -277,6 +277,11 @@ func on_wall(_p: Vector2, _q: Dictionary) -> bool:
 	return false
 
 
+## Untergrund abseits der Straße, nur in der Wüste verschieden (Nummer in Desert.GROUND)
+func kind_at(_p: Vector2, _q: Dictionary) -> int:
+	return 0
+
+
 func under(_q: Dictionary, base: float) -> float:
 	return base
 

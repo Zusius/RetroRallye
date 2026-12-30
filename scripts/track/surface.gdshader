@@ -10,6 +10,7 @@ uniform bool road = false;
 uniform float snow_cover = 0.0;   // Schneesturm: so viel ist zusätzlich zugeweht
 uniform bool own_edge = false;    // Sand, Pflaster, Bohlen: keine Wiese am Fahrbahnrand
 uniform float tint_grain = 0.0;   // Küste: so körnig ist eingefärbter Boden
+uniform float strata = 0.0;     // Wüste: waagerechte Schichten in steilen Felswänden
 uniform float wet = 0.0;   // 1 = Regen: dunkler, glänzend, mit Pfützen auf der Fahrbahn
 uniform sampler2D tex_gravel : source_color, filter_nearest, repeat_enable;
 uniform sampler2D tex_mud : source_color, filter_nearest, repeat_enable;
@@ -23,9 +24,11 @@ uniform sampler2D splat : filter_linear, repeat_disable;
 uniform vec4 splat_rect;   // Ursprung, Größe
 
 varying vec3 pos;
+varying float steep;
 
 void vertex() {
 	pos = VERTEX;
+	steep = 1.0 - NORMAL.y;
 }
 
 float hash(vec2 p) {
@@ -80,6 +83,11 @@ void fragment() {
 		vec3 s = texture(splat, (pos.xz - splat_rect.xy) / splat_rect.zw).rgb;
 		c = ground(pos.xz, max(s.rg / max(s.b, 0.01), vec2(snow_cover * 1.1, 0.0)), mix(grain, patches, 0.45)) * UV2.x;
 		c = mix(c, to_linear(COLOR.rgb) * texture(far_grain, pos.xz / 12.0).rgb * (1.0 + tint_grain * (hash(floor(pos.xz * 8.0)) * 2.0 - 1.0)), COLOR.a);
+		if (strata > 0.0) {
+			float layer = pos.y * 0.62 + blobs(pos.xz * 0.06) * 1.6;
+			float tone = hash(vec2(floor(layer), 3.0)) * 0.7 + hash(vec2(floor(layer * 3.0), 9.0)) * 0.3;
+			c *= mix(1.0, mix(0.58, 1.30, tone), strata * smoothstep(0.16, 0.42, steep));
+		}
 	}
 	// In der Ferne werden die Pixel der Fahrbahn zu Rauschen: dort ruhiger und auf Schnee
 	// dunkler als das Feld daneben, damit man sieht, wo die Straße hinführt
