@@ -266,8 +266,23 @@ Veröffentlichen: Windows und Linux exportieren, `docs/LIESMICH.txt` in beide Or
 - `scripts/save/online.gd` hängt als Knoten `Online` unter `/root` (`Online.of(tree)`) und übersteht den Szenenwechsel. `SERVER_URL` leer = alles Online ausgeblendet; nicht angemeldet = es wird nichts gesendet.
 - `submit(stage, entry, ghost)` reicht nur Verbesserungen ein, wartende Läufe liegen in `user://online_queue.json`. Meldet `submitted` (Platz auf der Zieltafel) und `board_loaded`.
 - Den Schlüssel erzeugt das Spiel und speichert ihn vor dem Senden (`_prepare_key`), damit eine verlorene Antwort niemanden aus seinem Namen aussperrt.
-- Antwortet der Server mit 401, meldet sich das Spiel ab (`lost`), behält aber die wartenden Läufe bis zur neuen Anmeldung mit demselben Namen. Das Passwort wird nie gespeichert, nur der Schlüssel. Ein Lauf, der am Server scheitert, stellt sich hinten an; 400 und 413 verwerfen ihn, Läufe über `MAX_SAMPLES` gehen gar nicht erst raus.
+- Antwortet der Server mit 401, meldet sich das Spiel ab (`lost`), behält aber die wartenden Läufe bis zur neuen Anmeldung mit demselben Namen. Das Passwort wird nie gespeichert, nur der Schlüssel. Ein Lauf, der am Server scheitert, stellt sich hinten an; 400 und 413 verwerfen ihn. Ausnahme `bad_stage`: Der Server ist noch älter als das Spiel, der Lauf bleibt liegen und geht beim nächsten Start noch mal raus. Läufe über `MAX_SAMPLES` gehen gar nicht erst raus.
+- `rank()`: kleiner ist besser, die Zeit in ms oder beim Driften die Punkte mit Minus davor. So stehen sie auch in `sent` und in der Datenbank des Servers.
 - Server, Prüfregeln und Schnittstelle: `server/README.md`. Neue Etappen dort eintragen, sonst lehnt der Server sie ab.
+
+## Zeitjagd nach Kategorien
+
+- `scripts/core/time_trial.gd`: `GROUPS`, `stages(gruppe)`, `weathers(etappe)`, `weather_for(etappe, wunsch)`, `kit(etappe, wetter)` = Falke mit festen Reifen. Klassiker = `Stages.ORDER` mit jedem Wetter, der Rest kommt aus `Career.RALLIES`.
+- Längen, Wetter und Reifen stehen in `scripts/track/time_trial_data.gd`. Die Datei schreibt `tools/zeitjagd_daten.gd`; nach Änderungen an Karriere-Strecken neu laufen lassen, mit `--server` kommt auch die Liste für `server.py` heraus.
+- `Stages.split_run(kennung)` zerlegt `"k_hirschwald_regen"` wieder in Etappe und Wetter, `Stages.weather_word()` ist der Name fürs Menü.
+- `main.gd`, `_stage_kit()`: welches Auto gerade gefahren wird (Drift, Probefahrt, Karriere, Zeitjagd).
+
+## Menü
+
+- `Page.MAIN` hat nur vier Punkte, die Modi stehen auf `Page.PLAY`. Kamera je Seite: `MENU_VIEWS` in `main.gd` (Winkel ums Auto, Abstand, Höhe), der Schwenk dazwischen läuft in `_update_menu_camera()`.
+- Reiter (Bestenliste) und Kategorien (Zeitjagd) wechseln über die Aktionen `tab_prev` und `tab_next` (L1/R1, Q/E).
+- `scripts/core/controls.gd`: Tastenbelegung. `settings.gd` lädt und speichert nur Abweichungen von `project.godot` (`[keys]`, `[pad]`). Knopfnamen für Hinweise immer von dort (`Controls.ok()`, `key_text()`, `pad_text()`), nie fest in den Text schreiben.
+- `scripts/save/update.gd`: fragt einmal je Start `releases/latest` bei GitHub, aus dem Editor heraus nie. Verglichen wird mit `application/config/version` in `project.godot`; bei jeder Veröffentlichung dort **und** in `export_presets.cfg` hochzählen, sonst meldet sich das Spiel selbst als veraltet.
 
 ## Etappen und Landschaft
 
@@ -277,7 +292,7 @@ Veröffentlichen: Windows und Linux exportieren, `docs/LIESMICH.txt` in beide Or
 - Schneesturm: `TrackBuilder._build_drifts()` legt Verwehungen als eigene Körper `RoadDrift…` auf die Fahrbahn (`drifts`), `weather.gd` drückt das Auto mit Böen (`gusts`, nur vom Ort abhängig). Der Beifahrer sagt bei `Stages.HARD` früher an (`main.gd`).
 - Seitliche Treffer an festen Hindernissen schieben das Auto nur waagerecht (`car.gd`, `_soften_obstacle_contact`). Metadatum `soft` am Körper (Heuballen) = weniger Schaden (`soft_damage_factor`), Treffer an der Fahrzeugseite zählen mit `side_damage_factor`.
 - Ziel: `finish_bale.gd` bremst das Auto hinter dem Straßenende über seine Geschwindigkeit ab (kein Kollisionssignal, kein Schaden); das Gelände ist dort bis 26 m eben (`_terrain_height`).
-- Bestenliste im Menü: links/rechts = Strecke, hoch/runter = Wetter (beim Daily: Tage). Angemeldete sehen zuerst die Online-Liste, sonst die lokale.
+- Bestenliste im Menü: links/rechts = Strecke, hoch/runter = Wetter (beim Daily: Tage), Reiter = Kategorie. Angemeldete sehen zuerst die Online-Liste, sonst die lokale.
 - Wasser: `TrackBuilder.water_at(global)`; `car.gd` senkt damit den Grip je Rad (`wet_tire_loss`, `wet_tire_dry_length`), `splash.gd` macht Tropfen und Geräusch.
 - Etappenwechsel: `main.gd` setzt `Stages.current` und `Stages.autostart` und lädt die Szene neu; danach startet die Etappe direkt.
 - `landscape.gd`: Gelände in drei Stufen (fein bis 55 m, 10-m-Raster bis 290 m, beide befahrbar; 50-m-Raster mit Bergen nur Kulisse), Wald, Häuser, Streckenrand. Bäume bis 24 m neben der Strecke sind fest.

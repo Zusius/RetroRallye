@@ -89,7 +89,7 @@ Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
   - *Adaptive Trigger* (z. B. Widerstand im Gaspedal, Rattern beim Blockieren der Bremse): von Godot 4.8 nicht unterstützt, kommt später über eine eigene Erweiterung (siehe Roadmap)
   - *Gyrosensor/Touchpad:* vorhanden, im Moment ungenutzt
 - **Tastatur:** Lenkeingaben laufen weich an und aus, damit kontrolliertes Driften möglich bleibt.
-- Tastenbelegung frei änderbar.
+- **Tastenbelegung frei änderbar (gebaut):** Optionen, Steuerung. Je Aktion eine Taste und ein Knopf; ist etwas schon vergeben, tauschen die beiden Aktionen. Die Knöpfe heißen wie auf dem angeschlossenen Controller (PlayStation oder Xbox)
 
 ### 4.4 Fahrzeugschaden
 
@@ -113,7 +113,7 @@ Treffer (Bäume, Felsen, Zäune, Überschläge) beschädigen das Auto. Der Schad
 
 Der Beifahrer sagt kommende Kurven an, zum Beispiel „Links 3, eng, über Kuppe!“. Kurvenstärke von 1 (sehr eng) bis 6 (fast gerade), dazu Zusätze wie *eng*, *öffnet*, *Kuppe*, *nicht schneiden*.
 
-Einstellbar in den Optionen:
+Einstellbar in den Optionen unter Beifahrer (gebaut):
 - **Funk-Brabbeln:** keine echte Sprache, sondern unverständliche Retro-Sprechlaute durch ein 80er-Funkgerät (prozedural erzeugt). Rhythmus folgt der Ansage, Dringlichkeit ist hörbar (Haarnadel/Abzweig höher und schneller, Kuppe steigend). Entscheidung nach Test: Computerstimme (Windows-Sprachausgabe) klang zu schlecht.
 - **Symbole:** Pixel-Pfeile mit Kurvenstärke oben am Bildschirm
 - **Beides** (Standard)
@@ -141,6 +141,8 @@ Einstellbar in den Optionen:
 
 ### 5.1 Zeitjagd (Einzeletappe)
 
+- **Kategorien (gebaut):** Klassiker (sieben Strecken, jedes Wetter) sowie Heimat, Küste, Gebirge, Norden und Wüste mit allen 126 Strecken der Karriere, sortiert nach Rallyes. Dort gibt es nur das Wetter, das die Karriere vorsieht. Alles ist von Anfang an offen
+- Alle fahren den Kessler B8. Auf den Karriere-Strecken sind für alle dieselben, jeweils besten Reifen drauf, sonst käme er auf Eis und im Tiefsand kaum voran
 - Eine Etappe, frisches Auto, beliebig viele Versuche
 - Sofortiger Neustart per Tastendruck
 - **Ghost-Auto** der eigenen Bestzeit (blau)
@@ -262,7 +264,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 **Bauschritte**
 1. **Kern (gebaut):** Ruf, Geld, Gegnerzeiten, Leihwagen-Regel und drei kleine Rallyes (Birkental, Seeufer, Ackersprint), vorerst mit dem Falken, die Werkstatt als einfache Liste. Danach prüfen, ob es Spaß macht
 2. **Garage (gebaut):** Reparatur am Auto, Tuning, Optik, Startauto, Reifenwahl, Probefahrt, Podest, Zeitung, alle sieben Rallyes der Heimat. Der Heimatpokal öffnet nach drei Podestplätzen; Schlossberg und Heimatring sind eigens entworfen
-3. **Regionen und Wüste:** Küste (gebaut), Gebirge (gebaut), Norden (gebaut), Wüste (gebaut); neue Strecken auch in der Zeitjagd (offen)
+3. **Regionen und Wüste:** Küste (gebaut), Gebirge (gebaut), Norden (gebaut), Wüste (gebaut); die Strecken auch in der Zeitjagd (gebaut)
    - **Küste**, ab Ruf 2: Kap Finster (Klippe, Seitenwind), Klippenweg (Kehren am Abgrund), Hafennacht (nasses Pflaster im Dunkeln), Teufelsmoor (Bohlen, Matsch, Nebel), Strandlauf (Sand, Damm), Dünenjagd (Sand, Sprünge) und das Finale Küstenpokal mit dem Damm bei Flut und zwei Runden im Hafen
    - Neue Untergründe: Sand (weich, bremst), Kopfsteinpflaster (trocken griffig, nass glatt), Holzbohlen (nass sehr glatt)
    - Wer ins Meer fällt, wird nach einem Moment zurückgesetzt und bekommt 5 s Strafe. Am Damm schlagen an festen Stellen Wellen über die Straße, dort sind die Reifen danach nass
@@ -292,14 +294,16 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - **Kette:** Jede Kurve im selben Drift erhöht den Faktor, bis mal 5. Beim Umsetzen darf es 1,3 Sekunden geradeaus gehen. Danach kommen die Punkte aufs Konto, mit SAUBER!, STARK! (ab 800) oder IRRE! (ab 2.500); wer anschlägt, abfliegt oder zurücksetzt, verliert den laufenden Drift. Kein Schaden, keine Strafzeit
 - **Überdrehen kostet keine Punkte:** Der laufende Drift wird ausgezahlt, nur der Faktor ist weg. Das gilt auch, wenn der Dreher in den Reifen oder neben der Strecke endet. Wer das Auto noch abfängt, behält alles
 - **360:** Einmal ganz herum bringt 500 Punkte extra, der Drift läuft mit seinem Faktor weiter. Auch über den Grasrand. Der nächste zählt erst 80 m weiter
-- Am Ende Note von D bis S, bester Drift, getroffene Zonen und Scheitel, dazu die eigenen besten Läufe. Nur lokal
+- Am Ende Note von D bis S, bester Drift, getroffene Zonen und Scheitel, dazu die eigenen besten Läufe
+- **Online (gebaut):** Der beste Lauf je Strecke geht in die Online-Bestenliste, mit Punkten und Note
+- **Kreiseln auf der Stelle:** Drift zählt nur, solange es auf der Strecke vorangeht. Der Vorrat von 60 m reicht für jeden 360, danach heißt es FAHR WEITER. Verloren geht nichts
 - **Kirschblütenpass** (gebaut): 1,3 km, 18 Kurven, 13 Zonen, 10,5 m breit, rund 20 m Höhenunterschied. Wunsch: keine lange Gerade, damit man den Drift halten kann. Deshalb ist die Startgerade nur 26 m lang, und nirgends geht es länger als 34 m praktisch geradeaus. Abendrot, Kirschbäume, Torii-Tore, Lampions, Pagode, Tribünen, Vulkan am Horizont
 - **Klassischer Rundkurs** (gebaut, leicht): 1,4 km, 16 Kurven, 12 Zonen, 13 m breit. Sonnig, mit Kiesbetten vor den Reifen, Boxengebäude, Fahrerlager, Tribünen, zwei Bögen in Reifenform und Heißluftballons
 - **Hafenring bei Nacht** (gebaut, mittel): 1,15 km, 15 Kurven, 13 Zonen, 14 m breit. Betonmauern auf beiden Seiten, Flutlicht, Containerstapel, Verladekräne, Frachter am Kai, Lichter der Stadt
 - Ausgewählt wird mit links und rechts auf der Drift-Seite, mit kleiner Karte und eigener Rekordliste je Strecke. Die Notengrenzen wachsen mit der Länge der Runde. Auf keiner Strecke geht es länger als 34 bis 42 m praktisch geradeaus
 - **Punkteanzeige:** Zähler (Entwurf A aus `docs/bilder/drift/anzeige.png`): laufende Punkte groß in der Mitte, daneben der Faktor, darunter die Restzeit beim Umsetzen
 - **Fahrgefühl:** schnelles Driften ist sauber und stabil, so soll es bleiben. Langsam in Kurven war das Auto wacklig, dort sind Lenkung und Heck jetzt ruhiger
-- Offen: Notengrenzen nach echten Runden, Bestenliste online (vorher Punkte fürs Kreiseln auf der Stelle begrenzen, es gibt kein Zeitlimit)
+- Offen: Notengrenzen nach echten Runden
 
 ## 6. Inhalte (Version 1)
 
@@ -411,14 +415,15 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Eigene Pixelschrift; Weiß und Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost
 
 **Menüs**
-- Hauptmenü: Karriere · Zeitjagd · Rallye · Daily · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
-- Zeitjagd: Strecke wählen, mit Länge und eigener Bestzeit
+- Hauptmenü: Spielen · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
+- **Spielen** ist ein eigener Bildschirm mit den Modi Karriere, Zeitjagd, Rallye, Daily und Drift, je mit einer Zeile dazu. Beim Wechsel schwenkt die Kamera um das Auto: vorn im Hauptmenü, schräg von hinten bei Spielen, von der Seite bei der Zeitjagd. Wunsch: Das Menü soll nicht gequetscht sein
+- Zeitjagd: erst die Kategorie, dann Strecke und Wetter, mit Länge und eigener Bestzeit. L1/R1 oder Q/E wechselt die Kategorie
 - Rallye: Übersicht der sechs Etappen, Starten oder Weiterfahren; danach Zwischenstand als Tafel; Service als Liste neben dem Auto im Teamzelt
 - Daily: Datum, Name, Länge und Wetter der Tagesstrecke, erster Versuch und Bestzeit
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
-- Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, für Mitmacher auch online
+- Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, für Mitmacher auch online. Reiter oben für jede Kategorie, Rallye, Daily und Drift (L1/R1 oder Q/E)
 - Beim ersten Start fragt das Spiel nach dem Namen für die Bestenliste (bis 11 Zeichen; tippen oder Buchstabenfeld am Controller), später änderbar in den Optionen
-- Optionen: Lautstärken, Fahrhilfen, Bild (Fenster, Vollbild im Fenster, Vollbild; Schärfe), Musik und Name (gebaut); später Steuerung, Beifahrer, Kamera
+- Optionen: Lautstärken, Fahrhilfen, Bild (Fenster, Vollbild im Fenster, Vollbild; Schärfe), Musik, Beifahrer, Steuerung und Name (gebaut)
 - Im Hintergrund ist das Spiel stumm; fällt der Controller aus, geht es in die Pause
 - Wenig Klicks bis zur Strecke
 
@@ -435,9 +440,11 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 
 **Installer und Updates (für das fertige Spiel, bis dahin bleibt es bei der ZIP)**
 - Installer für Windows (Vorschlag: Inno Setup): eigenes Icon, Eintrag im Startmenü, auf Wunsch auf dem Desktop, sauberes Deinstallieren. Installiert nur für den eigenen Nutzer und braucht so keine Administratorrechte
-- Updates: Das Spiel fragt beim Start, ob es eine neuere Version gibt, und zeigt im Hauptmenü „Neue Version“. Ein Druck lädt den neuen Installer, prüft die Datei und startet das Spiel neu. Nie ungefragt und nie während einer Fahrt
+- **Hinweis auf neue Versionen (gebaut):** Das Spiel fragt beim Start einmal bei GitHub nach der neuesten Version. Gibt es eine, steht im Hauptmenü grün „Neue Version“, und ein Druck öffnet die Seite zum Herunterladen im Browser
+- Später mit dem Installer: Ein Druck lädt ihn, prüft die Datei und startet das Spiel neu. Nie ungefragt und nie während einer Fahrt
+- **Icon (gebaut):** Entwurf A, ein weißes P auf Schwarz mit den Rallye-Streifen aus dem Menü. Alle Entwürfe: `docs/bilder/icon/entwuerfe.png`, gezeichnet von `tools/entwuerfe/icon.gd`
 - Zeiten, Einstellungen und Anmeldung liegen außerhalb des Spielordners und bleiben erhalten
-- Offen: Icon entwerfen; ob sich eine Signatur lohnt, damit Windows nicht mehr warnt (kostet Geld)
+- Offen: ob sich eine Signatur lohnt, damit Windows nicht mehr warnt (kostet Geld)
 
 ## 12. Roadmap
 

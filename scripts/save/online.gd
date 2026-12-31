@@ -22,7 +22,7 @@ const MAX_SAMPLES := 30000          ## rund 16 Minuten Fahrt, mehr nimmt der Ser
 const ERROR_TEXTS := {
 	"offline": "KEINE VERBINDUNG", "name_taken": "NAME IST VERGEBEN", "bad_name": "NAME BRAUCHT 2 ZEICHEN",
 	"bad_login": "NAME ODER PASSWORT FALSCH", "bad_password": "NIMM EIN ANDERES PASSWORT",
-	"slow_down": "ZU VIELE VERSUCHE", "bad_key": "BITTE NEU ANMELDEN",
+	"slow_down": "ZU VIELE VERSUCHE", "bad_key": "BITTE NEU ANMELDEN", "bad_stage": "NOCH NICHT AUF DEM SERVER",
 }
 
 static var url := SERVER_URL
@@ -33,11 +33,12 @@ var player := ""
 var key := ""
 var has_password := true            ## false = Konto aus Testversion 2, das noch keins hat
 var _new_key := ""                 ## schon gespeichert, bevor die Anmeldung rausgeht
-var sent := {}                      ## Kennung -> beste eingereichte Zeit in ms
+var sent := {}                      ## Kennung -> beste eingereichte Zeit in ms, beim Driften siehe rank()
 var queue := {}                     ## Kennung -> Lauf, der noch hoch muss
 var boards := {}                    ## Kennung -> Antwort des Servers, bei Fehler {"error": ...}
 var ghosts := {}                    ## Kennung/Name -> {time_ms, run}, schon geladene Ghosts anderer
 var lost := false                   ## Server kennt den Schlüssel nicht mehr: neu anmelden
+var _unknown := {}                  ## Strecken, die der Server noch nicht kennt: beim nächsten Start noch mal versuchen
 var _sending := ""
 var _retry := 0.0
 
@@ -178,17 +179,24 @@ func _sign_in(d: Dictionary) -> void:
 
 # --- Zeiten ----------------------------------------------------------------------
 
+## Kleiner ist besser: die Zeit in ms, beim Driften die Punkte mit Minus davor
+static func rank(d: Dictionary) -> int:
+	return -int(d.points) if d.has("points") else int(d.get("time_ms", 0))
+
+
 ## Reicht einen Lauf ein, wenn er besser ist als alles bisher Eingereichte.
 func submit(stage: String, entry: Dictionary, ghost: Dictionary = {}) -> void:
 	if not joined():
 		return
-	var ms := int(entry.time_ms)
+	var ms := rank(entry)
 	if ghost.has("samples") and ghost.samples.size() > MAX_SAMPLES:
 		return   # Der Server bricht so einen Upload ab, das sähe aus wie „keine Verbindung“ und käme endlos wieder
-	if sent.has(stage) and int(sent[stage]) <= ms or queue.has(stage) and int(queue[stage].time_ms) <= ms:
+	if sent.has(stage) and int(sent[stage]) <= ms or queue.has(stage) and rank(queue[stage]) <= ms:
 		return
-	var run := {"stage": stage, "time_ms": ms, "penalty_ms": int(entry.penalty_ms), "assisted": entry.assisted}
-	if entry.has("legs"):
+	var run := {"stage": stage, "time_ms": int(entry.time_ms), "penalty_ms": int(entry.get("penalty_ms", 0)), "assisted": entry.assisted}
+	if entry.has("points"):
+		run["points"] = int(entry.points)
+	elif entry.has("legs"):
 		run["legs"] = entry.legs
 		run["service_ms"] = entry.service_ms
 	else:
@@ -200,10 +208,11 @@ func submit(stage: String, entry: Dictionary, ghost: Dictionary = {}) -> void:
 
 ## Schickt den nächsten wartenden Lauf; einer nach dem anderen.
 func flush() -> void:
-	if _sending != "" or queue.is_empty() or not joined():
+	var ready_runs := queue.keys().filter(func(s: String) -> bool: return not _unknown.has(s))
+	if _sending != "" or ready_runs.is_empty() or not joined():
 		return
 	_retry = 0.0
-	var stage: String = queue.keys()[0]
+	var stage: String = ready_runs[0]
 	var run: Dictionary = queue[stage]
 	var with_key := key
 	_sending = stage
@@ -211,13 +220,16 @@ func flush() -> void:
 		_sending = ""
 		if with_key != key:
 			return   # inzwischen anders angemeldet
-		if status in [200, 400, 413]:
+		if status == 400 and d.get("error", "") == "bad_stage":
+			_unknown[stage] = true   # neue Strecke, der Server ist noch älter: aufheben
+			flush()
+		elif status in [200, 400, 413]:
 			# 400, 413: Der Server will diesen Lauf nie (z. B. Tag vorbei, zu groß), also nicht weiter versuchen
-			if int(queue.get(stage, {}).get("time_ms", -1)) == int(run.time_ms):
+			if queue.has(stage) and rank(queue[stage]) == rank(run):
 				queue.erase(stage)
 				_save_queue()
 			if status == 200:
-				sent[stage] = int(d.time_ms)
+				sent[stage] = rank(d)
 				boards.erase(stage)
 				_save()
 				submitted.emit(stage, int(d.place), int(d.total))

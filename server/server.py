@@ -45,6 +45,68 @@ PASSWORD_MIN, PASSWORD_MAX = 8, 64
 STAGES = {"forstweg": 2970, "talrunde": 3165, "moorpfad": 2935, "seestrasse": 3020,
           "passstrasse": 3305, "talfahrt": 2905, "test_track": 1710}
 CONDITIONS = ("sommer", "regen", "nebel", "sturm")  # Winter hat keinen Zusatz
+# Strecken der Karriere in der Zeitjagd: Länge und das Wetter, das es dort gibt (aus tools/zeitjagd_daten.gd)
+CAREER = {
+    "k_hirschwald": (5185, "sommer regen"), "k_kaltenmoor": (5005, "regen sommer"),
+    "k_adlerstieg": (5080, "sommer regen"), "k_fuchsbau": (4800, "sommer regen"),
+    "k_dachsgraben": (4770, "nebel sommer"), "k_eichenhain": (5210, "sommer regen"),
+    "k_muehlbach": (4960, "sommer regen"), "k_wehrbruecke": (5075, "regen sommer"),
+    "k_steinmuehle": (4825, "sommer regen"), "k_hochwald": (4765, "sommer regen"),
+    "k_hirschkehren": (5230, "sommer regen"), "k_gratweg": (5255, "nebel sommer"),
+    "k_uferstrasse": (4950, "regen sommer"), "k_weihergrund": (4740, "sommer regen"),
+    "k_talblick": (4975, "regen sommer"), "k_kornfeld": (4755, "sommer regen"),
+    "k_muehlgrund": (5130, "sommer regen"), "k_lerchenhang": (5055, "sommer regen"),
+    "k_teufelsgraben": (4890, "regen sommer"), "k_schlossberg": (5020, "sommer regen"),
+    "k_heimatring": (4980, "sommer regen"), "k_kapstrasse": (4680, "wind sommer"), "k_windgrat": (4705, "wind regen"),
+    "k_moewenfels": (4630, "sommer wind"), "k_steilufer": (4660, "sommer regen"),
+    "k_abbruchkante": (4700, "regen sommer"), "k_schafweide": (4670, "wind sommer"), "k_fischmarkt": (4665, "nacht"),
+    "k_containerkai": (4670, "nacht"), "k_werftstrasse": (4650, "nacht"), "k_nebelpfad": (5150, "nebel regen"),
+    "k_irrlicht": (5290, "nebel sommer"), "k_torfstich": (5220, "regen nebel"), "k_badestrand": (4675, "sommer wind"),
+    "k_wellenweg": (4635, "wind sommer"), "k_promenade": (4655, "sommer regen"),
+    "k_wanderduene": (4855, "sommer wind"), "k_sandkuhle": (4720, "wind sommer"),
+    "k_strandhafer": (4685, "sommer regen"), "k_kuestenweg": (4710, "wind regen"), "k_dammflut": (4875, "regen wind"),
+    "k_hafenrunde": (4515, "nacht"), "k_sonnenalm": (4945, "sommer regen"), "k_kuhglocke": (4920, "regen sommer"),
+    "k_heuweg": (4975, "sommer wind"), "k_talabtrieb": (4980, "nebel sommer"), "k_uferpfad": (4920, "sommer regen"),
+    "k_staumauer": (4945, "wind sommer"), "k_wildbach": (4905, "regen nebel"), "k_druckstollen": (4905, "nacht"),
+    "k_schotterwerk": (4800, "sommer wind"), "k_adlerhorst": (4895, "wind regen"),
+    "k_sprengplatz": (4840, "regen sommer"), "k_geroellhalde": (4850, "nebel regen"),
+    "k_wolfsklamm": (4955, "sommer regen"), "k_felsentor": (4970, "regen sommer"),
+    "k_teufelsbruecke": (4800, "nebel sommer"), "k_tropfstein": (4770, "nacht"),
+    "k_sonnenjoch": (5055, "sommer wind"), "k_talwaerts": (4935, "regen sommer"),
+    "k_wetterjoch": (4860, "nebel winter"), "k_eisjoch": (4875, "winter"), "k_lawinenhang": (4900, "winter nebel"),
+    "k_almrausch": (4900, "sommer regen"), "k_steinschlag": (4805, "wind regen"),
+    "k_hoellental": (4955, "regen nebel"), "k_koenigspass": (4965, "winter"), "k_talsperre": (4905, "nacht"),
+    "k_anglerpfad": (4915, "klar winter"), "k_dorfstrasse": (5180, "abend klar"),
+    "k_fichtenweg": (4840, "winter klar"), "k_rentierpfad": (4900, "klar wehen"), "k_eisloch": (4800, "klar abend"),
+    "k_polarnacht": (4950, "polar"), "k_sternsee": (5100, "polar"), "k_mondeis": (4935, "abend polar"),
+    "k_feuernacht": (4780, "polar"), "k_nordlicht": (4865, "polar"), "k_blankeis": (5115, "klar winter"),
+    "k_spiegelsee": (4880, "winter klar"), "k_gletschertor": (4940, "klar abend"), "k_eiskante": (4910, "wehen klar"),
+    "k_tausendseen": (5155, "abend polar"), "k_schneewand": (4750, "wehen winter"), "k_weissewand": (4670, "wehen"),
+    "k_feuerberg": (4970, "abend winter"), "k_aschepfad": (4780, "winter wehen"),
+    "k_sturmgrat": (5080, "wehen winter"), "k_polarkreis": (5190, "klar winter"), "k_packeis": (4830, "winter wehen"),
+    "k_eishoehle": (5055, "klar wehen"), "k_dampfquelle": (4725, "abend winter"), "k_eisrunde": (5132, "polar"),
+    "k_feuereis": (4875, "wehen"), "k_palmengarten": (5115, "hitze abendrot"),
+    "k_kamelpfad": (5065, "hitze sandsturm"), "k_lehmgassen": (5025, "abendrot hitze"),
+    "k_datteltal": (4960, "hitze abendrot"), "k_brunnenweg": (4810, "sandsturm hitze"),
+    "k_nachtbasar": (4885, "sternnacht"), "k_rotstein": (5015, "hitze abendrot"),
+    "k_geierschlucht": (4900, "abendrot hitze"), "k_steinmeer": (4670, "sandsturm hitze"),
+    "k_felsnadel": (5160, "hitze sandsturm"), "k_schlangenpass": (4680, "sternnacht"),
+    "k_rotestor": (4975, "abendrot hitze"), "k_salzkruste": (5425, "hitze abendrot"),
+    "k_weissesmeer": (5360, "hitze sandsturm"), "k_luftspiegel": (5210, "hitze"),
+    "k_salzstrasse": (5100, "abendrot sternnacht"), "k_flirrgrund": (5195, "sandsturm hitze"),
+    "k_horizont": (5000, "abendrot hitze"), "k_gelbewand": (5120, "sandsturm hitze"),
+    "k_sphinx": (4935, "hitze sandsturm"), "k_sandteufel": (5045, "sandsturm abendrot"),
+    "k_saeulengang": (4660, "abendrot sandsturm"), "k_duenenkamm": (5260, "hitze sandsturm"),
+    "k_stadtimsand": (5075, "sandsturm"), "k_aufbruch": (4830, "hitze abendrot"),
+    "k_rotewand": (4920, "abendrot hitze"), "k_weisseebene": (5395, "hitze sandsturm"),
+    "k_duenental": (5185, "hitze sandsturm"), "k_oasennacht": (4945, "sternnacht"),
+    "k_koenigsgrab": (4690, "sandsturm hitze"), "k_durchquerung": (8975, "hitze"),
+    "k_wuestennacht": (4925, "nachtsturm"),
+}
+# Drift-Modus: Meter über alle Runden. Hier zählen Punkte, je mehr desto besser. In der Datenbank stehen sie mit Minus
+# davor bei time_ms: So sortiert, begrenzt und löscht dieselbe Tabelle alles, ohne Umbau.
+DRIFT = {"d_ring": 2794, "d_hafen": 2300, "d_kirsch": 2601}
+DRIFT_POINTS = 120            # mehr Punkte je Meter gibt das Spiel nicht her
 RALLY = "rallye_1"
 RALLY_LEGS = ("forstweg", "moorpfad", "seestrasse", "talrunde", "talfahrt", "passstrasse")
 DAILY_RE = re.compile(r"daily1_(\d{4})(\d\d)(\d\d)")
@@ -136,6 +198,8 @@ def stage_length(stage, today=None):
         raise Refused(400, "bad_stage")
     if stage == RALLY:
         return sum(STAGES[s] for s in RALLY_LEGS)
+    if stage in DRIFT:
+        return DRIFT[stage]
     m = DAILY_RE.fullmatch(stage)
     if m:
         try:
@@ -145,6 +209,12 @@ def stage_length(stage, today=None):
         if today and abs((day - today).days) > 1:
             raise Refused(400, "day_over")
         return DAILY_MIN
+    if stage.startswith("k_"):
+        name, _, cond = stage[2:].partition("_")
+        length, weather = CAREER.get("k_" + name, (0, ""))
+        if (cond or "winter") not in weather.split() or cond == "winter":   # Winter hat keinen Zusatz
+            raise Refused(400, "bad_stage")
+        return length
     base, _, cond = stage.rpartition("_")
     name = base if cond in CONDITIONS else stage
     if name not in STAGES:
@@ -195,6 +265,18 @@ def check_rally(run, total_ms):
         total += ms
     if total != total_ms:
         raise Refused(400, "bad_run")
+
+
+def check_drift(run, length):
+    """Punkte eines Drift-Laufs, soweit sie überhaupt möglich sind"""
+    points = whole(run.get("points"), 1, length * DRIFT_POINTS)
+    whole(run.get("time_ms"), int(length / MAX_MEAN_SPEED * 1000), 6 * 3_600_000)
+    return points
+
+
+def value(stage, stored):
+    """Was die Spieler sehen: Zeit in ms, beim Driften Punkte"""
+    return {"points": -stored} if stage in DRIFT else {"time_ms": stored}
 
 
 class Limiter:
@@ -359,7 +441,7 @@ class Store:
         if me:
             place = 1 + self.db.execute("SELECT count(*) FROM runs WHERE stage = ? AND (time_ms < ? OR time_ms = ? AND created < ?)",
                                         (stage, me[0], me[0], me[1])).fetchone()[0]
-        return {"place": place, "total": total, "time_ms": me[0] if me else None}
+        return {"place": place, "total": total, **(value(stage, me[0]) if me else {"time_ms": None})}
 
     def ghost(self, stage, name):
         """Die Spur, gepackt wie gespeichert. Nur die Besten je Strecke haben eine."""
@@ -376,7 +458,7 @@ class Store:
                                    "JOIN players ON players.id = player WHERE stage = ? ORDER BY time_ms, runs.created LIMIT 10",
                                    (stage,)).fetchall()
             out = {"stage": stage, "entries": [
-                {"name": r[0], "time_ms": r[1], "penalty_ms": r[2], "assisted": bool(r[3]), "date": r[4], "me": r[5] == player}
+                {"name": r[0], **value(stage, r[1]), "penalty_ms": r[2], "assisted": bool(r[3]), "date": r[4], "me": r[5] == player}
                 for r in rows]}
             out.update(self._standing(player, stage))
         return out
@@ -521,6 +603,9 @@ class Handler(BaseHTTPRequestHandler):
     def submit(self, player, run):
         stage = run.get("stage")
         length = stage_length(stage, utc_today())
+        assisted = run.get("assisted") is not False
+        if stage in DRIFT:
+            return self.store.submit(player, stage, -check_drift(run, length), 0, assisted, None)
         time_ms = whole(run.get("time_ms"), 1, 6 * 3_600_000)
         penalty_ms = whole(run.get("penalty_ms"), 0, time_ms - 1)
         ghost = None
@@ -530,7 +615,7 @@ class Handler(BaseHTTPRequestHandler):
             if time_ms - penalty_ms < length / MAX_MEAN_SPEED * 1000:
                 raise Refused(400, "too_fast")
             ghost = check_ghost(run.get("ghost"), time_ms - penalty_ms, penalty_ms, length)
-        return self.store.submit(player, stage, time_ms, penalty_ms, run.get("assisted") is not False, ghost)
+        return self.store.submit(player, stage, time_ms, penalty_ms, assisted, ghost)
 
     def handle_any(self):
         self.unread = self.command == "POST"

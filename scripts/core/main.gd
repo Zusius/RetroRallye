@@ -32,6 +32,7 @@ const Press := preload("res://scripts/core/press.gd")
 const ServiceShow := preload("res://scripts/track/service_show.gd")
 const Music := preload("res://scripts/audio/music.gd")
 const Drift := preload("res://scripts/core/drift.gd")
+const TimeTrial := preload("res://scripts/core/time_trial.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
 const SEA_TIME := 0.9              ## so lange schwimmt das Auto, bevor es zurückgesetzt wird (s)
@@ -78,6 +79,10 @@ var _menu: MainMenu
 var _music: Music
 var _menu_cam: Camera3D
 var _menu_t := 0.0
+var _view := MENU_VIEW.duplicate()      ## Kamera im Menü gerade
+var _view_from := MENU_VIEW.duplicate()
+var _view_to := MENU_VIEW
+var _view_t := VIEW_TIME
 var _show: ServiceShow            ## Reparatur läuft
 var _press: Press                 ## nur auf Etappen der Karriere
 var _drift: Drift                 ## Punktezähler, nur auf den Rennstrecken des Drift-Modus
@@ -107,15 +112,14 @@ func _ready() -> void:
 		splash.name = "Splash"
 		_car().add_child(splash)
 		_car().set_lights(LIGHTS.has(Stages.condition), LIGHTS.get(Stages.condition, 1.0))
-	if _car() and Rally.career and Rally.driving:
-		_car().set_kit(Career.event_kit())
 	if _car() and Drift.is_track(Stages.current):
 		_drift = Drift.new()
 		_drift.name = "Drift"
 		add_child(_drift)
-		_car().set_kit(Drift.KIT)
 		_car().damage_enabled = false
 		_car().add_child(preload("res://scripts/car/tire_fx.gd").new())
+	if _car() and not _stage_kit().is_empty():
+		_car().set_kit(_stage_kit())
 	checkpoints = Checkpoints.new()
 	checkpoints.name = "Checkpoints"
 	checkpoints.missed.connect(_on_gate_missed)
@@ -339,19 +343,15 @@ func open_main_menu() -> void:
 	_park_for_menu()
 	var ghosts := get_node_or_null("GhostSystem")
 	if ghosts:
-		for id: String in Stages.all_runs():
-			_menu.boards[id] = ghosts.leaderboard.get_entries(id)
 		var old := []
 		for id: String in ghosts.leaderboard.data.stages:
-			if Daily.is_daily(id):
-				_menu.boards[id] = ghosts.leaderboard.get_entries(id)
-				if id != Daily.today_id() and id != Stages.current:
-					old.append(id)
+			_menu.boards[id] = ghosts.leaderboard.get_entries(id)
+			if Daily.is_daily(id) and id != Daily.today_id() and id != Stages.current:
+				old.append(id)
 		ghosts.leaderboard.drop_ghosts(old)
-		_menu.boards[Rally.RUN] = ghosts.leaderboard.get_entries(Rally.RUN)
 		Rally.use_normal()
 		Rally.best = ghosts.leaderboard.best_entry(Rally.RUN)
-		_menu.board_stage = Stages.run_id(Stages.current, Stages.condition) 
+		_menu.board_stage = Stages.current if _drift else Stages.run_id(Stages.current, Stages.condition)
 	Online.of(get_tree()).flush()
 	_menu_t = 0.0
 	_update_menu_camera(0.0)
@@ -378,8 +378,8 @@ func start_stage() -> void:
 		return
 	_menu.close()
 	get_tree().paused = false
-	if Rally.testing:
-		_car().set_kit(Career.test_kit())
+	if not Rally.driving:   # im Menü stand vielleicht ein anderes Auto da
+		_car().set_kit(_stage_kit())
 	_set_driving(true)
 	get_tree().call_group("chase_camera", "make_current")
 	restart_stage()
@@ -389,9 +389,21 @@ func start_stage() -> void:
 		ghosts.load_rivals()
 
 
+## Auto für das, was gleich gefahren wird; leer = Falke im Serienzustand
+func _stage_kit() -> Dictionary:
+	if _drift:
+		return Drift.KIT
+	if Rally.testing:
+		return Career.test_kit()
+	if Rally.driving:
+		return Career.event_kit() if Rally.career else {}
+	return TimeTrial.kit(Stages.current, Stages.condition)
+
+
 func _on_stage_chosen(id: String, condition: String) -> void:
+	Rally.use_normal()
 	Rally.driving = false
-	_load_stage(id, condition, (Daily.date_text(id) + "  " if Daily.is_daily(id) else "") + condition.to_upper())
+	_load_stage(id, condition, (Daily.date_text(id) + "  " if Daily.is_daily(id) else "") + Stages.weather_word(condition))
 
 
 ## Drift-Modus: Rennstrecke laden, das Auto steht fest
@@ -599,10 +611,16 @@ func _setup_menu() -> void:
 	_menu.quit_requested.connect(get_tree().quit)
 	_menu.volume_changed.connect(_on_volume_changed)
 	_menu.assists_changed.connect(_apply_assists)
+	_menu.codriver_changed.connect(_apply_codriver)
 	_menu.name_changed.connect(_apply_name)
 	_apply_name()
 	_apply_assists()
+	_apply_codriver()
 	_apply_video()
+	if has_node("CoDriver"):   # F4 schaltet beim Fahren um
+		get_node("CoDriver").mode_changed.connect(func(m: String) -> void:
+			_menu.settings.codriver = m
+			_menu.settings.save())
 	var cam := get_tree().get_first_node_in_group("chase_camera") as ChaseCamera
 	if cam:   # die gewählte Kamera gilt auch auf der nächsten Etappe
 		cam.set_mode(_menu.settings.view)
@@ -675,7 +693,20 @@ func _update_podium() -> void:
 		Career.driver_cars(Career.region_of(Career.last.rally)), car.get_node("Visual"))
 
 
-## Schraeg von vorn, Auto rechts im Bild, langsam schwebend.
+## Blick auf das Auto im Menü, das Auto steht immer rechts im Bild. Je Seite: Kamera [Winkel ums Auto (Grad, 0 = von vorn,
+## 90 = von rechts), Abstand, Höhe], Blickpunkt [Winkel, Abstand, Höhe], Bildwinkel. Beim Wechsel schwenkt sie herum.
+const MENU_VIEW := [25.6, 5.55, 0.75, 90.0, 1.7, 0.9, 56.0]
+const VIEW_PLAY := [148.0, 5.7, 1.3, 234.0, 2.15, 0.8, 56.0]
+const VIEW_SIDE := [108.0, 6.4, 0.65, 194.0, 2.15, 0.75, 54.0]
+const MENU_VIEWS := {
+	MainMenu.Page.PLAY: VIEW_PLAY, MainMenu.Page.RALLY: VIEW_PLAY, MainMenu.Page.DAILY: VIEW_PLAY,
+	MainMenu.Page.GROUPS: VIEW_SIDE, MainMenu.Page.STAGES: VIEW_SIDE,
+	MainMenu.Page.DRIFT: [40.0, 5.6, 0.55, 118.0, 1.75, 0.8, 56.0],
+}
+const VIEW_TIME := 0.9             ## so lange dauert der Schwenk (s)
+
+
+## Langsam schwebend. delta = 0: ohne Schwenk gleich an die richtige Stelle.
 func _update_menu_camera(delta: float) -> void:
 	var car := _car()
 	if car == null:
@@ -693,11 +724,29 @@ func _update_menu_camera(delta: float) -> void:
 		_menu_cam.global_position = o + b.x * (3.3 + sin(_menu_t * 0.25) * 0.3) + Vector3.UP * 1.45 - b.z * 4.0
 		_menu_cam.look_at(o + Vector3.UP * 0.7)
 		return
-	_menu_cam.fov = 56.0
-	var side := 2.4 + sin(_menu_t * 0.25) * 0.5
-	var high := 0.75 + sin(_menu_t * 0.17) * 0.12
-	_menu_cam.global_position = o + b.x * side + Vector3.UP * high - b.z * 5.0
-	_menu_cam.look_at(o + b.x * 1.7 + Vector3.UP * 0.9)
+	var to: Array = MENU_VIEWS.get(_menu.page, MENU_VIEW)
+	if to != _view_to:
+		_view_from = _view.duplicate()
+		_view_to = to
+		_view_t = 0.0
+	_view_t = VIEW_TIME if delta <= 0.0 else _view_t + delta
+	var k := smoothstep(0.0, 1.0, _view_t / VIEW_TIME)
+	for i in _view.size():
+		_view[i] = lerpf(_view_from[i], to[i], k)
+	var eye: Vector3 = o + _around(b, _view[0] + sin(_menu_t * 0.25) * 5.0) * _view[1] + Vector3.UP * (_view[2] + sin(_menu_t * 0.17) * 0.12)
+	# Steht unterwegs etwas im Weg (Mauer, Felswand), bleibt die Kamera davor
+	var ray := PhysicsRayQueryParameters3D.create(o + Vector3.UP, eye, 1, [car.get_rid()])
+	var hit := car.get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		eye = hit.position.move_toward(ray.from, 0.3)
+	_menu_cam.fov = _view[6]
+	_menu_cam.global_position = eye
+	_menu_cam.look_at(o + _around(b, _view[3]) * _view[4] + Vector3.UP * _view[5])
+
+
+## Richtung vom Auto aus: 0 Grad = nach vorn, 90 = nach rechts
+static func _around(b: Basis, degrees: float) -> Vector3:
+	return -b.z * cos(deg_to_rad(degrees)) + b.x * sin(deg_to_rad(degrees))
 
 
 func _apply_name() -> void:
@@ -709,6 +758,12 @@ func _apply_name() -> void:
 func _apply_assists() -> void:
 	if _car():
 		_car().set_assists(_menu.settings.assist("steering"), _menu.settings.assist("traction"))
+
+
+func _apply_codriver() -> void:
+	var cd := get_node_or_null("CoDriver")
+	if cd and cd.mode != _menu.settings.codriver:
+		cd.set_mode(_menu.settings.codriver, false)
 
 
 func _apply_video() -> void:

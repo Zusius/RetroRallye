@@ -41,12 +41,16 @@ Bestenliste           -                        Tab
 Ghost an/aus          -                        G
 Fenster / Vollbild    -                        F11
 
-Am besten fährt es sich mit Controller.
+Am besten fährt es sich mit Controller. Gas, Bremse, Lenkung und fast alles
+andere kannst du unter Optionen, Steuerung neu belegen.
 
 
 WAS DU FAHREN KANNST
 --------------------
-Zeitjagd   Eine Strecke gegen die Uhr, das Wetter ist wählbar.
+Alles unter Hauptmenü, Spielen.
+
+Zeitjagd   133 Strecken gegen die Uhr, nach Regionen sortiert. Links/rechts
+           wählt das Wetter, L1/R1 oder Q/E die nächste Region.
 Daily      Jeden Tag eine neue Strecke, für alle dieselbe.
            Gut zum Vergleichen, am besten mit der Online-Bestenliste.
 Drift      Drei Rennstrecken, je zwei Runden quer. Es zählen Winkel und Tempo,
@@ -92,6 +96,9 @@ Unter Linux ist das noch nicht ausprobiert.
 
 Zu pixelig, oder lieber Vollbild? Unter Optionen, Bild umstellen.
 
+Der Beifahrer nervt? Unter Optionen, Beifahrer wählst du Stimme, Symbole,
+beides oder keins davon.
+
 Zu rutschig? Unter Optionen, Fahrhilfen die Lenkhilfe auf Mittel stellen.
 
 
@@ -100,7 +107,8 @@ ONLINE-BESTENLISTE (FREIWILLIG)
 Mitmachen: Hauptmenü, Optionen, Online, Neues Konto. Danach gehen neue
 Bestzeiten von selbst raus. Die Bestenliste im Hauptmenü zeigt dann zuerst
 alle Fahrer, "Zu Lokal" schaltet auf deine eigenen Zeiten um.
-Links/rechts wechselt die Strecke, hoch/runter das Wetter.
+Links/rechts wechselt die Strecke, hoch/runter das Wetter, L1/R1 oder Q/E
+die Region. Ganz rechts stehen Rallye, Daily und Drift.
 
 Du brauchst nur einen Namen und ein Passwort und bleibst angemeldet.
 Denk dir ein neues Passwort aus, nimm keins von woanders. Vergessen?
@@ -109,7 +117,8 @@ Melde dich bei mir, dann bekommst du ein neues.
 Schon mit Code dabei? Leg an derselben Stelle ein Passwort fest,
 der Code gilt danach nicht mehr.
 
-Gesendet werden dein Name, deine Bestzeiten und die gefahrene Spur, und
+Gesendet werden dein Name, deine Bestzeiten, deine Drift-Punkte und die
+gefahrene Spur, und
 alle Mitspieler sehen Name und Zeiten. Nimm also ruhig einen Spitznamen.
 Unter Optionen, Online kannst du alles wieder löschen (in den
 Sicherungen des Servers steht es noch bis zu 7 Tage).
@@ -127,7 +136,9 @@ WAS UNS INTERESSIERT
 
 GUT ZU WISSEN
 -------------
-Solange du online nicht mitmachst, sendet das Spiel nichts ins Internet.
+Beim Start fragt das Spiel bei GitHub, ob es eine neue Version gibt, und zeigt
+das im Hauptmenü. Über dich sendet es dabei nichts, und ohne Konto für die
+Bestenliste geht sonst nichts ins Internet.
 AUX schaut nur auf deinem Rechner nach, welches Lied läuft.
 Neue Version: alten Ordner GroupP ersetzen, Zeiten und Name bleiben.
 Löschen: den Ordner GroupP löschen. Zeiten und Einstellungen liegen in

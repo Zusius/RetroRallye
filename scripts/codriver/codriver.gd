@@ -19,7 +19,7 @@ signal mode_changed(new_mode: String)
 signal babble_started(index: int, text: String)
 
 const MODES := ["both", "symbols", "babble", "off"]
-const MODE_NAMES := {"both": "Funk + Symbole", "symbols": "nur Symbole", "babble": "nur Funk", "off": "aus"}
+const MODE_NAMES := {"both": "Stimme und Symbole", "symbols": "nur Symbole", "babble": "nur Stimme", "off": "aus"}
 const BUS_NAME := "CoDriver"
 
 ## "both" | "symbols" | "babble" | "off" – F4 schaltet zyklisch um.
@@ -70,7 +70,8 @@ func _ready() -> void:
 # Öffentliche API
 # ---------------------------------------------------------------------
 
-func set_mode(m: String) -> void:
+## show = false: ohne Meldung im Bild, für die Einstellung aus dem Menü
+func set_mode(m: String, show := true) -> void:
 	if not MODES.has(m):
 		return
 	mode = m
@@ -78,7 +79,7 @@ func set_mode(m: String) -> void:
 		_queue.clear()
 		if _player:
 			_player.stop()
-	if _display and _display.has_method("show_mode"):
+	if show and _display and _display.has_method("show_mode"):
 		_display.call("show_mode", "BEIFAHRER: " + String(MODE_NAMES[m]).to_upper())
 	mode_changed.emit(mode)
 

@@ -23,6 +23,8 @@ tar -xzf GroupP-Linux.tar.gz
 
 Die Linux-Version ist noch frisch und bisher nur auf einem Laptop mit Arch getestet. Controller am besten per USB-Kabel anschließen, Bluetooth ist unter Linux noch nicht bestätigt.
 
+Gibt es eine neue Version, steht das im Hauptmenü. Dafür fragt das Spiel beim Start einmal bei GitHub nach; über dich sendet es dabei nichts.
+
 Du brauchst Windows oder Linux (64 Bit, etwa ab Ubuntu 22.04) und eine Grafikkarte mit Vulkan, unter Windows geht auch DirectX 12. Am besten fährt es sich mit Controller.
 
 | | Controller (PS / Xbox) | Tastatur |
@@ -38,17 +40,20 @@ Du brauchst Windows oder Linux (64 Bit, etwa ab Ubuntu 22.04) und eine Grafikkar
 | Neustart | Create / View halten | R halten |
 | Pause | Options / Menu | Esc |
 
+Alles außer der Pause lässt sich unter Optionen, Steuerung ändern.
+
 ## Was drin ist
 
 - **Karriere:** Mit dem kleinen Marena 130 S anfangen, Geld und Ruf einfahren, Autos kaufen, tunen und lackieren. Sieben Autos, fünf Regionen: Heimat, Küste, Gebirge, Norden und Wüste
-- **Drift:** im Warneck D36 quer über drei Rennstrecken. Es zählen Winkel und Tempo statt der Zeit, und wer den Drift hält, bekommt bis zu fünfmal so viele Punkte
-- **Zeitjagd:** Strecken durch Wald, Moor und Berge, im Winter, Sommer, Regen, Nebel oder Schneesturm
+- **Drift:** im Warneck D36 quer über drei Rennstrecken. Es zählen Winkel und Tempo statt der Zeit, und wer den Drift hält, bekommt bis zu fünfmal so viele Punkte. Auch online
+- **Zeitjagd:** 133 Strecken gegen die Uhr, nach Regionen sortiert, vom Forstweg im Schnee bis zum Salzsee in der Wüste
 - **Daily:** jeden Tag eine neue Strecke, für alle dieselbe
 - **Rallye:** sechs Etappen, der Schaden bleibt, dazwischen flickt das Team dein Auto
 - **Fahrersitz:** mit Dreieck / Y oder C ins Cockpit, mit Rückspiegel, Radio und Wischern (jedes Auto mit eigenem Innenraum)
 - **Musik:** vier Playlists von Synthwave über Chiptune bis Eurobeat, fürs Menü und fürs Fahren getrennt wählbar
 - **AUX:** lieber eigene Musik? Das Autoradio zeigt, was in Spotify, im Browser oder einem anderen Player läuft, und schaltet dort weiter
-- **Online-Bestenliste:** freiwillig, unter Optionen, Online, Neues Konto. Name und Passwort genügen, du bleibst angemeldet. Gesendet werden Name, Bestzeiten und gefahrene Spur, ohne Konto nichts
+- **Einstellbar:** Tasten und Controller frei belegen, Beifahrer mit Stimme, Symbolen oder beidem, Fahrhilfen in vier Stufen
+- **Online-Bestenliste:** freiwillig, unter Optionen, Online, Neues Konto. Name und Passwort genügen, du bleibst angemeldet. Gesendet werden Name, Bestzeiten, Drift-Punkte und gefahrene Spur, ohne Konto nichts davon
 
 ![Drift über den Kirschblütenpass](docs/bilder/drift/gebaut/kirsche_drift.png)
 

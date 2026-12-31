@@ -14,6 +14,11 @@ const VOLUMES := {
 	"music": ["Music"],
 }
 
+const Controls := preload("res://scripts/core/controls.gd")
+## Wie der Beifahrer ansagt, siehe Codriver.MODES
+const CODRIVER_MODES := ["both", "babble", "symbols", "off"]
+const CODRIVER_NAMES := ["BEIDES", "NUR STIMME", "NUR SYMBOLE", "AUS"]
+
 ## Playlists aus music.gd in der Reihenfolge zum Durchschalten, "" = keine Musik
 const PLAYLISTS := ["", "nachtfahrt", "pixel", "eurobeat", "vollgas", "aux"]   ## aux = eigener Player, siehe music.gd
 const MUSIC_PLACES := {"menu": "nachtfahrt", "drive": ""}   ## Grundwert je Platz: beim Fahren bleibt es still
@@ -41,6 +46,7 @@ const NAME_CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789-"
 var player := ""                   ## leer = noch nie eingegeben
 var levels := {}
 var assists := {}
+var codriver := "both"
 var music := {}                    ## Platz (menu, drive) -> Playlist
 var video := {"window": 0, "pixels": PIXEL_BASE, "ghosts": 2}
 var view := 0                      ## zuletzt gewählte Kamera, siehe ChaseCamera.Mode
@@ -70,6 +76,9 @@ func _init() -> void:
 	for key: String in MUSIC_PLACES:
 		var raw := str(cf.get_value("music", key, MUSIC_PLACES[key]))
 		music[key] = raw if raw in PLAYLISTS else MUSIC_PLACES[key]
+	var how := str(cf.get_value("codriver", "mode", "both"))
+	codriver = how if how in CODRIVER_MODES else "both"
+	Controls.load_from(cf)
 	for key: String in ASSISTS:
 		var raw: Variant = cf.get_value("assists", key, ASSIST_BASE)
 		assists[key] = clampi(int(raw), 0, ASSIST_NAMES.size() - 1) if (raw is int or raw is float) else ASSIST_BASE
@@ -103,6 +112,8 @@ func save() -> void:
 	for key: String in assists:
 		cf.set_value("assists", key, assists[key])
 	cf.set_value("video", "view", view)
+	cf.set_value("codriver", "mode", codriver)
+	Controls.save_to(cf)
 	for key: String in music:
 		cf.set_value("music", key, music[key])
 	for key: String in video:

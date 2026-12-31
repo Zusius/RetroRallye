@@ -234,6 +234,36 @@ class Case(unittest.TestCase):
         self.assertEqual(self.raw("GET", "/v1/board?stage=" + day(-30))[0], 200)
         self.assertEqual(self.raw("GET", "/v1/board?stage=daily1_20261399")[0], 400)
 
+    def test_career_stages(self):
+        k = self.join("ANNA")["key"]
+        r = lambda stage, ms=200000, length=5200: run(ms, stage=stage, ghost=ghost(ms, length))  # noqa: E731
+        good = ["k_hirschwald_sommer", "k_hirschwald_regen", "k_eisjoch", "k_blankeis_klar", "k_blankeis", "k_wuestennacht_nachtsturm"]
+        self.assertEqual([self.post("/v1/runs", r(s), k)[0] for s in good], [200] * len(good))
+        for bad in ["k_hirschwald", "k_hirschwald_winter", "k_eisjoch_winter", "k_hirschwald_sommer_regen", "k_probe_sommer", "k_", "k__", "k_mond_sommer"]:
+            self.assertEqual(self.post("/v1/runs", r(bad), k), (400, {"error": "bad_stage"}), bad)
+            self.assertEqual(self.raw("GET", "/v1/board?stage=" + bad)[0], 400, bad)
+        self.assertEqual(self.post("/v1/runs", r("k_kaltenmoor_regen", 100000), k)[1], {"error": "too_fast"})
+        self.assertEqual(self.post("/v1/runs", r("k_kaltenmoor_regen", length=3000), k)[1], {"error": "ghost_mismatch"})
+        self.assertEqual(len(S.CAREER), 126)
+        self.assertTrue(all(1700 < v[0] < 9100 and 1 <= len(v[1].split()) <= 2 for v in S.CAREER.values()))
+
+    def test_drift(self):
+        a, b, c = self.join("ANNA"), self.join("BEN"), self.join("CARO")
+        r = lambda points, **kw: {"stage": "d_kirsch", "points": points, "time_ms": 150000, "assisted": False, **kw}  # noqa: E731
+        self.assertEqual(self.post("/v1/runs", r(41000), a["key"]), (200, {"place": 1, "total": 1, "points": 41000}))
+        self.assertEqual(self.post("/v1/runs", r(52000.0), b["key"])[1]["place"], 1)
+        self.assertEqual(self.post("/v1/runs", r(30000), a["key"])[1], {"place": 2, "total": 2, "points": 41000})   # weniger zählt nicht
+        out = self.raw("GET", "/v1/board?stage=d_kirsch", headers={"Authorization": "Bearer " + a["key"]})[1]
+        self.assertEqual([(e["name"], e["points"], e["me"]) for e in out["entries"]], [("BEN", 52000, False), ("ANNA", 41000, True)])
+        self.assertNotIn("time_ms", out["entries"][0])
+        self.assertEqual((out["place"], out["points"]), (2, 41000))
+        for what, bad in {"zu viel": r(10_000_000), "null": r(0), "minus": r(-5), "Text": r("9"), "ohne": {"stage": "d_kirsch", "time_ms": 150000},
+                          "zu schnell": r(100, time_ms=5000), "Zeit statt Punkten": run(stage="d_kirsch")}.items():
+            self.assertEqual(self.post("/v1/runs", bad, c["key"])[0], 400, what)
+        self.assertIsNone(self.raw("GET", "/v1/board?stage=d_ring", headers={"Authorization": "Bearer " + c["key"]})[1]["place"])
+        self.assertEqual(self.raw("GET", "/v1/ghost?stage=d_kirsch&name=BEN", headers={"Authorization": "Bearer " + a["key"]})[0], 404)
+        self.assertEqual(self.post("/v1/runs", r(5000, stage="d_mond"), c["key"])[0], 400)
+
     def test_rally(self):
         k = self.join("ANNA")["key"]
         legs = [{"ms": 140000, "penalty_ms": 0}] * 6

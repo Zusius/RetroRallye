@@ -21,6 +21,7 @@ extends Control
 const Rally := preload("res://scripts/core/rally.gd")
 const Stages := preload("res://scripts/track/stages.gd")
 const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
+const Controls := preload("res://scripts/core/controls.gd")
 const Pace := preload("res://scripts/core/pace.gd")
 const Dials := preload("res://scripts/ui/dials.gd")
 const Notes := preload("res://scripts/codriver/notes_display.gd")
@@ -571,7 +572,8 @@ func _paint_center(p: PixelCanvas) -> void:
 				text = "ZIEL!" if _ref_best < 0 else "SCHNELLER ALS KRANZ!"
 			p.text(text if record else "ZIEL!", 240, 80 if record else 76, 2 if record else 3, p.YELLOW, true, 1)
 		if not Rally.driving:
-			p.text("R KURZ: ZURÜCK / HALTEN: NEUSTART", 240, 251, 1, p.WHITE, true, 1)
+			var key: String = Controls.key_text("reset_car") if _car.is_on_keyboard() else Controls.pad_text("reset_car")
+			p.text(key + " KURZ: ZURÜCK / HALTEN: NEUSTART", 240, 251, 1, p.WHITE, true, 1)
 
 
 func _fmt_delta(ticks: float) -> String:

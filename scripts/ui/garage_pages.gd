@@ -9,6 +9,7 @@ const Rally := preload("res://scripts/core/rally.gd")
 const Stages := preload("res://scripts/track/stages.gd")
 const Kit := preload("res://scripts/car/car_kit.gd")
 const Look := preload("res://scripts/car/car_look.gd")
+const Controls := preload("res://scripts/core/controls.gd")
 const Room := preload("res://scripts/ui/garage_room.gd")
 const Dials := preload("res://scripts/ui/dials.gd")
 
@@ -402,7 +403,7 @@ func _garage_text(p: PixelCanvas, own: bool) -> void:
 	elif pages.menu._confirm != "":
 		p.text("SICHER? NOCHMAL DRÜCKEN", 12, 258, 1, p.RED)
 	elif cost > 0:
-		p.text(("X: " if not Input.get_connected_joypads().is_empty() else "ENTER: ") + verb, 12, 258, 1, p.GREY)
+		p.text(Controls.ok() + ": " + verb, 12, 258, 1, p.GREY)
 	elif sel == 8:
 		p.text("LINKS/RECHTS: AUTO", 12, 258, 1, p.GREY)
 
@@ -464,7 +465,7 @@ func _paint_picks(p: PixelCanvas, part: String) -> void:
 	var cost := Career.look_price(part, _pick)
 	if cost > 0:
 		pages.money(p, Career.money_text(cost), 468, 206, 1, p.WHITE if cost <= Career.money else p.RED)
-	var ok := "X: " if not Input.get_connected_joypads().is_empty() else "ENTER: "
+	var ok := Controls.ok() + ": "
 	var hint := "SCHON AM AUTO" if _pick == Career.look_of(part) else ok + ("KAUFEN" if cost > 0 else "NEHMEN, GEHÖRT DIR SCHON")
 	if part == "stripe" and not Career.look_of("design") in ["streifen", "blitz", "zweifarbig", "diagonal"]:
 		hint += "   NUR AM FLÜGEL ZU SEHEN"

@@ -5,9 +5,11 @@ extends Node
 ##   Driftzone (gelbes Feld außen am Kurvenausgang): doppelte Punkte, solange das Heck im Feld ist.
 ##   Scheitel (Kegel innen): Extrapunkte, je näher die Nase daran vorbeizieht.
 ##   Kette: Jede Kurve, die man im selben Drift mitnimmt, erhöht den Faktor bis MAX_CHAIN.
+## Gezählt wird nur, solange es auf der Strecke vorangeht (LOOSE, PER_METER). Der beste Lauf geht in die Online-Bestenliste.
 ## Alle fahren dasselbe Auto (KIT), ohne Schaden und ohne Ghosts. Ablauf in main.gd, Anzeige in drift_hud.gd.
 
 const DriftTracks := preload("res://scripts/track/drift_tracks.gd")
+const Online := preload("res://scripts/save/online.gd")
 const KIT := {"car": "d36"}
 const PATH := "user://drift.json"
 const KEEP := 5                      ## so viele Läufe je Strecke bleiben in der Liste
@@ -21,6 +23,8 @@ const TURN_GAP := 80.0               ## der nächste 360 zählt erst so viele Me
 const TURN_HOLD := 2.6               ## nach einem 360 ist das Auto langsam: so lange darf es dauern, wieder quer zu kommen (s)
 const SPIN_REST := 0.8               ## so lange steht es verdreht da, bis abgerechnet wird (s)
 const SPIN_RATE := 35.0              ## langsamer dreht es sich nicht mehr von allein weiter (Grad/s)
+const LOOSE := 60.0                  ## so viele Meter Drift zählen, ohne dass es auf der Strecke vorangeht: genug für jeden 360 ...
+const PER_METER := 1.6               ## ... und so viele kommen je neuem Streckenmeter dazu, denn außen herum ist es weiter
 const RATE := 1.5                    ## Punkte je Sekunde = Tempo × sin(Winkel) × RATE
 const ZONE_BONUS := 2.0
 const HOLD := 1.3                    ## so lange darf es beim Umsetzen geradeaus gehen (s)
@@ -51,6 +55,7 @@ var zones_hit := 0
 var clips_hit := 0
 var finished := false
 var place := -1                      ## Platz in der eigenen Liste nach dem Ziel, -1 = nicht darin
+var online_place := 0                ## Platz online, sobald der Server geantwortet hat; 0 = nichts zeigen
 var notes: Array[Dictionary] = []    ## Meldungen für die Anzeige: {text, points, good, t}
 var _corner := {}                    ## Nummer der Kurve über alle Runden -> {t, zone, clip}
 var _off_t := 0.0
@@ -59,6 +64,8 @@ var _rest_t := 0.0
 var _over_t := 0.0                   ## Restzeit, in der ein Anschlag noch zum Überdrehen gehört
 var _last_turn := -INF               ## Lauflänge des letzten 360
 var _last_d := 0.0
+var _front := 0.0                    ## so weit war das Auto in diesem Lauf schon
+var _loose := LOOSE                  ## Vorrat an Metern, die noch zählen
 var _car: RigidBody3D
 var _track: Node3D
 var _timer: StageTimer
@@ -94,6 +101,9 @@ static func dots(n: int) -> String:
 
 func _ready() -> void:
 	add_to_group("drift_score")
+	Online.of(get_tree()).submitted.connect(func(stage: String, at: int, _all: int) -> void:
+		if _track and stage == _track.stage_id:
+			online_place = at)
 	_bind.call_deferred()
 
 
@@ -120,6 +130,9 @@ func _clear() -> void:
 	clips_hit = 0
 	finished = false
 	place = -1
+	online_place = 0
+	_front = 0.0
+	_loose = LOOSE
 	in_zone = false
 	notes.clear()
 	_corner.clear()
@@ -166,10 +179,17 @@ func _physics_process(delta: float) -> void:
 	var on: bool = _car.is_drifting and _car.speed_kmh > MIN_KMH and _car.is_grounded \
 			and (running > 0.0 or absf(_rel) < SPIN_ANGLE)   # ein neuer Drift fängt mit der Nase nach vorn an
 	_check_corner(d, delta, on)
+	if d > _front:
+		_loose = minf(_loose + (d - _front) * PER_METER, LOOSE)
+		_front = d
 	if on:
+		if _loose > 0.0 and _loose <= _car.speed_kmh / 3.6 * delta:
+			_say("FAHR WEITER", 0, false)
+		_loose = maxf(_loose - _car.speed_kmh / 3.6 * delta, 0.0)
 		hold = HOLD
+	if on and _loose > 0.0:
 		running += _car.speed_kmh * sin(deg_to_rad(minf(angle, FULL_ANGLE))) * RATE * (ZONE_BONUS if in_zone else 1.0) * delta
-	elif running > 0.0 and not spinning:
+	elif running > 0.0 and not spinning and not on:
 		hold -= delta
 		if hold <= 0.0:
 			_bank()
@@ -309,8 +329,10 @@ func _on_finished() -> void:
 	finished = true
 	if total <= 0:
 		return
+	Online.of(get_tree()).submit(_track.stage_id, {"points": total, "time_ms": roundi(_timer.elapsed_seconds() * 1000.0),
+		"assisted": _car.assists_used != Vector2.ZERO})
 	var list := runs(_track.stage_id)
-	var own := {"points": float(total), "drift": float(best_drift), "zones": float(zones_hit), "clips": float(clips_hit), "date": Time.get_date_string_from_system()}
+	var own := {"points": float(total), "drift": float(best_drift), "zones": float(zones_hit), "clips": float(clips_hit), "assisted": _car.assists_used != Vector2.ZERO, "date": Time.get_date_string_from_system()}
 	list.append(own)
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.points > b.points)
 	place = list.find(own)

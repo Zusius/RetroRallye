@@ -258,7 +258,7 @@ func back(page: String) -> void:
 		garage.back(page)
 		return
 	match page:
-		"WORLD": menu.menu_requested.emit()
+		"WORLD": menu.leave_career()
 		"REGION": menu._go(menu.Page.WORLD, region)
 		"PODIUM", "PAPER", "RECEIPT": activate(page, "WEITER")
 		_: menu._go(menu.Page.REGION)

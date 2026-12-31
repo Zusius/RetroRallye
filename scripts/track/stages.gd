@@ -41,6 +41,10 @@ const NORTH := ["klar", "abend", "polar", "wehen"]
 ## "nachtsturm" = beginnt in der Nacht, dann geht im Sandsturm die Sonne auf (nur Finale)
 const DESERT := ["hitze", "abendrot", "sternnacht", "sandsturm", "nachtsturm"]
 
+## So heißt das Wetter in den Menüs, wenn die Kennung nicht reicht
+const WORDS := {"polar": "POLARLICHT", "wehen": "SCHNEETREIBEN", "abendrot": "ABENDSONNE", "abend": "ABENDSONNE", "klar": "SONNE",
+	"sternnacht": "STERNENNACHT", "nachtsturm": "NACHT UND STURM"}
+
 const Daily := preload("res://scripts/track/daily.gd")
 const CareerStages := preload("res://scripts/track/career_stages.gd")
 const DriftTracks := preload("res://scripts/track/drift_tracks.gd")
@@ -58,23 +62,26 @@ static func run_id(id: String, cond: String) -> String:
 	return id if cond == "winter" else id + "_" + cond
 
 
-static func all_runs() -> Array:
-	var list := []
-	for id: String in ORDER:
-		for cond: String in CONDITIONS:
-			list.append(run_id(id, cond))
-	return list
+static func weather_word(cond: String) -> String:
+	return WORDS.get(cond, cond.to_upper())
+
+
+## "forstweg_regen" -> ["forstweg", "regen"]
+static func split_run(run: String) -> Array:
+	var at := run.rfind("_")
+	var id := run.left(maxi(at, 0))
+	var cond := run.substr(at + 1)
+	if (DATA.has(id) or CareerStages.has(id)) and cond in CONDITIONS + WET + NORTH + DESERT + ["wind"]:
+		return [id, cond]
+	return [run, "winter"]
 
 
 ## "forstweg_regen" -> "FORSTWEG REGEN"
 static func run_title(run: String) -> String:
 	if Daily.is_daily(run):
 		return Daily.date_text(run) + (" " + title(run) if run.begins_with(Daily.PREFIX) else "")
-	for id: String in ORDER:
-		for cond: String in CONDITIONS:
-			if run_id(id, cond) == run:
-				return title(id) + " " + cond.to_upper()
-	return title(run)
+	var part := split_run(run)
+	return title(part[0]) + " " + weather_word(part[1]) if DATA.has(part[0]) or CareerStages.has(part[0]) else title(run)
 
 
 ## Etappendaten, auch für die Tagesstrecke

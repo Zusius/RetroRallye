@@ -42,11 +42,17 @@ Damit das greift, muss der Proxy die echte Adresse der Spieler sehen.
 | `POST /v1/logout` * | `{}` | meldet diesen PC ab |
 | `POST /v1/name` * | `name` | `name` |
 | `POST /v1/runs` * | `stage`, `time_ms`, `penalty_ms`, `assisted`, `ghost` oder `legs` und `service_ms` | `place`, `total`, `time_ms` |
+| `POST /v1/runs` * (Drift) | `stage`, `points`, `time_ms`, `assisted` | `place`, `total`, `points` |
 | `GET /v1/board?stage=` | mit Schlüssel auch der eigene Platz | `entries`, `place`, `total` |
 | `GET /v1/ghost?stage=&name=` * | Spur eines der zehn Besten | gzip: `ticks`, `sample_ticks`, `samples` |
 | `POST /v1/delete` * | `{}` | löscht Name, Zeiten, Ghosts |
 
-Ghosts gehen so gepackt raus, wie sie gespeichert sind (rund 100 KB), höchstens 300 je Stunde und Name.
+Ghosts gehen so gepackt raus, wie sie gespeichert sind (rund 100 KB, auf den langen Strecken der Karriere 150 KB), höchstens
+300 je Stunde und Name. Gespeichert werden nur die der zehn Besten je Liste. Wären alle Listen voll, käme die Datenbank auf
+rund 400 MB.
+
+Beim Driften zählen Punkte. In der Spalte `time_ms` stehen sie mit Minus davor, so sortiert dieselbe Tabelle beides; nach außen
+heißt das Feld `points`.
 
 Den `key` erzeugt das Spiel, er hält einen PC angemeldet (höchstens fünf je Name). Passwörter haben 8 bis 64 Zeichen, groß
 oder klein ist egal; gespeichert wird nur ein scrypt-Hash. Für Testversion 2 gehen `register` ohne Passwort (liefert
@@ -54,4 +60,4 @@ einen `code`) und `/v1/recover` weiter; der Code gilt bei `login` als Passwort, 
 
 \* mit `Authorization: Bearer <key>`. Fehler: `{"error": "name_taken"}` usw.
 
-Neue Strecken und Rallyes, geänderte Rallye-Etappen und eine neue Daily-Version müssen oben in `server.py` nachgetragen werden.
+Die Strecken der Karriere (`CAREER`) und die Rennstrecken (`DRIFT`) gibt `tools/zeitjagd_daten.gd --server` aus. Neue Strecken und Rallyes, geänderte Rallye-Etappen und eine neue Daily-Version müssen oben in `server.py` nachgetragen werden.

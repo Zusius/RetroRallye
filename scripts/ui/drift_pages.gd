@@ -37,7 +37,7 @@ static func paint_start(menu: CanvasLayer, p: PixelCanvas) -> void:
 	p.text("NASE AN DIE KEGEL: EXTRA", 16, 119, 1, p.GREY)
 	p.text("NICHT ABSETZEN: BIS ZU MAL 5", 16, 130, 1, p.GREY)
 	p.text("360 OHNE ANZUSTOSSEN: %d EXTRA" % Drift.TURN_BONUS, 16, 141, 1, p.GREY)
-	_list(p, Drift.runs(track), 158, -1)
+	_list(p, Drift.runs(track), 155, -1, 2)
 	_map(p, Rect2(154, 151, 30, 46))
 	for i in menu._items().size():
 		menu._item(p, i, menu._rally_y(i), 150)
@@ -52,10 +52,12 @@ static func paint_end(menu: CanvasLayer, p: PixelCanvas) -> void:
 		p.text("NEUER REKORD" if s.record > 0 else "ERSTER LAUF", 16, 70, 1, p.GREEN)
 	elif s.record > 0:
 		p.text("REKORD " + Drift.dots(s.record), 16, 70, 1, p.GREY)
+	if s.online_place > 0:
+		p.text("ONLINE PLATZ %d" % s.online_place, 16, 79, 1, p.GREEN)
 	p.text(Drift.grade(s.total, float(s._track.lap)), 176, 38, 7, p.RED)
 	var all: int = s._track.def.corners.size() * int(s._track.laps)
 	for r: Array in [["BESTER DRIFT", Drift.dots(s.best_drift)], ["ZONEN", "%d/%d" % [s.zones_hit, all]], ["SCHEITEL", "%d/%d" % [s.clips_hit, all]]]:
-		var y: int = 88 + 14 * ["BESTER DRIFT", "ZONEN", "SCHEITEL"].find(r[0])
+		var y: int = 93 + 13 * ["BESTER DRIFT", "ZONEN", "SCHEITEL"].find(r[0])
 		p.text(r[0], 16, y, 1, p.GREY)
 		p.text(r[1], 150, y, 1, p.WHITE, false, 2)
 	_list(p, Drift.runs(id), 140, s.place)
@@ -76,9 +78,9 @@ static func _map(p: PixelCanvas, r: Rect2) -> void:
 	p.box(start.x - 1, start.y - 1, 3, 3, p.RED)
 
 
-static func _list(p: PixelCanvas, runs: Array, y: int, own: int) -> void:
+static func _list(p: PixelCanvas, runs: Array, y: int, own: int, rows := 4) -> void:
 	p.text("DEINE BESTEN LÄUFE" if not runs.is_empty() else "NOCH NICHT GEFAHREN", 16, y, 1, p.WHITE)
-	for k in mini(runs.size(), 4):
+	for k in mini(runs.size(), rows):
 		var c := p.YELLOW if k == own else p.GREY
 		p.text(str(k + 1), 16, y + 13 + k * 11, 1, c)
 		p.text(Drift.dots(int(runs[k].points)), 84, y + 13 + k * 11, 1, c, false, 2)
