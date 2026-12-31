@@ -13,6 +13,8 @@ signal assists_changed
 signal name_changed
 signal test_requested               ## Probefahrt der Karriere
 signal test_ended
+signal drift_requested(id: String)    ## Drift-Modus auf dieser Rennstrecke
+signal drift_shown(on: bool)          ## Seite DRIFT offen: Das Auto dafür steht schon da
 signal rally_leg_requested          ## nächste Etappe der Rallye fahren
 signal service_requested(plan: Dictionary)   ## Reparatur starten: Teil -> Minuten
 signal video_changed
@@ -28,12 +30,15 @@ const ResultPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
 const Career := preload("res://scripts/core/career.gd")
 const CareerPages := preload("res://scripts/ui/career_pages.gd")
 const Music := preload("res://scripts/audio/music.gd")
+const DriftPages := preload("res://scripts/ui/drift_pages.gd")
 
 enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME, ONLINE, VIDEO, WORK,
-	WORLD, REGION, ENTRY, PODIUM, PAPER, RECEIPT, GARAGE, LOOK, TIRES, MUSIC }
+	WORLD, REGION, ENTRY, PODIUM, PAPER, RECEIPT, GARAGE, LOOK, TIRES, MUSIC, DRIFT, DRIFT_END }
 
 const ITEMS := {
-	Page.MAIN: ["KARRIERE", "ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
+	Page.MAIN: ["KARRIERE", "ZEITJAGD", "RALLYE", "DAILY", "DRIFT", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
+	Page.DRIFT: ["LOSFAHREN", "ZURÜCK"],
+	Page.DRIFT_END: ["NOCH EINMAL", "HAUPTMENÜ"],
 	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "MUSIK", "FAHRHILFEN", "BILD", "NAME", "ZURÜCK"],
 	Page.MUSIC: ["LAUTSTÄRKE", "IM MENÜ", "BEIM FAHREN", "ZURÜCK"],
 	Page.VIDEO: ["ANZEIGE", "SCHÄRFE", "GHOSTS", "ZURÜCK"],
@@ -100,6 +105,7 @@ var _fetch_in := -1.0                      ## Zeit bis zum Abruf, damit Blätter
 var _asked_first := false                  ## Frage nach dem Namen beim allerersten Start
 var _name := ""                            ## Name, der gerade eingegeben wird
 var _repairs := {}                         ## im Service verteilte Minuten je Teil
+var drift: Node                            ## Punktezähler des letzten Laufs für die Seite DRIFT_END
 var work: Node3D                           ## laufende Reparatur (service_show.gd)
 var _confirm := ""                         ## Menüpunkt, der noch einmal bestätigt werden muss
 var _scroll := 0
@@ -220,6 +226,8 @@ func _go(p: Page, item := 0) -> void:
 		_msg = ""
 	if p == Page.DAILY:
 		_day = Daily.today_id()
+	elif p == Page.DRIFT:
+		drift_shown.emit(true)
 	if p == Page.ONLINE and online.lost and not online.joined():
 		_msg = Online.error_text("bad_key")
 	if p == Page.ONLINE and online.joined():
@@ -289,6 +297,10 @@ func _process(delta: float) -> void:
 		_cond_step(1)
 	elif page == Page.STAGES and Input.is_action_just_pressed("ui_left"):
 		_cond_step(-1)
+	elif page == Page.DRIFT and Input.is_action_just_pressed("ui_right"):
+		DriftPages.step(1)
+	elif page == Page.DRIFT and Input.is_action_just_pressed("ui_left"):
+		DriftPages.step(-1)
 	elif page == Page.ASSISTS and Input.is_action_just_pressed("ui_right"):
 		_assist_step(1)
 	elif page == Page.ASSISTS and Input.is_action_just_pressed("ui_left"):
@@ -562,6 +574,10 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventMouse:
 		return
 	var m := (event as InputEventMouse).position * Vector2(PixelCanvas.GRID) / get_viewport().get_visible_rect().size
+	if page == Page.DRIFT and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and DriftPages.arrow_at(m) != 0:
+		DriftPages.step(DriftPages.arrow_at(m))
+		return
 	if page == Page.STAGES and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and COND_RECT.has_point(m):
 		_cond_step(-1 if m.x < 96.0 else 1)
@@ -648,6 +664,9 @@ func _back() -> void:
 			_go(Page.MAIN, ITEMS[Page.MAIN].find("DAILY"))
 		Page.STAGES:
 			_go(Page.MAIN, ITEMS[Page.MAIN].find("ZEITJAGD"))
+		Page.DRIFT:
+			drift_shown.emit(false)
+			_go(Page.MAIN, ITEMS[Page.MAIN].find("DRIFT"))
 		Page.PAUSE:
 			resume_requested.emit()
 
@@ -733,6 +752,9 @@ func _activate() -> void:
 			Rally.use_normal()
 			_go(Page.RALLY)
 		"DAILY": _go(Page.DAILY)
+		"DRIFT": _go(Page.DRIFT)
+		"LOSFAHREN": drift_requested.emit(DriftPages.track)
+		"NOCH EINMAL": restart_requested.emit()
 		"FAHREN": start_requested.emit(_day, Daily.condition(_day))
 		"STARTEN", "NEUE RALLYE":
 			Rally.start_new()
@@ -822,7 +844,7 @@ func _layout() -> void:
 					_rects.append(Rect2(0, 72 + (i - _scroll) * 36, 170, 34))
 				else:
 					_rects.append(Rect2())
-			Page.RALLY, Page.DAILY:
+			Page.RALLY, Page.DAILY, Page.DRIFT, Page.DRIFT_END:
 				_rects.append(Rect2(0, _rally_y(i) - 4, 160, 21))
 			Page.STANDING when Rally.career:
 				_rects.append(Rect2(0, 212 + i * 20, 150, 20))
@@ -833,7 +855,7 @@ func _layout() -> void:
 			Page.BOARD:
 				_rects.append(Rect2(180, 243, 120, 21) if _items()[i] == "ZURÜCK" else Rect2(54, 243, 120, 21))
 			_:
-				_rects.append(Rect2(0, _home_y(i) - 4, 128, 16 if page == Page.MAIN else 20))
+				_rects.append(Rect2(0, _home_y(i) - 2, 128, 17) if page == Page.MAIN else Rect2(0, _home_y(i) - 4, 128, 20))
 
 
 # --- Zeichnen (480x270) ------------------------------------------------------
@@ -876,6 +898,10 @@ func _paint(p: PixelCanvas) -> void:
 		_paint_service(p)
 	elif page == Page.DAILY:
 		_paint_daily(p)
+	elif page == Page.DRIFT:
+		DriftPages.paint_start(self, p)
+	elif page == Page.DRIFT_END:
+		DriftPages.paint_end(self, p)
 	elif page == Page.ASSISTS:
 		_paint_assists(p)
 	elif page == Page.VIDEO:
@@ -887,13 +913,14 @@ func _paint(p: PixelCanvas) -> void:
 	elif page == Page.ONLINE:
 		_paint_online(p)
 	else:
-		p.text("GROUP", 16, 16, 6, p.WHITE)
-		p.text("P", 16, 66, 10, p.RED)
+		var tight := page == Page.MAIN   # acht Punkte brauchen mehr Platz als die Pause
+		p.text("GROUP", 16, 14 if tight else 16, 5 if tight else 6, p.WHITE)
+		p.text("P", 16, 55 if tight else 66, 8 if tight else 10, p.RED)
 		if page == Page.PAUSE:
 			p.text("PAUSE", 78, 72, 2, p.YELLOW)
 		else:
 			for i in 3:
-				p.text(["RALLYE", "GEGEN", "DIE ZEIT"][i], 78, 72 + i * 12, 1, p.GREY)
+				p.text(["RALLYE", "GEGEN", "DIE ZEIT"][i], 66, 58 + i * 12, 1, p.GREY)
 		for i in _items().size():
 			_item(p, i, _home_y(i), 128, 17 if page == Page.MAIN else 21)
 	var pad := not Input.get_connected_joypads().is_empty()
@@ -902,10 +929,10 @@ func _paint(p: PixelCanvas) -> void:
 		hint = "X: OK   O: LÖSCHEN" if pad else "TIPPEN, DANN ENTER"
 	elif page == Page.MUSIC and sel in [1, 2] and settings.music[MUSIC_KEYS[sel]] != "":
 		hint = "X: NÄCHSTES LIED" if pad else "ENTER: NÄCHSTES LIED"
-	elif not page in [Page.MAIN, Page.SERVICE, Page.STANDING]:
+	elif not page in [Page.MAIN, Page.SERVICE, Page.STANDING, Page.DRIFT_END]:
 		hint += "   O: " if pad else "   ESC: "
 		hint += "WEITER" if page == Page.PAUSE else "ZURÜCK"
-	p.text(hint, 16, 257, 1, p.GREY)
+	p.text(hint, 16, 259 if page == Page.MAIN else 257, 1, p.GREY)
 	p.g.draw_set_transform(Vector2.ZERO)
 
 
@@ -1117,7 +1144,7 @@ func _paint_stages(p: PixelCanvas) -> void:
 
 ## Hauptmenü und Pause
 func _home_y(i: int) -> int:
-	return 140 + i * 16 if page == Page.MAIN else 152 + i * 20
+	return 121 + i * 17 if page == Page.MAIN else 152 + i * 20
 
 
 func _rally_y(i: int) -> int:

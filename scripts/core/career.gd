@@ -264,6 +264,8 @@ const COAST_CARS := {
 	"M. KRANZ": ["luchs", {"body": "schwarz", "stripe": "gelb", "rim": "gold"}],
 	"J. HOLM": ["dachs", {"body": "weiss", "stripe": "blau", "rim": "weiss"}],
 	"A. VETTER": ["luchs", {"body": "grün", "stripe": "weiss", "rim": "weiss"}],
+	"R. STAHL": ["elch", {"body": "blau", "stripe": "weiss", "rim": "silber"}],
+	"P. RABE": ["elch", {"body": "grün", "design": "waldtarn", "roof": "ersatzrad", "wing": "ohne"}],
 }
 ## Im Gebirge sitzen die Schnellsten im Luchs, der Rivale im Falken
 const ALPS_CARS := {
@@ -271,13 +273,16 @@ const ALPS_CARS := {
 	"J. HOLM": ["luchs", {"body": "weiss", "stripe": "blau", "rim": "weiss"}],
 	"R. STAHL": ["luchs", {"body": "blau", "stripe": "weiss", "rim": "silber"}],
 	"T. LINDE": ["dachs", {"body": "türkis", "design": "diagonal", "stripe": "weiss"}],
+	"L. BERG": ["kranich", {"body": "lila", "stripe": "pink", "roof": "antennen"}],
+	"K. OTTER": ["elch", {"body": "weiss", "design": "werksteam"}],
 }
 ## Im Norden fahren die Schnellsten Falken
 const NORTH_CARS := {
 	"M. KRANZ": ["falke", {"body": "schwarz", "stripe": "gelb", "rim": "gold"}],
 	"J. HOLM": ["falke", {"body": "weiss", "stripe": "blau", "rim": "weiss"}],
 	"A. VETTER": ["falke", {"body": "grün", "stripe": "weiss", "rim": "weiss"}],
-	"T. LINDE": ["luchs", {"body": "türkis", "stripe": "weiss", "rim": "silber"}],
+	"R. STAHL": ["elch", {"body": "blau", "stripe": "weiss", "rim": "silber", "lamps": "sechs"}],
+	"T. LINDE": ["kranich", {"body": "türkis", "stripe": "weiss", "rim": "silber"}],
 }
 ## In der Wüste hat der Rivale einen Skorpion
 const DESERT_CARS := {

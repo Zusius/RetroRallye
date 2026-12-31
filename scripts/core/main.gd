@@ -15,7 +15,7 @@ extends Node
 const CODRIVER_SCENE := "res://scenes/codriver/codriver.tscn"
 const GATE_RUNUP := 38.0               ## so weit vor einem verpassten Tor geht es weiter (m)
 ## Bei diesem Wetter brennt das Licht; nasser Asphalt schluckt viel davon, Schnee und Sandsturm werfen es zurück
-const LIGHTS := {"regen": 1.9, "nebel": 1.9, "nacht": 1.9, "sturm": 1.0, "polar": 1.0, "wehen": 1.0, "sandsturm": 1.0, "sternnacht": 1.4, "nachtsturm": 1.4}
+const LIGHTS := {"regen": 1.9, "nebel": 1.9, "nacht": 1.9, "sturm": 1.0, "polar": 1.0, "wehen": 1.0, "sandsturm": 1.0, "sternnacht": 1.4, "nachtsturm": 1.4, "hafennacht": 1.0}
 const Checkpoints := preload("res://scripts/core/checkpoints.gd")
 const GHOST_SCENE := "res://scenes/ghost/ghost_system.tscn"
 const CAR_AUDIO_SCENE := "res://scenes/audio/car_audio.tscn"
@@ -31,11 +31,14 @@ const Podium := preload("res://scripts/track/podium.gd")
 const Press := preload("res://scripts/core/press.gd")
 const ServiceShow := preload("res://scripts/track/service_show.gd")
 const Music := preload("res://scripts/audio/music.gd")
+const Drift := preload("res://scripts/core/drift.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
 const SEA_TIME := 0.9              ## so lange schwimmt das Auto, bevor es zurückgesetzt wird (s)
 ## Nach der Probefahrt etwas länger, damit man noch einen Neustart halten kann
 const TEST_FINISH_VIEW := 5.0
+const DRIFT_FINISH_VIEW := 3.0
+const ROOF_TIME := 1.2             ## Drift-Modus: so lange liegt das Auto auf dem Dach, dann steht es wieder auf der Strecke (s)
 
 ## false = direkt am Start stehen (Tests).
 @export var start_in_menu: bool = true
@@ -64,6 +67,7 @@ var checkpoints: Checkpoints           ## Fahnentore an den Kehren
 var last_valid_dist: float = -1.0
 var sunk_t := 0.0                  ## Restzeit der Meldung im HUD
 var _in_sea := 0.0
+var _on_roof := 0.0
 var _trail: Array[Transform3D] = []   ## freie Fahrt: die letzten sicheren Stellen, älteste zuerst
 
 var _hold_time := 0.0
@@ -76,6 +80,7 @@ var _menu_cam: Camera3D
 var _menu_t := 0.0
 var _show: ServiceShow            ## Reparatur läuft
 var _press: Press                 ## nur auf Etappen der Karriere
+var _drift: Drift                 ## Punktezähler, nur auf den Rennstrecken des Drift-Modus
 var _podium: Podium               ## steht nur auf der Seite PODIUM
 var _in_main_menu := false
 var _rally_view := -1.0        ## Restzeit bis zum Zwischenstand, < 0 = aus
@@ -88,7 +93,8 @@ func _ready() -> void:
 	var haptics: Node = preload("res://scripts/core/haptics.gd").new()
 	haptics.name = "Haptics"
 	add_child(haptics)
-	_add_optional_scene(CODRIVER_SCENE, "CoDriver")
+	if not Drift.is_track(Stages.current):   # auf dem Rundkurs gibt es nichts anzusagen
+		_add_optional_scene(CODRIVER_SCENE, "CoDriver")
 	if (Stages.condition in Stages.HARD or Stages.condition in ["nacht", "polar", "wehen", "sandsturm", "nachtsturm"]) and has_node("CoDriver"):
 		# Wenig Sicht: Kurven früher ansagen
 		var cd := get_node("CoDriver")
@@ -103,6 +109,13 @@ func _ready() -> void:
 		_car().set_lights(LIGHTS.has(Stages.condition), LIGHTS.get(Stages.condition, 1.0))
 	if _car() and Rally.career and Rally.driving:
 		_car().set_kit(Career.event_kit())
+	if _car() and Drift.is_track(Stages.current):
+		_drift = Drift.new()
+		_drift.name = "Drift"
+		add_child(_drift)
+		_car().set_kit(Drift.KIT)
+		_car().damage_enabled = false
+		_car().add_child(preload("res://scripts/car/tire_fx.gd").new())
 	checkpoints = Checkpoints.new()
 	checkpoints.name = "Checkpoints"
 	checkpoints.missed.connect(_on_gate_missed)
@@ -147,7 +160,9 @@ func _process(delta: float) -> void:
 	if _rally_view >= 0.0:
 		_rally_view -= delta
 		if _rally_view < 0.0:
-			if Rally.testing:
+			if _drift:
+				_show_drift()
+			elif Rally.testing:
 				_end_test()
 			else:
 				_show_standing()
@@ -200,6 +215,8 @@ func _physics_process(delta: float) -> void:
 		_arrive_at_service(park)
 		return
 	_check_sea(delta)
+	if _drift:
+		_check_roof(delta)
 	_sample_accum += delta
 	if _sample_accum >= sample_interval:
 		_sample_accum = 0.0
@@ -262,7 +279,9 @@ func reset_to_track() -> void:
 		xf = _settled(spawn.global_transform)
 	car.reset_to(xf)
 	get_tree().call_group("chase_camera", "snap")
-	if timer_state == StageTimer.State.RUNNING and timer.has_method("add_penalty"):
+	if _drift:   # hier kostet es keine Zeit, nur den laufenden Drift
+		_drift.lose("ZURÜCKGESETZT")
+	elif timer_state == StageTimer.State.RUNNING and timer.has_method("add_penalty"):
 		timer.add_penalty(reset_penalty_sec)
 	_sample_accum = 0.0
 
@@ -279,6 +298,19 @@ func _check_sea(delta: float) -> void:
 	if _in_sea > SEA_TIME:
 		_in_sea = 0.0
 		sunk_t = 2.5
+		reset_to_track()
+
+
+## Drift-Modus: Nach einem Überschlag geht es von allein weiter, der laufende Drift ist weg.
+func _check_roof(delta: float) -> void:
+	var car := _car()
+	if _in_main_menu or car == null or car.global_basis.y.y > 0.35:
+		_on_roof = 0.0
+		return
+	_on_roof += delta
+	if _on_roof > ROOF_TIME:
+		_on_roof = 0.0
+		_drift.lose("ÜBERSCHLAGEN")
 		reset_to_track()
 
 
@@ -301,7 +333,7 @@ func open_main_menu() -> void:
 	Career.test = {}
 	_rally_view = -1.0
 	if _car():
-		_car().set_kit({})
+		_car().set_kit(Drift.KIT if _drift else {})
 	restart_stage()
 	_set_driving(false)
 	_park_for_menu()
@@ -360,6 +392,24 @@ func start_stage() -> void:
 func _on_stage_chosen(id: String, condition: String) -> void:
 	Rally.driving = false
 	_load_stage(id, condition, (Daily.date_text(id) + "  " if Daily.is_daily(id) else "") + condition.to_upper())
+
+
+## Drift-Modus: Rennstrecke laden, das Auto steht fest
+func _on_drift_chosen(id: String) -> void:
+	Rally.use_normal()
+	Rally.driving = false
+	_load_stage(id, Stages.DriftTracks.LIST[id].weather, "DRIFT")
+
+
+## Nach der letzten Runde: Ergebnis zeigen
+func _show_drift() -> void:
+	_menu.drift = _drift
+	_set_driving(false)
+	_park_for_menu()
+	_menu_t = 0.0
+	_update_menu_camera(0.0)
+	_menu_cam.make_current()
+	_menu.open(MainMenu.Page.DRIFT_END)
 
 
 ## Andere Etappe: Szene neu laden, vorher ein Bild lang das Ladebild zeigen.
@@ -424,6 +474,9 @@ func _on_run_started() -> void:
 
 func _on_run_finished() -> void:
 	var timer := get_tree().get_first_node_in_group("stage_timer") as StageTimer
+	if _drift:
+		_rally_view = DRIFT_FINISH_VIEW
+		return
 	if _first_try:
 		_first_try = false
 		Daily.set_first(Stages.current, roundi(timer.elapsed_seconds() * 1000.0))
@@ -530,6 +583,8 @@ func _setup_menu() -> void:
 	_menu.music = _music
 	add_child(_menu)
 	_menu.start_requested.connect(_on_stage_chosen)
+	_menu.drift_requested.connect(_on_drift_chosen)
+	_menu.drift_shown.connect(func(on: bool) -> void: _car().set_kit(Drift.KIT if on or _drift else {}))
 	_menu.rally_leg_requested.connect(_on_rally_leg)
 	_menu.test_requested.connect(_on_test_drive)
 	_menu.test_ended.connect(_end_test)

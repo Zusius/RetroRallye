@@ -25,6 +25,7 @@ const Pace := preload("res://scripts/core/pace.gd")
 const Dials := preload("res://scripts/ui/dials.gd")
 const Notes := preload("res://scripts/codriver/notes_display.gd")
 const Music := preload("res://scripts/audio/music.gd")
+const DriftHud := preload("res://scripts/ui/drift_hud.gd")
 
 const COL_CYAN := Color("4cc9ff")
 const COL_WHITE := Color("f4f4f4")
@@ -59,6 +60,8 @@ var _debug_panel: PanelContainer
 var _debug_label: Label
 
 var _t := 0.0
+var _drift: Node               ## Punktezähler, nur im Drift-Modus
+var _drift_hud := DriftHud.new()
 var _finish_t := 0.0
 var _penalty_flash_t := 0.0
 var _penalty_text := ""
@@ -118,6 +121,7 @@ func _process(delta: float) -> void:
 	_track = _lookup(_track, "track")
 	_ghosts = _lookup(_ghosts, "ghost_system")
 	_audio = _lookup(_audio, "car_audio")
+	_drift = _lookup(_drift, "drift_score")
 	_music = Music.of(get_tree())
 	_penalty_flash_t = maxf(0.0, _penalty_flash_t - delta)
 	if timer.state == StageTimer.State.FINISHED:
@@ -246,6 +250,13 @@ func _on_penalty_added(seconds: float, _total: float) -> void:
 # --- Zeichnen (480x270-Raster) -----------------------------------------------
 
 func _paint(p: PixelCanvas) -> void:
+	if is_instance_valid(_drift) and is_instance_valid(_track) and is_instance_valid(_car):
+		_drift_hud.paint(p, _drift, _track, _car, timer)
+		_paint_boost(p)
+		_paint_rpm(p)
+		_paint_music(p)
+		_paint_center(p)
+		return
 	var park: Node3D = _track.get("service_park") if is_instance_valid(_track) else null
 	if park and Rally.driving and timer.state == StageTimer.State.FINISHED:
 		_paint_service_way(p)
@@ -549,6 +560,8 @@ func _paint_center(p: PixelCanvas) -> void:
 		p.text("ZÄHLT NICHT, SCHADEN KOSTET NICHTS", 200, 250, 1, p.WHITE, true, 1)
 	elif timer.state == StageTimer.State.FINISHED and Rally.driving and Rally.service_due:
 		p.text("ZIEL! GERADEAUS WEITER INS ZELT", 240, 58, 1, p.WHITE, true, 1)
+	elif timer.state == StageTimer.State.FINISHED and is_instance_valid(_drift):
+		p.text("ZIEL!", 240, 104, 3, p.YELLOW, true, 1)
 	elif timer.state == StageTimer.State.FINISHED:
 		var record := _ref_best < 0 or timer.total_ticks() < _ref_best
 		# Hartes Blinken statt Fade - passt zum Retro-Look.

@@ -49,13 +49,16 @@ WAS DU FAHREN KANNST
 Zeitjagd   Eine Strecke gegen die Uhr, das Wetter ist wählbar.
 Daily      Jeden Tag eine neue Strecke, für alle dieselbe.
            Gut zum Vergleichen, am besten mit der Online-Bestenliste.
+Drift      Drei Rennstrecken, je zwei Runden quer. Es zählen Winkel und Tempo,
+           nicht die Zeit. Den Drift halten bringt bis zu mal 5.
+           Mit links und rechts wählst du die Strecke.
 Rallye     Sechs Etappen, der Schaden bleibt. Zweimal geht es hinter dem
            Ziel direkt in den Service: 12 Minuten, die du verteilst.
 
 Karriere   Du startest mit dem kleinen Marena und fährst in der Region
            Heimat sieben Rallyes gegen elf Fahrer. In der Garage
            reparierst, verbesserst und lackierst du dein Auto oder sparst
-           auf den Kessler B8. Vor der Rallye und nach jedem Service wählst
+           auf eins der sechs anderen. Vor der Rallye und nach jedem Service wählst
            du die Reifen; der Wetterbericht kann danebenliegen. Ist das
            Konto leer, fährst du mit dem Leihwagen.
            Mit genug Ruf öffnen sich Küste, Gebirge, Norden und Wüste.

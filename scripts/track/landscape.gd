@@ -12,6 +12,7 @@ const Coast := preload("res://scripts/track/coast.gd")
 const Alps := preload("res://scripts/track/alps.gd")
 const North := preload("res://scripts/track/north.gd")
 const Desert := preload("res://scripts/track/desert.gd")
+const Circuit := preload("res://scripts/track/circuit.gd")
 const MID := 10.0
 const MID_REACH := 290.0
 const FAR := 50.0
@@ -51,6 +52,7 @@ var _tree_line := TREE_LINE
 var _lake := {}
 var _stream := {}
 var coast: Coast = null            ## nur Etappen am Meer (def.sea) und im Gebirge (def.alps)
+var circuit: Circuit = null        ## nur Rennstrecken (def.circuit)
 
 
 func _init(builder: TrackBuilder) -> void:
@@ -90,6 +92,10 @@ func _init(builder: TrackBuilder) -> void:
 		_bare = Vector2(tb.def.bare[0], tb.def.bare[1])
 		for e: Array in tb.def.valleys:
 			_valleys.append([_place({"at": e[0], "lat": e[1]}).c, float(e[2]), float(e[3])])
+	if tb.def.has("circuit"):
+		circuit = load("res://scripts/track/circuit_%s.gd" % tb.def.circuit.kind).new(tb, self)
+		C_FOREST = circuit.GRASS[0]
+		C_MEADOW = circuit.GRASS[1]
 	if tb.def.has("lake"):
 		_lake = _place(tb.def.lake)
 		_lake["edge"] = (absf(_lake.lat) - 9.0) / float(_lake.ry)   # bis hierhin fällt das Ufer, davor ist die Straße
@@ -121,7 +127,7 @@ func _add_sample(p: Vector3, right: Vector3, tilt: float) -> void:
 ## meisten. So fällt der Hang zwischen zwei Serpentinen weich ab, statt in der
 ## Mitte zu brechen. x = Abstand zum ebenen Streifen neben der Straße.
 func _slope_base(p: Vector2, x: float, own: float) -> float:
-	var flat := tb.SNOW_HALF_WIDTH + tb.SHOULDER + tb.FLAT_BEYOND
+	var flat := maxf(tb.SNOW_HALF_WIDTH, float(tb.def.get("width", 0.0)) * 0.5) + tb.SHOULDER + tb.flat_beyond
 	var sum := 0.0
 	var ws := 0.0
 	var cx := floori(p.x / SLOPE_CELL)
@@ -156,7 +162,7 @@ func bank_look(idx: int, px: float, pz: float, q: Dictionary, hgt: PackedFloat32
 	hgt[idx] -= 2.0 * smoothstep(48.0, 55.0, float(q.dist))
 	if tb.snowy or float(q.dist) > 26.0:
 		return
-	var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.FLAT_BEYOND
+	var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.flat_beyond
 	var w := tb.range_weight(tb.walls, q.along, q.side) * smoothstep(0.0, 1.5, x) * (1.0 - smoothstep(4.0, 9.0, x))
 	w *= smoothstep(-0.25, 0.1, _dens.get_noise_2d(px * 4.0, pz * 4.0))
 	if w > 0.05:
@@ -265,7 +271,7 @@ static func _v2(p: Vector3) -> Vector2:
 # --- Höhe -------------------------------------------------------------------
 
 func open_height(px: float, pz: float, q: Dictionary) -> float:
-	var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.FLAT_BEYOND
+	var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.flat_beyond
 	var base: float = q.height
 	if x <= 0.0:
 		return coast.under(q, base) if coast else base
@@ -307,6 +313,8 @@ func open_height(px: float, pz: float, q: Dictionary) -> float:
 			if s.y > 0.0:
 				y -= 0.22 * near * (1.0 - smoothstep(8.0, 30.0, absf(s.x))) * out
 			y -= 1.0 * (1.0 - smoothstep(1.5, 5.0, absf(s.x))) * smoothstep(0.0, 8.0, x) * out
+	if circuit:
+		return circuit.shape(Vector2(px, pz), q, y)
 	return coast.shape(Vector2(px, pz), q, y, x) if coast else y
 
 
@@ -331,6 +339,8 @@ func _height(px: float, pz: float, q: Dictionary) -> float:
 	var far := _distant(Vector2(px, pz), q.dist)
 	if coast:
 		far *= coast.inland(Vector2(px, pz), q)
+	elif circuit:
+		far *= circuit.hills(Vector2(px, pz))
 	return tb._terrain_height(px, pz, q) + far
 
 
@@ -607,6 +617,12 @@ func _far_forest() -> void:
 				continue
 			if not grows_far(p, s.x, 2.0, _mid):
 				continue
+			var other: String = circuit.grove(p) if circuit else ""
+			if other == "-":   # hier soll nichts wachsen
+				continue
+			if other != "":
+				_tree(other, Vector3(p.x, s.x - 0.3, p.y), rng.randf_range(0.8, 1.3), false)
+				continue
 			_tree("snag" if coast and s.z < 90.0 and coast.get_v("snag", tb.nearest(p.x, p.y).along) > 0.5 else "far", Vector3(p.x, s.x - 0.8, p.y), rng.randf_range(0.75, 1.35), _snow_tree(p, s.y))
 		y += step
 	# Dahinter bis zur Baumgrenze: Baumgruppen
@@ -692,6 +708,9 @@ func _spot_ok(p: Vector2) -> bool:
 ## Vor dem fernen Gelände: Häuser, Streckenrand, naher Wald.
 func build_near() -> void:
 	_make_meshes()
+	if circuit:
+		circuit.build()
+		return
 	# Platz für den Heuballen hinter dem Ziel
 	var last := tb.points.size() - 1
 	_blocked.append([_v2(tb.points[last] + tb.forwards[last] * 8.0), 19.0])
@@ -1056,7 +1075,7 @@ func _build_stream() -> void:
 		var across := k * 2.0
 		var p: Vector2 = _stream.c + _stream.r * across + _stream.f * _stream_bend(across)
 		var q := tb.nearest_any(p.x, p.y)
-		var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.FLAT_BEYOND
+		var x := float(q.dist) - float(q.half_width) - tb.SHOULDER - tb.flat_beyond
 		var y := tb._terrain_height(p.x, p.y, q) + lerpf(0.10, 0.45, smoothstep(0.0, 8.0, x))
 		var w := lerpf(2.6, 2.1, smoothstep(0.0, 8.0, x)) * (1.0 - smoothstep(56.0, 70.0, absf(across)))
 		rows.append([p - _stream.f * w, p + _stream.f * w, y])

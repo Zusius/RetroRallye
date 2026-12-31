@@ -18,10 +18,18 @@ const CARS := {
 		"text": ["SCHIEBT VON HINTEN,", "DRIFTET LANG UND BRAV"], "bars": [4, 5, 4, 4, 5],
 		"shape": {"hull": Vector3(0.92, 1.0, 1.04), "cabin": [Vector3(1.3, 0.48, 1.7), Vector3(0, 0.38, 0.28)], "nose": 1.05,
 			"signs": Vector3(0.94, 1.0, 1.05), "hood": [Vector3(0.95, 1.0, 1.10), Vector3(0, 0.005, 0.19), false]}},
+	"elch": {"title": "SKARVIK 770 T", "price": 20000, "scene": "res://scenes/car/elch.scn", "cost": 1.3,
+		"text": ["SCHWERER ALLRADLER,", "STARK AUF SCHNEE"], "bars": [5, 3, 5, 4, 7],
+		"shape": {"hull": Vector3(0.98, 1.0, 1.04), "cabin": [Vector3(1.35, 0.48, 2.5), Vector3(0, 0.35, 0.72)], "nose": 1.04,
+			"signs": Vector3(0.98, 1.0, 1.04), "hood": [Vector3(0.98, 1.0, 1.0), Vector3(0, 0.0, -0.05), false]}},
 	"luchs": {"title": "CORVARA M37", "price": 28000, "scene": "res://scenes/car/luchs.scn", "cost": 1.4,
 		"text": ["MITTELMOTOR: SCHNELL,", "VERZEIHT WENIG"], "bars": [5, 5, 4, 5, 3],
 		"shape": {"hull": Vector3(0.98, 1.0, 0.87), "cabin": [Vector3(1.3, 0.42, 1.3), Vector3(0, 0.31, 0.15)], "nose": 0.89,
 			"signs": Vector3(0.98, 0.95, 0.88), "hood": [Vector3(0.80, 1.0, 0.80), Vector3(0, 0.13, 0.08), true]}},
+	"kranich": {"title": "KAZAMI GT28", "price": 42000, "scene": "res://scenes/car/kranich.scn", "cost": 1.5,
+		"text": ["VIEL DRUCK OBENRUM,", "WILL QUER FAHREN"], "bars": [6, 4, 5, 5, 4],
+		"shape": {"hull": Vector3(0.99, 1.0, 0.99), "cabin": [Vector3(1.35, 0.45, 1.8), Vector3(0, 0.36, 0.30)], "nose": 1.0,
+			"signs": Vector3(0.99, 1.0, 0.99), "hood": [Vector3(0.98, 1.0, 0.97), Vector3(0, 0.01, 0.0), false]}},
 	"falke": {"title": "KESSLER B8", "price": 60000, "scene": "res://scenes/car/falke_b8.scn", "cost": 1.6,
 		"text": ["VIEL DRUCK, RUHIG", "BEI HOHEM TEMPO"], "bars": [6, 4, 5, 5, 5],
 		"shape": {"hull": Vector3.ONE, "cabin": [Vector3(1.4, 0.45, 1.8), Vector3(0, 0.35, 0.3)], "nose": 1.0,
@@ -30,6 +38,11 @@ const CARS := {
 		"text": ["WÜSTENBUGGY: SCHLUCKT", "ALLES, SCHWIMMT AUF SAND"], "bars": [7, 5, 5, 4, 7],
 		"shape": {"hull": Vector3(1.12, 1.25, 0.95), "lift": Vector3(0, 0.24, -0.04), "cabin": [Vector3(1.5, 0.62, 1.7), Vector3(0, 0.68, 0.15)], "nose": 0.96,
 			"signs": Vector3(1.12, 1.0, 0.96), "eye": 0.30, "hood": [Vector3(0.80, 1.0, 0.80), Vector3(0, 0.40, 0.14), true]}},
+	# Nur im Drift-Modus: dort fahren alle dasselbe Auto, in der Garage steht es nicht
+	"d36": {"title": "WARNECK D36", "price": 0, "scene": "res://scenes/car/d36.scn", "cost": 1.0, "drift": true,
+		"text": ["HECKANTRIEB, VIEL LENKWINKEL,", "NUR ZUM QUERFAHREN"], "bars": [6, 5, 4, 4, 5],
+		"shape": {"hull": Vector3(1.0, 1.0, 0.97), "cabin": [Vector3(1.3, 0.45, 1.7), Vector3(0, 0.33, 0.34)], "nose": 0.99,
+			"signs": Vector3(1.0, 1.0, 0.98), "hood": [Vector3(0.96, 1.0, 1.0), Vector3(0, 0.0, 0.0), false]}},
 }
 const BARS := ["LEISTUNG", "ANSPRECHEN", "GRIP", "BREMSEN", "HALTBAR"]
 const BAR_MAX := 10
@@ -72,7 +85,9 @@ const BY_MASS := ["mass", "spring_stiffness", "damping_compression", "damping_re
 const TOUCHED := BY_MASS + ["wheel_radius", "max_torque", "turbo_share", "turbo_start_rpm", "turbo_full_rpm", "turbo_spool_rate",
 	"redline_rpm", "shift_up_rpm", "shift_down_rpm", "launch_rpm", "shift_time", "final_drive", "gear_ratios", "front_drive_share", "torque_curve",
 	"rear_grip_factor", "front_grip_factor", "slide_turn", "max_steer_high_deg", "tire_grip", "surfaces", "brake_grip_limit", "brake_bias_front",
-	"landing_damage_speed", "engine_fragility", "engine_tone", "center_of_mass_offset"]
+	"landing_damage_speed", "engine_fragility", "engine_tone", "center_of_mass_offset", "max_steer_low_deg", "countersteer_margin_deg",
+	"power_slide_full_deg", "power_slide_end_deg", "power_slide_countersteer_deg", "slide_push", "slide_loss_slow", "slide_loss_fast",
+	"handbrake_lateral_factor", "drift_kick_torque", "steer_slip_limit_deg", "slow_rear_grip", "slow_slide_damping"]
 
 
 ## So viel höher als der Falke steht dieses Modell, wenn es nur hingestellt wird (große Räder)
@@ -108,6 +123,9 @@ static func values(stock: Dictionary, kit: Dictionary) -> Dictionary:
 		"dachs": _dachs(v)
 		"luchs": _luchs(v)
 		"skorpion": _skorpion(v)
+		"elch": _elch(v)
+		"kranich": _kranich(v)
+		"d36": _d36(v)
 	var n := {}
 	for part: String in PARTS:
 		n[part] = level(kit, part) - 1
@@ -192,6 +210,102 @@ static func _skorpion(v: Dictionary) -> void:
 		v.surfaces[s].grip = float(v.surfaces[s].grip) * 1.04
 	for s: String in ["asphalt", "asphalt_wet", "cobble", "cobble_wet", "fels"]:   # grobe Stollen, hoher Schwerpunkt
 		v.surfaces[s].grip = float(v.surfaces[s].grip) * 0.95
+
+
+## Schwerer Kombi mit Allrad und viel Drehmoment von unten: liegt satt, lenkt gemächlich ein, schiebt bei zu viel
+## Tempo über die Vorderräder und steckt alles weg. Auf Schnee, Eis und Matsch zieht er besser als alle in seiner Klasse.
+static func _elch(v: Dictionary) -> void:
+	_weigh(v, 1180.0)
+	v.custom_inertia *= Vector3(1.05, 1.06, 1.02)
+	v.wheel_radius = 0.34
+	v.max_torque = 515.0
+	v.turbo_share = 0.20
+	v.turbo_start_rpm = 1900.0
+	v.turbo_full_rpm = 3100.0
+	v.turbo_spool_rate = 3.2
+	v.redline_rpm = 6900.0
+	v.shift_up_rpm = 6500.0
+	v.shift_down_rpm = 3500.0
+	v.final_drive = 3.75
+	v.torque_curve = PackedVector2Array([Vector2(1000, 0.66), Vector2(2200, 0.90), Vector2(3400, 1.0),
+		Vector2(4800, 1.0), Vector2(6000, 0.90), Vector2(6900, 0.76)])
+	v.front_drive_share = 0.40
+	v.rear_grip_factor = 1.03
+	v.engine_tone = 0.90
+	v.engine_fragility = 0.75
+	v.landing_damage_speed += 0.8
+	for s: String in ["snow", "snow_storm", "snow_deep", "gravel_snow", "mud_snow", "ice", "mud", "mud_wet"]:
+		v.surfaces[s].grip = float(v.surfaces[s].grip) * 1.022
+
+
+## Coupé mit großem Lader: unter 3500 Touren wenig, darüber sehr viel. Allrad, der den Löwenanteil nach hinten
+## schickt, und viel Lenkeinschlag. Quer fühlt er sich wohl, auf losem Boden muss man den Druck dosieren.
+static func _kranich(v: Dictionary) -> void:
+	_weigh(v, 1010.0)
+	v.custom_inertia *= Vector3(0.95, 0.92, 0.97)
+	v.wheel_radius = 0.34
+	v.max_torque = 390.0
+	v.turbo_share = 0.42
+	v.turbo_start_rpm = 2900.0
+	v.turbo_full_rpm = 4300.0
+	v.turbo_spool_rate = 2.4
+	v.redline_rpm = 8000.0
+	v.shift_up_rpm = 7600.0
+	v.shift_down_rpm = 4400.0
+	v.launch_rpm = 5000.0
+	v.shift_time = 0.12
+	v.final_drive = 4.35
+	v.torque_curve = PackedVector2Array([Vector2(1000, 0.44), Vector2(2800, 0.70), Vector2(4300, 0.95),
+		Vector2(5600, 1.0), Vector2(7000, 0.98), Vector2(8000, 0.86)])
+	v.front_drive_share = 0.28
+	v.rear_grip_factor = 1.04
+	v.slide_turn = 8.4
+	v.max_steer_high_deg = 10.8
+	v.engine_tone = 1.10
+	v.engine_fragility = 1.15
+	for s: String in ["asphalt", "asphalt_wet", "cobble", "cobble_wet", "planks"]:
+		v.surfaces[s].grip = float(v.surfaces[s].grip) * 1.02
+
+
+## Drift-Auto: reiner Hecktriebler mit viel Lenkeinschlag und einem Sauger-Turbo-Mix, der sofort anspricht. Hinten schmale
+## Reifen mit wenig Grip, vorn klebt er: So stellt er sich mit Gas quer und bleibt es auch.
+static func _d36(v: Dictionary) -> void:
+	_weigh(v, 1040.0)
+	v.custom_inertia *= Vector3(1.0, 1.04, 0.97)
+	v.wheel_radius = 0.335
+	v.max_torque = 470.0
+	v.turbo_share = 0.18
+	v.turbo_start_rpm = 2400.0
+	v.turbo_full_rpm = 3600.0
+	v.turbo_spool_rate = 4.0
+	v.redline_rpm = 7800.0
+	v.shift_up_rpm = 7400.0
+	v.shift_down_rpm = 3900.0
+	v.shift_time = 0.11
+	v.final_drive = 4.1
+	v.torque_curve = PackedVector2Array([Vector2(1000, 0.62), Vector2(2600, 0.86), Vector2(4200, 1.0),
+		Vector2(6000, 1.0), Vector2(7000, 0.93), Vector2(7800, 0.80)])
+	v.front_drive_share = 0.0
+	v.max_steer_low_deg = 54.0
+	v.max_steer_high_deg = 15.0
+	v.countersteer_margin_deg = 8.0
+	v.power_slide_full_deg = 16.0
+	v.power_slide_end_deg = 46.0
+	v.power_slide_countersteer_deg = 1.0
+	v.slide_loss_slow = 0.40
+	v.slide_loss_fast = 0.10
+	v.slide_turn = 2.2
+	v.front_grip_factor = 1.12
+	v.rear_grip_factor = 0.95
+	v.handbrake_lateral_factor = 0.40
+	# Langsam wäre er mit diesen Werten zappelig: Lenkung ohne Übermaß, Heck fester, Driftwinkel ruhiger
+	v.steer_slip_limit_deg = 5.0
+	v.slow_rear_grip = 0.16
+	v.slow_slide_damping = 2.0
+	v.drift_kick_torque = 0.0        # der Schub nach dem Drift ist für Etappen gedacht
+	v.engine_tone = 1.04
+	for s: String in ["asphalt", "asphalt_wet"]:
+		v.surfaces[s].power_slide = 0.36
 
 
 ## Motor in der Mitte: Gewicht hinten, kurzer Radstand, wenig Trägheit. Dreht blitzschnell ein,

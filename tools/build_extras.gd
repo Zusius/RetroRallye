@@ -6,7 +6,7 @@ extends RefCounted
 ## Farben red, yellow und rim färbt car_look.gd um, die übrigen bleiben.
 
 const FIXED := {"xweiss": "f4f4ee", "xschwarz": "1a1a20", "xrot": "e02020", "xgelb": "ffc81e", "xblau": "1747b8",
-	"xorange": "ff7a1c", "xdunkel": "1c3f28", "xhell": "8fae5a"}
+	"xorange": "ff7a1c", "xpink": "ff5aa8", "xdunkel": "1c3f28", "xhell": "8fae5a"}
 
 var b: Object            ## build_falke.gd, build_wiesel.gd oder eines auf build_form.gd
 var wiesel: bool
@@ -163,6 +163,8 @@ func _designs() -> void:
 	_side([Vector2(-0.45, 0), Vector2(-0.25, 0), Vector2(0.45, 1), Vector2(0.25, 1)])
 	_hood([Vector2(0.15, 0), Vector2(0.30, 0), Vector2(-0.45, 1), Vector2(-0.6, 1)])
 	_part("D_diagonal_1", "xschwarz")
+	if b.has_method("_own_designs"):   # was nur dieses Auto trägt, etwa der zweite Balken beim Kranich
+		b._own_designs()
 
 
 # --- Flügel ----------------------------------------------------------------------
@@ -173,7 +175,13 @@ func _plane(at: float, z0: float, z1: float, half: float, rise: float) -> void:
 
 
 func _wings() -> void:
-	if form:
+	if form and b.HATCH:   # zweite Fläche über dem Dachspoiler
+		_plane(y + 0.30, zr - 0.04, zr + 0.30, b.CAB_X[1], 0.05)
+		_part("W_doppel_0", "red")
+		for s: float in [-1.0, 1.0]:
+			b.bx(Vector3(s * (b.CAB_X[1] + 0.015), y + 0.17, zr + 0.14), Vector3(0.03, 0.40, 0.46))
+		_part("W_doppel_1", "yellow")
+	elif form:
 		_twin_wing()
 	elif wiesel:
 		_plane(y + 0.30, 1.16, 1.50, 0.585, 0.05)
@@ -283,6 +291,7 @@ func _roofs() -> void:
 	# Träger mit Ersatzrad
 	var mid := (zf + zr) * 0.5 + 0.02
 	var long := maxf((zr - zf) * 0.72, 0.66)
+	var spares := [mid + 0.04] if long < 1.3 else [mid - 0.32, mid + 0.42]   # auf ein langes Dach passen zwei
 	for s: float in [-1.0, 1.0]:
 		b.bx(Vector3(s * 0.5, y + 0.06, mid), Vector3(0.03, 0.03, long))
 		for e: float in [-0.42, 0.42]:
@@ -291,10 +300,10 @@ func _roofs() -> void:
 		b.bx(Vector3(0, y + 0.06, mid + long * (-0.46 + i * 0.23)), Vector3(1.0, 0.025, 0.03))
 	b.add("R_ersatzrad_0", "black")
 	for g: Array in [["tire", 0.31, 0.19, 0.20], ["rim", 0.19, 0.05, 0.15]]:
-		for i in 14:
+		for i in 14 * spares.size():
 			var ring := func(k: int, r: float, h: float) -> Vector3:
 				var a := TAU * k / 14.0
-				return Vector3(cos(a) * r, y + 0.08 + h, mid + 0.04 + sin(a) * r)
+				return Vector3(cos(a) * r, y + 0.08 + h, spares[i / 14] + sin(a) * r)
 			b.face([ring.call(i, g[1], g[3]), ring.call(i + 1, g[1], g[3]), ring.call(i + 1, g[2], g[3]), ring.call(i, g[2], g[3])], Vector3.UP)
 			var out := Vector3(cos(TAU * (i + 0.5) / 14.0), 0, sin(TAU * (i + 0.5) / 14.0))
 			b.face([ring.call(i, g[1], 0.0), ring.call(i + 1, g[1], 0.0), ring.call(i + 1, g[1], g[3]), ring.call(i, g[1], g[3])], out)

@@ -128,6 +128,8 @@ Einstellbar in den Optionen:
   - **Marena 130 S:** Slalom-Umbau. Nacktes weißes Blech, blauer Käfig, großer Drehzahlmesser, Schaltlampen, Fensternetz, Medaille am Spiegel
   - **Warneck 624:** Schaltzentrale. Kantig und dunkel, Mittelkonsole zum Fahrer gedreht, Bordcomputer mit Uhrzeit und Außentemperatur, kleine Uhren, Autotelefon, Duftkrone
   - **Corvara M37:** Rennwagen mit Straßenzulassung. Leder, weiße Uhren und goldener Luchs auf dem Brett, dazu Alublech, gelber Käfig, Schaltlampen und Kippschalter
+  - **Skarvik 770 T:** Familienkombi mit Käfig. Schiefergraues Brett mit grünen Nähten, große Drehregler, Thermoskanne, Schneebürste, Kinderzeichnung auf der Klappe, Elch mit Wackelkopf
+  - **Kazami GT28:** Straßentuner der Neunziger. Schwarz und Lila mit pinkem Käfig, Zusatzuhren im Schwung, Ladedruck an der Säule, Schaltlampen, Turbotimer, tanzende Balken zur Musik, Papierkranich am Spiegel
   - **Zagora T5:** Dakar. Navi mit der Strecke, Roadbook, Kompass, Wegmesser, Sand auf dem Brett. In der freien Fahrt zeigen Navi und Roadbook die nächsten Wegpunkte
   - Nicht gewählte Entwürfe (`<auto>_vergleich.png`) bleiben im Baukasten und könnten später in der Garage wählbar werden
   - **Lebendig:** Lenkrad und Hände gehen mit, die rechte Hand schaltet und zieht die Handbremse. Drehzahl, Gang, Tempo und Ladedruck stehen auf den Uhren im Auto, dafür verschwinden sie aus dem HUD. Der Rückspiegel ist echt, das Radio zeigt Playlist und Lied, der Beifahrer hat die nächsten Ansagen auf dem Block. Bei Regen und Schnee sammeln sich Tropfen, und die Wischer laufen; bei starkem Schaden reißt die Scheibe
@@ -169,7 +171,6 @@ Einstellbar in den Optionen:
 - **Speichern:** Zwischen den Etappen kann man aufhören und später weiterfahren. Wer mitten in einer Etappe abbricht, hat aufgegeben
 - Eigene Bestenliste mit der Gesamtzeit; Zeitjagd-Zeiten und Ghosts bleiben unberührt, in der Rallye fährt kein Ghost mit
 - Idee für später: zufällig gemischte Rallye, passt zum Daily
-- Idee für später: eigener **Drift-Modus** mit Punkten nach Tempo und Winkel, Rängen und Rekord je Etappe. Ein erster Entwurf steckt in der Git-Historie (`scripts/core/drift_score.gd`, Commit d57123a)
 
 ### 5.3 Daily (gebaut)
 
@@ -222,20 +223,22 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Gegner sind Zeiten und Namen, keine Autos auf der Strecke. Ihre Zeiten stehen fest, sobald die Rallye beginnt, und passen sich nicht heimlich an. Auch sie verlieren Zeit oder fallen aus. Der Rivale begleitet einen durch die Karriere
 
 **Autos und Tuning**
-- Fünf Autos, die sich klar verschieden fahren, etwa eins je Region:
+- Sieben Autos, die sich klar verschieden fahren:
 
 | Auto | Region | Preis | Charakter |
 |---|---|---|---|
 | Marena 130 S (gebaut) | Heimat | Startauto, Leihwagen | klein, leicht, giftig |
 | Warneck 624 (gebaut) | Küste | 12.000 | lange Limousine, schiebt von hinten, driftet lang und gutmütig, zieht im Matsch am schlechtesten an |
+| Skarvik 770 T (gebaut) | Küste, Gebirge | 20.000 | tiefer Rallye-Kombi mit Allrad: schwer, gutmütig, hält viel aus, stark auf Schnee und Matsch |
 | Corvara M37 (gebaut) | Gebirge | 28.000 | flacher Keil mit Mittelmotor, schnell und nervös, geht eher kaputt |
+| Kazami GT28 (gebaut) | Gebirge, Norden | 42.000 | JDM-Coupé mit großem Turbo: unten müde, oben viel Druck, will quer fahren |
 | Kessler B8 (gebaut) | Norden | 60.000 | Allrad-Monster, das Nonplusultra vor der Wüste |
 | Zagora T5 (gebaut) | Wüste | 95.000 | breiter Buggy mit riesigen Rädern, offenem Motor und großem Flügel: stark auf Sand und Matsch, rutscht auf Asphalt früher weg |
 
 - **Namen:** erfundene Marke und Modellcode. Die alten Arbeitsnamen leben im Code, in Dateinamen und in manchen Abschnitten hier weiter: Wiesel = Marena 130 S, Dachs = Warneck 624, Luchs = Corvara M37, Falke = Kessler B8, Skorpion = Zagora T5, Elch = Skarvik 770 T, Kranich = Kazami GT28
 - Die Region sagt nur, wann der Preis ungefähr erreichbar ist. Kaufen kann man jedes Auto, sobald das Geld reicht
 - Dachs und Luchs haben 20 und 18 Prozent Antrieb vorn. Als reine Hecktriebler kamen sie in Testfahrten im nassen Matsch kaum durch
-- **Ideen für später:** der Skarvik 770 T (Elch) als Rallye-Kombi und der Kazami GT28 (Kranich) als JDM-Coupé (beide vom Auftraggeber ausdrücklich gewünscht, noch ohne Platz und Preis). Skizzen in `docs/bilder/karriere/autos/`
+- Gemessen mit dem Testfahrer (Serie): Der Skarvik liegt auf Asphalt knapp vor dem Warneck und auf losem Boden etwa beim Corvara, der Kazami zwischen Corvara und Kessler. Entwürfe in `docs/bilder/karriere/autos/`
 - Schon das Startauto muss Spaß machen und darf sich nicht lahm anfühlen
 - Teile in je drei Stufen: Motor, Turbo, Getriebe, Fahrwerk, Bremsen, Reifen. Bessere Stufen haben auch Nachteile (mehr Turbo = größeres Loch)
 - Optik einzeln je Teil: acht Lackdesigns mit frei wählbarer Wagen- und Zweitfarbe, sieben Felgen mit eigener Farbe, Flügel, Dachaufbauten, Lampen, dazu neun Tachos (Flammen, Carbon, Digital, Neon und mehr). Kostet wenig, bringt keine Leistung
@@ -281,6 +284,22 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 **Größte Risiken:** Jedes neue Auto braucht eigenen Feinschliff am Fahrverhalten, und ob Gegnerzeiten und Preise passen, zeigen erst Playtests. Neue Zeitjagd-Strecken muss auch der Server der Bestenliste kennen.
 
 **Bewusst nicht dabei:** Mitarbeiter verwalten, Funkgespräche, herumlaufende Figuren, Online-Karriere
+
+### 5.5 Drift (gebaut, drei Strecken)
+
+- Eigener Punkt im Hauptmenü. Zwei Runden auf einer Rennstrecke, gezählt werden Punkte statt Zeit. Alle fahren dasselbe Auto, den **Warneck D36**: Coupé mit Breitbau und Class-2-Spoiler, reiner Heckantrieb, viel Lenkwinkel, eigener Innenraum ohne Beifahrer, Reifenqualm und schwarze Spuren. In der Garage der Karriere steht es nicht
+- **Punkte:** Tempo mal Winkel, solange das Auto quer steht. **Gelbes Feld** außen am Kurvenausgang: doppelt, solange das Heck darin ist. **Kegel** innen am Scheitel: 150 oder 300 extra, je nachdem wie nah die Nase daran vorbeizieht
+- **Kette:** Jede Kurve im selben Drift erhöht den Faktor, bis mal 5. Beim Umsetzen darf es 1,3 Sekunden geradeaus gehen. Danach kommen die Punkte aufs Konto, mit SAUBER!, STARK! (ab 800) oder IRRE! (ab 2.500); wer anschlägt, abfliegt oder zurücksetzt, verliert den laufenden Drift. Kein Schaden, keine Strafzeit
+- **Überdrehen kostet keine Punkte:** Der laufende Drift wird ausgezahlt, nur der Faktor ist weg. Das gilt auch, wenn der Dreher in den Reifen oder neben der Strecke endet. Wer das Auto noch abfängt, behält alles
+- **360:** Einmal ganz herum bringt 500 Punkte extra, der Drift läuft mit seinem Faktor weiter. Auch über den Grasrand. Der nächste zählt erst 80 m weiter
+- Am Ende Note von D bis S, bester Drift, getroffene Zonen und Scheitel, dazu die eigenen besten Läufe. Nur lokal
+- **Kirschblütenpass** (gebaut): 1,3 km, 18 Kurven, 13 Zonen, 10,5 m breit, rund 20 m Höhenunterschied. Wunsch: keine lange Gerade, damit man den Drift halten kann. Deshalb ist die Startgerade nur 26 m lang, und nirgends geht es länger als 34 m praktisch geradeaus. Abendrot, Kirschbäume, Torii-Tore, Lampions, Pagode, Tribünen, Vulkan am Horizont
+- **Klassischer Rundkurs** (gebaut, leicht): 1,4 km, 16 Kurven, 12 Zonen, 13 m breit. Sonnig, mit Kiesbetten vor den Reifen, Boxengebäude, Fahrerlager, Tribünen, zwei Bögen in Reifenform und Heißluftballons
+- **Hafenring bei Nacht** (gebaut, mittel): 1,15 km, 15 Kurven, 13 Zonen, 14 m breit. Betonmauern auf beiden Seiten, Flutlicht, Containerstapel, Verladekräne, Frachter am Kai, Lichter der Stadt
+- Ausgewählt wird mit links und rechts auf der Drift-Seite, mit kleiner Karte und eigener Rekordliste je Strecke. Die Notengrenzen wachsen mit der Länge der Runde. Auf keiner Strecke geht es länger als 34 bis 42 m praktisch geradeaus
+- **Punkteanzeige:** Zähler (Entwurf A aus `docs/bilder/drift/anzeige.png`): laufende Punkte groß in der Mitte, daneben der Faktor, darunter die Restzeit beim Umsetzen
+- **Fahrgefühl:** schnelles Driften ist sauber und stabil, so soll es bleiben. Langsam in Kurven war das Auto wacklig, dort sind Lenkung und Heck jetzt ruhiger
+- Offen: Notengrenzen nach echten Runden, Bestenliste online (vorher Punkte fürs Kreiseln auf der Stelle begrenzen, es gibt kein Zeitlimit)
 
 ## 6. Inhalte (Version 1)
 
@@ -436,7 +455,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Reparaturkosten und Zeitbudget im Service nach Playtests nachstellen
 - Höhe der Zeitstrafe beim Zurücksetzen
 - Beifahrer-Stimme: selbst eingesprochen oder beauftragt?
-- Karriere: wo Elch und Kranich hineinpassen; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
+- Karriere: Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
 
 ## 14. Entscheidungsprotokoll
 
@@ -457,7 +476,9 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - HUD mit Rundinstrumenten und blauer Turbo-Nadel (statt Digitalcockpit); Beifahrer nur als farbige Symbole ohne Schild, kein Beige
 - Strecken in mehreren Zuständen (Winter, Sommer, Regen); Daily mit täglich erzeugter Strecke
 - Karriere mit Ruf, Geld, Tuning und Optik, von lokalen Rallyes bis zur Wüste. Geld ist spürbar, aber ohne Pleite dank Leihwagen; Etappen etwa 5 km; viele Rallyes je Ruf-Level; Oberfläche wie in 5.4
-- Autos der Karriere: Wiesel, Dachs, Luchs, Falke als Spitze, danach der Skorpion für die Wüste; Elch (Rallye-Kombi) und Kranich vorgemerkt
+- Autos der Karriere: Wiesel, Dachs, Elch (tiefer Kombi, Variante Tourenwagen), Luchs, Kranich (JDM-Coupé wie in der Skizze), Falke als Spitze, danach der Skorpion für die Wüste
+- Drift-Auto für den Drift-Modus: Warneck D36 als Coupé mit Breitbau und Class-2-Spoiler, gefahren wird auf einer Rennstrecke
+- Drift-Strecken: Kirschblütenpass zuerst, dann Klassischer Rundkurs und Hafenring (alle gebaut). Keine Gerade, die zu lang ist, um einen Drift zu halten
 - Sicht vom Fahrersitz mit eigenem Innenraum je Auto; der Falke ist ein Straßensportler mit Käfig. Uhren nie als aufgesetzter Kasten, sondern ins Brett eingearbeitet; keine großen kahlen Flächen, lieber Schwünge und Details; alle Uhren sind vom Sitz aus ganz zu sehen, nichts überlappt
 - Musik in mehreren thematischen Playlists, zwischen denen man wechseln kann, dazu AUX für die eigene Musik
 - Spielname **Group P** (Wortspiel aus Group B und Pixel)

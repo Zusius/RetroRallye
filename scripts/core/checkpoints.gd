@@ -30,10 +30,14 @@ func _physics_process(delta: float) -> void:
 		_car = get_tree().get_first_node_in_group("player_car") as Node3D
 		_track = get_tree().get_first_node_in_group("track") as Node3D
 		return
+	var ring: bool = _track.def.has("circuit")   # Start und Ziel sind dieselbe Linie: erst nach der letzten Runde zählt sie
 	if _timer.state != StageTimer.State.RUNNING:
 		next = 0
 		_prev = Vector3.INF
-		_timer.locked = false
+		_timer.locked = ring
+		return
+	if ring:
+		_timer.locked = float(_track.project_distance(_car.global_position)) < float(_track.finish_dist) - 100.0
 		return
 	var at := _track.to_local(_car.global_position)
 	if is_open():

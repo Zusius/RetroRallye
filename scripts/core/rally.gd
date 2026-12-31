@@ -61,7 +61,7 @@ static func use_normal() -> void:
 
 ## Zeiten dieser Fahrt gehören nicht in die Bestenliste, Ghosts fahren nicht mit
 static func off_board() -> bool:
-	return driving or testing
+	return driving or testing or Stages.DriftTracks.has(Stages.current)
 
 
 static func start_new() -> void:

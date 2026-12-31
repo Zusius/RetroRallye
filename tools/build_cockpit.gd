@@ -5,7 +5,7 @@ extends SceneTree
 ##   … -- [ordner=C:/…] raum=dachs raum=luchs_b
 ## Die Räume stehen in tools/cockpits/<auto>.gd, der gemeinsame Baukasten in kit.gd. "Mängel" muss leer sein (siehe flaws()).
 
-const CARS := ["falke", "wiesel", "dachs", "luchs", "skorpion"]
+const CARS := ["falke", "wiesel", "dachs", "elch", "luchs", "kranich", "skorpion", "d36"]
 
 
 func _initialize() -> void:

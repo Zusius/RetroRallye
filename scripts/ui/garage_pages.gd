@@ -151,7 +151,7 @@ static func _garage_step(sel: int, dir: Vector2i) -> int:
 
 
 func _next_car(step: int) -> void:
-	var list: Array = Kit.CARS.keys()
+	var list: Array = Kit.CARS.keys().filter(func(k: String) -> bool: return not Kit.CARS[k].has("drift"))
 	_car = list[posmod(list.find(_car) + step, list.size())]
 	pages.menu._confirm = ""
 	if Career.cars.has(_car):

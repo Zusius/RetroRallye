@@ -43,6 +43,7 @@ const DESERT := ["hitze", "abendrot", "sternnacht", "sandsturm", "nachtsturm"]
 
 const Daily := preload("res://scripts/track/daily.gd")
 const CareerStages := preload("res://scripts/track/career_stages.gd")
+const DriftTracks := preload("res://scripts/track/drift_tracks.gd")
 
 static var current := "forstweg"
 static var condition := "winter"
@@ -80,6 +81,8 @@ static func run_title(run: String) -> String:
 static func get_def(id: String) -> Dictionary:
 	if Daily.is_daily(id):
 		return Daily.data(id)
+	if DriftTracks.has(id):
+		return DriftTracks.data(id)
 	var def: Dictionary = CareerStages.data(id) if CareerStages.has(id) else DATA[id]
 	return _add_service(def) if with_service else def
 
@@ -105,6 +108,8 @@ static func title(id: String) -> String:
 		return Daily.data(id).title
 	if CareerStages.has(id):
 		return CareerStages.LIST[id].title
+	if DriftTracks.has(id):
+		return DriftTracks.LIST[id].title
 	return DATA[id].title if DATA.has(id) else id.replace("_", " ").to_upper()
 
 

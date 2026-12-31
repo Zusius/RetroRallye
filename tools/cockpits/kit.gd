@@ -46,6 +46,7 @@ func build(room: Callable) -> PackedScene:
 var _rows: Array                   ## Tabelle des Autos (siehe falke.gd)
 var _rows_at := PackedFloat32Array()   ## Lauflänge der Vorderkante je Zeile (m)
 var _edge := PackedVector2Array()  ## Kante des Kamms im Bild
+var _above := ["Shift", "Compass"]  ## stehen oben auf dem Brett oder an der Säule, die Kante verdeckt sie nicht
 var soft := 1.0                    ## Rundung des Kamms: 1 = weich gepolstert, 0.3 = fast scharfkantig
 var smooth := 0.55                 ## Knicke bis zu diesem Kosinus werden rund schattiert, 0.99 = kantig
 
@@ -579,6 +580,7 @@ func _cup(part: String, at: Vector3, r: float, color: String, rim: String) -> vo
 	place = Transform3D(Basis.looking_at(at.normalized(), Vector3.UP), at)
 	cylinder(Vector3(0, 0, -0.022), r * 1.14, 0.044, color, Vector3(90, 0, 0), 16)
 	var t := place
+	_above.append(part)
 	_dial(part, t.translated_local(Vector3(0, 0, 0.002)), r, rim)
 
 
@@ -833,7 +835,7 @@ func flaws() -> Array[String]:
 			hidden = maxf(hidden, q.y - _lip(q.x))
 		if low > 1.0:
 			out.append("%s ragt unten aus dem Bild %.0f%%" % [marks[i][0], low * 100])
-		if hidden > 0.002 and not marks[i][0] in ["Shift", "Compass"]:   # die stehen oben auf dem Brett
+		if hidden > 0.002 and not marks[i][0] in _above:
 			out.append("%s steckt unter der Kante %.0f mm" % [marks[i][0], hidden * 560])
 	return out
 

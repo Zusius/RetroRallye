@@ -15,6 +15,7 @@ var STRIPE := [-0.7, 0.6, 0.05, 0.05]   ## Seitenstreifen: von, bis, Höhe, Brei
 ## Zusatzlampen [x, y, Halbmesser, z] und die zwei mehr beim Sechserpack
 var PODS: Array = []
 var MORE: Array = []
+var HATCH := false               ## steiles Heck bis ans Dach: Flügel sitzen auf dem Dach statt auf dem Kofferraum
 
 const DIGITS := {"0": [0, 1, 2, 4, 5, 6], "1": [2, 5], "2": [0, 2, 3, 4, 6], "3": [0, 2, 3, 5, 6], "4": [1, 2, 3, 5],
 	"5": [0, 1, 3, 5, 6], "6": [0, 1, 3, 4, 5, 6], "7": [0, 2, 5], "8": [0, 1, 2, 3, 4, 5, 6], "9": [0, 1, 2, 3, 5, 6]}
@@ -194,6 +195,32 @@ func _pod_housing(p: Array) -> void:
 	var c := Vector3(p[0], p[1], 0)
 	tube(c, p[2] * 1.22, p[2] * 0.94, p[3] + 0.12, p[3], 12, true)
 	bx(Vector3(p[0], p[1] - p[2] * 1.25, p[3] + 0.08), Vector3(0.05, p[2] * 0.8, 0.05))
+
+
+## Fläche auf der Seitenwand, pts = Vieleck aus (z, y)
+func _side_poly(pts: Array, lift := 0.006) -> void:
+	var tris := Geometry2D.triangulate_polygon(PackedVector2Array(pts))
+	for s in [-1.0, 1.0]:
+		for t in range(0, tris.size(), 3):
+			face([_wall(s, pts[tris[t]], -lift), _wall(s, pts[tris[t + 1]], -lift), _wall(s, pts[tris[t + 2]], -lift)], Vector3(s, 0, 0))
+
+
+## Dachspoiler über der Heckklappe (Wahl "gross" bei HATCH)
+func _roof_wing() -> void:
+	var y: float = CAB_Y[1]
+	var z: float = CAB_REAR[1]
+	var half: float = CAB_X[1]
+	for s in [-1.0, 1.0]:
+		var n := "L" if s < 0 else "R"
+		bx(Vector3(s * half * 0.66, y + 0.03, z + 0.02), Vector3(0.05, 0.10, 0.14))
+		add("WingPost" + n, "black")
+		var x: float = s * (half + 0.015)
+		hexa(Vector3(x - 0.018, y - 0.03, z - 0.06), Vector3(x + 0.018, y - 0.03, z - 0.06), Vector3(x + 0.018, y - 0.03, z + 0.36), Vector3(x - 0.018, y - 0.03, z + 0.36),
+			Vector3(x - 0.018, y + 0.11, z - 0.06), Vector3(x + 0.018, y + 0.11, z - 0.06), Vector3(x + 0.018, y + 0.19, z + 0.40), Vector3(x - 0.018, y + 0.19, z + 0.40))
+		add("WingEnd" + n, "yellow")
+	hexa(Vector3(-half, y + 0.07, z - 0.06), Vector3(half, y + 0.07, z - 0.06), Vector3(half, y + 0.10, z + 0.34), Vector3(-half, y + 0.10, z + 0.34),
+		Vector3(-half, y + 0.095, z - 0.06), Vector3(half, y + 0.095, z - 0.06), Vector3(half, y + 0.16, z + 0.34), Vector3(-half, y + 0.16, z + 0.34))
+	add("Wing", "red")
 
 
 ## Hoher Heckflügel auf zwei Stützen (Wahl "gross")

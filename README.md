@@ -40,7 +40,8 @@ Du brauchst Windows oder Linux (64 Bit, etwa ab Ubuntu 22.04) und eine Grafikkar
 
 ## Was drin ist
 
-- **Karriere:** Mit dem kleinen Marena 130 S anfangen, Geld und Ruf einfahren, Autos kaufen, tunen und lackieren. Fünf Regionen: Heimat, Küste, Gebirge, Norden und Wüste
+- **Karriere:** Mit dem kleinen Marena 130 S anfangen, Geld und Ruf einfahren, Autos kaufen, tunen und lackieren. Sieben Autos, fünf Regionen: Heimat, Küste, Gebirge, Norden und Wüste
+- **Drift:** im Warneck D36 quer über drei Rennstrecken. Es zählen Winkel und Tempo statt der Zeit, und wer den Drift hält, bekommt bis zu fünfmal so viele Punkte
 - **Zeitjagd:** Strecken durch Wald, Moor und Berge, im Winter, Sommer, Regen, Nebel oder Schneesturm
 - **Daily:** jeden Tag eine neue Strecke, für alle dieselbe
 - **Rallye:** sechs Etappen, der Schaden bleibt, dazwischen flickt das Team dein Auto
@@ -48,6 +49,8 @@ Du brauchst Windows oder Linux (64 Bit, etwa ab Ubuntu 22.04) und eine Grafikkar
 - **Musik:** vier Playlists von Synthwave über Chiptune bis Eurobeat, fürs Menü und fürs Fahren getrennt wählbar
 - **AUX:** lieber eigene Musik? Das Autoradio zeigt, was in Spotify, im Browser oder einem anderen Player läuft, und schaltet dort weiter
 - **Online-Bestenliste:** freiwillig, unter Optionen, Online, Neues Konto. Name und Passwort genügen, du bleibst angemeldet. Gesendet werden Name, Bestzeiten und gefahrene Spur, ohne Konto nichts
+
+![Drift über den Kirschblütenpass](docs/bilder/drift/gebaut/kirsche_drift.png)
 
 ![Sechs Tagesstrecken als Karte](docs/bilder/daily.png)
 

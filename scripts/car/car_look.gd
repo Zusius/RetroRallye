@@ -5,9 +5,10 @@ extends RefCounted
 ## gebraucht werden.
 
 const COLORS := {"rot": "eb1a24", "blau": "1747b8", "weiss": "f0f0ea", "schwarz": "23232a", "gelb": "ffc714",
-	"grün": "1d7a3e", "orange": "ff7a1c", "silber": "9aa0aa", "gold": "f2c65a", "türkis": "19a7a0", "lila": "6b2fa0", "pink": "f0509a", "giftgrün": "9ed81a"}
+	"grün": "1d7a3e", "orange": "ff7a1c", "silber": "9aa0aa", "gold": "f2c65a", "türkis": "19a7a0", "lila": "6b2fa0", "pink": "f0509a", "giftgrün": "9ed81a",
+	"tannengrün": "1d5a38"}
 const PALETTE := ["rot", "orange", "gelb", "grün", "türkis", "blau", "lila", "pink", "weiss", "silber", "schwarz"]
-const OWN_COLORS := {"skorpion": ["giftgrün"]}   ## Serienfarben, die es nur bei diesem Auto gibt
+const OWN_COLORS := {"skorpion": ["giftgrün"], "elch": ["tannengrün"]}   ## Serienfarben, die es nur bei diesem Auto gibt
 ## pick = Auswahl, cost je neue Wahl; einmal gekauft, bleibt sie dabei. color = Farbfelder statt Namen
 const PARTS := {
 	"wing": {"title": "FLÜGEL", "cost": 250, "pick": ["gross", "doppel", "bürzel", "lamellen", "finne", "ohne"]},
@@ -29,6 +30,12 @@ const STOCK := {
 	"dachs": {"body": "orange", "design": "streifen", "stripe": "schwarz", "rimstyle": "achtspeiche", "rim": "silber", "wing": "bürzel",
 		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
 	"luchs": {"body": "gelb", "design": "streifen", "stripe": "schwarz", "rimstyle": "stern", "rim": "gold", "wing": "bürzel",
+		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+	"elch": {"body": "tannengrün", "design": "streifen", "stripe": "weiss", "rimstyle": "dreispeiche", "rim": "weiss", "wing": "gross",
+		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+	"kranich": {"body": "lila", "design": "streifen", "stripe": "weiss", "rimstyle": "ypsilon", "rim": "gold", "wing": "gross",
+		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+	"d36": {"body": "türkis", "design": "streifen", "stripe": "weiss", "rimstyle": "kreuzgitter", "rim": "weiss", "wing": "gross",
 		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
 	"skorpion": {"body": "giftgrün", "design": "streifen", "stripe": "schwarz", "rimstyle": "kreuzgitter", "rim": "gold", "wing": "gross",
 		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "sechs", "dial": "schwarz"},

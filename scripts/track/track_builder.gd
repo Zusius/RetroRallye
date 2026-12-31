@@ -90,6 +90,7 @@ var run_id := ""                         ## Kennung für Bestenliste und Ghosts
 var snowy := true
 var _land: Landscape
 var start_dist := START_DIST
+var flat_beyond := FLAT_BEYOND           ## Rennstrecken mit Kiesbett haben daneben mehr ebene Fläche (def.apron)
 var service_park: ServicePark = null       ## nur in der Rallye vor einem Service
 var finish_dist := 0.0
 ## Fahnentore an den Kehren: {dist, xf, span = Abstand der Fahnen zur Mitte, outer = Außenseite (+1 rechts)}
@@ -198,7 +199,7 @@ func _this_lap(d: float) -> float:
 		return d
 	var best := fposmod(d, lap)
 	var out := best
-	while best + lap < lap_end + FORK:
+	while best + lap < minf(lap_end + FORK, total_length):
 		best += lap
 		if absf(best - _lap_hint) < absf(out - _lap_hint):
 			out = best
@@ -293,6 +294,7 @@ func build() -> void:
 	snowy = condition in ["winter", "sturm"] or condition in Stages.NORTH
 	run_id = Stages.run_id(stage_id, condition)
 	layout = def.layout
+	flat_beyond = float(def.get("apron", FLAT_BEYOND))
 	junction_segment = def.junction
 	_gen = Node3D.new()
 	_gen.name = "Generated"
@@ -328,24 +330,29 @@ func build() -> void:
 	if condition == "sturm":
 		_build_drifts()
 	_build_terrain()
-	_build_finish_bale()
+	if not def.has("circuit"):
+		_build_finish_bale()
 	_place_markers()
 	service_park = null
 	if def.has("service_at"):
 		_build_service_park()
-	_build_banners()
-	_build_gates()
-	_build_spectator_zones()
-	_build_hay_bales()
-	var snow := _snow_ranges()
-	for k in snow.size():
-		_build_snow_road_furniture(snow[k], k)
-	for k in _stubs.size():
-		_use_stub(k)
-		_build_junction(k)
-	_use_stub(0)
-	_build_cones()
-	_build_rocks()
+	if def.has("circuit"):   # Rennstrecke: Tore, Zuschauer und Streckenrand baut circuit.gd
+		gates.clear()
+		_flags.clear()
+	else:
+		_build_banners()
+		_build_gates()
+		_build_spectator_zones()
+		_build_hay_bales()
+		var snow := _snow_ranges()
+		for k in snow.size():
+			_build_snow_road_furniture(snow[k], k)
+		for k in _stubs.size():
+			_use_stub(k)
+			_build_junction(k)
+		_use_stub(0)
+		_build_cones()
+		_build_rocks()
 	_land.build_near()
 	if def.terrain == "valley":
 		_build_trees()
@@ -461,7 +468,7 @@ func _compute_centerline() -> void:
 				w = maxf(w, 1.0 - smoothstep(r.y, r.y + WIDTH_BLEND, di))   # Einmündung breit
 			else:
 				w = 1.0
-		half_widths.append(lerpf(HALF_WIDTH, SNOW_HALF_WIDTH, w))
+		half_widths.append(float(def.width) * 0.5 if def.has("width") else lerpf(HALF_WIDTH, SNOW_HALF_WIDTH, w))
 	_snow_b = snow[0].y if not snow.is_empty() else -INF
 	hang_start = 0.0
 	hang_end = 0.0
@@ -748,6 +755,12 @@ func _build_materials() -> void:
 	if def.has("sea") or def.has("alps"):
 		_mats.ground.set_shader_parameter("tint_grain", 0.16)
 		_mats.ground.set_shader_parameter("strata", 1.0 if _land.coast is Landscape.Desert and _has_zone("canyon") else 0.0)
+	if def.has("circuit"):
+		_mats["road_snow"] = _land.circuit.asphalt()
+		var floor_tex: Texture2D = _land.circuit.floor_tex()
+		if floor_tex:
+			for n in ["ground_forest", "ground_mud", "ground_snow"]:
+				_mats.ground.set_shader_parameter(n, floor_tex)
 	for s: String in SPECIAL:
 		if s in sample_special:
 			_mats["road_" + s] = _special_road(s)
@@ -1247,7 +1260,7 @@ func _add_mesh_and_trimesh(body: StaticBody3D, mesh: ArrayMesh) -> void:
 
 func _terrain_height(px: float, pz: float, q: Dictionary) -> float:
 	var y := _shape_height(px, pz, q)
-	if float(q.along) < total_length - 25.0:
+	if float(q.along) < total_length - 25.0 or def.has("circuit"):
 		return y
 	# Ebener Auslauf hinter dem Ziel
 	var end := points[points.size() - 1]
@@ -1264,7 +1277,7 @@ func _shape_height(px: float, pz: float, q: Dictionary) -> float:
 	var d := minf(q.dist, TERRAIN_REACH)
 	# Bis FLAT_BEYOND neben dem Bankett exakt Fahrbahnrandhöhe -> bündig.
 	var base: float = q.height
-	var flat_until: float = float(q.half_width) + SHOULDER + FLAT_BEYOND
+	var flat_until: float = float(q.half_width) + SHOULDER + flat_beyond
 	var surf: String = q.surface
 	if d <= flat_until:
 		return base
@@ -1486,7 +1499,7 @@ func _place_markers() -> void:
 		var t := transform_at(SPAWN_DIST)
 		t.origin += Vector3.UP * 0.79
 		spawn.transform = t
-	var area_size := Vector3(2.0 * (HALF_WIDTH + SHOULDER) + 3.0, 5.0, 2.0)
+	var area_size := Vector3(2.0 * (maxf(HALF_WIDTH, float(def.get("width", 0.0)) * 0.5) + SHOULDER) + 3.0, 5.0, 2.0)
 	for pair in [["StartLine", start_dist], ["FinishLine", finish_dist]]:
 		var area := get_node_or_null(pair[0]) as Area3D
 		if area == null:
@@ -1670,7 +1683,7 @@ func _gate(d: float, text: String, checker: bool) -> void:
 	root.name = "Banner_" + text
 	root.transform = t
 	_gen.add_child(root)
-	var edge := HALF_WIDTH + SHOULDER
+	var edge := maxf(HALF_WIDTH, float(def.get("width", 0.0)) * 0.5) + SHOULDER
 	var span := edge + 1.6
 	var frame := SurfaceTool.new()
 	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1797,7 +1810,7 @@ func _road_stripe(d: float, checker: bool) -> void:
 				c = Color(0.08, 0.08, 0.08)
 			img.set_pixel(x, y, c)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(HALF_WIDTH * 2.0, 1.0)
+	plane.size = Vector2(float(def.get("width", HALF_WIDTH * 2.0)), 1.0)
 	var m := _mat(_img_tex(img))
 	plane.material = m
 	var mi := MeshInstance3D.new()
@@ -1976,8 +1989,8 @@ func _snow_ranges() -> Array[Vector2]:
 	return list
 
 
-## Leitplanke von rail_a bis rail_b auf einer Seite (+1 rechts, -1 links).
-func _build_rail(rail_a: float, rail_b: float, rail_side: float, tag: String) -> void:
+## Leitplanke von rail_a bis rail_b auf einer Seite (+1 rechts, -1 links), out = Abstand vom Fahrbahnrand.
+func _build_rail(rail_a: float, rail_b: float, rail_side: float, tag: String, out := SHOULDER + 0.9) -> void:
 	var rail_st := SurfaceTool.new()
 	rail_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rail_body := _static_body("Guardrail", "")
@@ -1997,7 +2010,7 @@ func _build_rail(rail_a: float, rail_b: float, rail_side: float, tag: String) ->
 	var d := rail_a
 	while d <= rail_b:
 		var i := _index_at(d)
-		var p := _point_at(d) + _right_at(i) * rail_side * (half_widths[i] + SHOULDER + 0.9)
+		var p := _point_at(d) + _right_at(i) * rail_side * (half_widths[i] + out)
 		p.y = terrain_height_at(p.x, p.z)
 		guardrail_points.append(p)
 		_reserved.append(p)

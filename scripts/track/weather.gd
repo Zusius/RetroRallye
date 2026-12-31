@@ -32,6 +32,10 @@ const LOOK := {
 		"density": 0.75, "far": 1500.0, "sun": Color(0.50, 0.68, 1.0), "energy": 0.42, "ambient": 1.5},
 	"wehen": {"top": Color(0.50, 0.56, 0.64), "horizon": Color(0.66, 0.71, 0.78), "fog": Color(0.66, 0.71, 0.78),
 		"density": 1.0, "near": 18.0, "far": 190.0, "sun": Color(0.86, 0.90, 1.0), "energy": 0.35, "ambient": 0.95},
+	"kirschabend": {"top": Color(0.36, 0.32, 0.62), "horizon": Color(1.0, 0.66, 0.52), "fog": Color(0.90, 0.62, 0.56),
+		"density": 0.62, "far": 2100.0, "sun": Color(1.0, 0.76, 0.54), "energy": 1.15, "ambient": 0.95, "angle": Vector3(-28, -62, 0)},
+	"hafennacht": {"top": Color(0.03, 0.045, 0.12), "horizon": Color(0.19, 0.15, 0.30), "fog": Color(0.12, 0.11, 0.21),
+		"density": 0.70, "far": 1500.0, "sun": Color(0.56, 0.66, 1.0), "energy": 0.36, "ambient": 1.15, "angle": Vector3(-42, 118, 0)},
 	"moor": {"top": Color(0.40, 0.45, 0.43), "horizon": Color(0.40, 0.45, 0.43), "fog": Color(0.40, 0.45, 0.43),
 		"density": 1.0, "near": 6.0, "far": 76.0, "sun": Color(0.90, 0.95, 0.90), "energy": 0.22, "ambient": 1.1},
 	"sturm": {"top": Color(0.24, 0.28, 0.36), "horizon": Color(0.24, 0.28, 0.36), "fog": Color(0.24, 0.28, 0.36),
@@ -71,6 +75,8 @@ func _ready() -> void:
 		_build_wind_sound()
 	elif condition in ["sturm", "wehen", "sandsturm"]:
 		_build_storm()
+	elif condition == "kirschabend":
+		_build_petals()
 	elif condition == "nachtsturm":
 		_storm = 0.0
 		_apply_look.call_deferred(LOOK["sternnacht"])
@@ -103,6 +109,8 @@ func _apply_look(look: Dictionary) -> void:
 		elif n is DirectionalLight3D:
 			n.light_color = look.sun
 			n.light_energy = look.energy
+			if look.has("angle"):
+				n.rotation_degrees = look.angle
 			_sun = n
 
 
@@ -196,13 +204,58 @@ func _process(delta: float) -> void:
 			if sound:
 				sound.volume_db = move_toward(sound.volume_db, RAIN_DB - (16.0 if dry else 0.0), 45.0 * delta)
 		var f := -cam.global_basis.z
-		var up := 4.0 if _flakes else 9.0
+		var up := 4.0 if _flakes or condition == "kirschabend" else 9.0
 		_rain.global_position = cam.global_position + Vector3(f.x, 0.0, f.z) * 14.0 + Vector3.UP * up
 	if _flakes:
 		var blow := Vector3(0.9, -0.45, 0.35) + _gust * 3.0
 		_flakes.direction = blow.normalized()
 		_flakes.initial_velocity_min = 10.0 + 9.0 * _gust.length()
 		_flakes.initial_velocity_max = 16.0 + 12.0 * _gust.length()
+
+
+## Kirschblüten: einzelne Blütenblätter segeln durch die Luft
+func _build_petals() -> void:
+	var leaf := QuadMesh.new()
+	leaf.size = Vector2(0.17, 0.12)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.0
+	m.distance_fade_max_distance = 3.0
+	leaf.material = m
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(24.0, 7.0, 30.0)
+	pm.direction = Vector3(0.8, -0.5, 0.3)
+	pm.spread = 25.0
+	pm.initial_velocity_min = 0.9
+	pm.initial_velocity_max = 2.2
+	pm.gravity = Vector3(0.05, -0.12, 0.0)
+	pm.angle_max = 360.0
+	pm.angular_velocity_min = -160.0
+	pm.angular_velocity_max = 160.0
+	pm.scale_min = 0.7
+	pm.scale_max = 1.3
+	var tones := Gradient.new()
+	tones.colors = PackedColorArray([Color(1.0, 0.58, 0.74), Color(1.0, 0.80, 0.88)])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = tones
+	pm.color_initial_ramp = ramp
+	_rain = GPUParticles3D.new()
+	_rain.name = "Petals"
+	_rain.amount = 420
+	_rain.lifetime = 7.0
+	_rain.preprocess = 7.0
+	_rain.local_coords = false
+	_rain.process_material = pm
+	_rain.draw_pass_1 = leaf
+	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rain.visibility_aabb = AABB(Vector3(-60, -30, -60), Vector3(120, 60, 120))
+	add_child(_rain)
 
 
 ## Böen drücken das Auto zur Seite, abhängig nur vom Ort auf der Strecke.

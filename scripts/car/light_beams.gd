@@ -10,7 +10,7 @@ const MOST := 10                   ## so viele Lampen passen in den Shader
 const DOWN := 3.5                  ## Neigung (Grad)
 const REACH := Vector2(11.0, 8.5)    ## Länge der Strahlen: Hauptscheinwerfer, Zusatzlampen (m)
 ## Wie deutlich man die Strahlen in der Luft sieht
-const HAZE := {"regen": 0.07, "nebel": 0.16, "nacht": 0.075, "sturm": 0.15, "polar": 0.04, "wehen": 0.13, "sandsturm": 0.16, "sternnacht": 0.04, "nachtsturm": 0.12}
+const HAZE := {"regen": 0.07, "nebel": 0.16, "nacht": 0.075, "sturm": 0.15, "polar": 0.04, "wehen": 0.13, "sandsturm": 0.16, "sternnacht": 0.04, "hafennacht": 0.03, "nachtsturm": 0.12}
 const WARM := Color(1.0, 0.90, 0.68)
 const YELLOW := Color(1.0, 0.72, 0.18)   ## abgeklebte Gläser
 const SHADER := "shader_type spatial;

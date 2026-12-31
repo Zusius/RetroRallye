@@ -36,7 +36,7 @@ var _t := 0.0
 var _before := 0
 var _loose: Array = []               ## [Rad im Bild, echtes Rad, Platz am Auto, Seite]
 var _hood: Node3D
-var _cover: Node3D                   ## Motordeckel, solange er offen steht
+var _off: Array[Node3D] = []        ## Teile des Autos, die bei offener Haube weg sind
 var _sparks: CPUParticles3D
 var _sound: AudioStreamPlayer
 var _next_sound := 0.0
@@ -174,9 +174,10 @@ func _put_back() -> void:
 	if is_instance_valid(_hood):
 		_hood.get_parent().queue_free()
 	_hood = null
-	if is_instance_valid(_cover):
-		_cover.visible = true
-	_cover = null
+	for n in _off:
+		if is_instance_valid(n):
+			n.visible = true
+	_off.clear()
 
 
 ## Die Karosserie ist aus einem Stück: Motorraum als dunkle Fläche mit Block obendrauf,
@@ -210,9 +211,17 @@ func _open_hood() -> void:
 	bay.position = place[1]
 	if place[2]:   # Mittelmotor: klappt hinter der Kabine nach hinten auf
 		bay.rotation.y = PI
-		_cover = _visual.get_node_or_null("Body/EngineCover")
-		if _cover:
-			_cover.visible = false
+		_lift_off("EngineCover")
+	else:   # Hutzen gehen mit der Haube auf
+		_lift_off("HoodScoop")
+		_lift_off("HoodBulge")
+
+
+func _lift_off(part: String) -> void:
+	var n := _visual.get_node_or_null("Body/" + part) as Node3D
+	if n and n.visible:
+		n.visible = false
+		_off.append(n)
 
 
 func _shape() -> Dictionary:

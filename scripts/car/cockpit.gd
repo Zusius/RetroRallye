@@ -12,6 +12,7 @@ const Music := preload("res://scripts/audio/music.gd")
 
 ## Autos mit eigenem Innenraum
 const ROOMS := {"wiesel": "res://scenes/car/cockpit_wiesel.scn", "dachs": "res://scenes/car/cockpit_dachs.scn", "luchs": "res://scenes/car/cockpit_luchs.scn",
+	"elch": "res://scenes/car/cockpit_elch.scn", "kranich": "res://scenes/car/cockpit_kranich.scn", "d36": "res://scenes/car/cockpit_d36.scn",
 	"falke": "res://scenes/car/cockpit_falke.scn", "skorpion": "res://scenes/car/cockpit_skorpion.scn"}
 const LAYER := 2
 const OUTSIDE := 4                 ## Ebene für Dach und Scheiben des Autos, solange man drin sitzt
@@ -23,7 +24,7 @@ const MIRROR_SIZE := Vector2i(96, 26)
 const MIRROR_EVERY := 3            ## der Spiegel zeichnet nur jedes dritte Bild neu
 const GLASS := Vector2i(320, 92)
 ## Innenlicht je Wetter: So stark leuchten die Farben von selbst, damit der Schatten nicht absäuft
-const FILL := {"nacht": 0.03, "sternnacht": 0.03, "polar": 0.06, "nachtsturm": 0.10, "sturm": 0.30, "nebel": 0.34, "sandsturm": 0.34, "regen": 0.34}
+const FILL := {"nacht": 0.03, "sternnacht": 0.03, "hafennacht": 0.05, "polar": 0.06, "nachtsturm": 0.10, "sturm": 0.30, "nebel": 0.34, "sandsturm": 0.34, "regen": 0.34}
 const FILL_DAY := 0.42
 const WET := {"regen": Color(0.78, 0.86, 0.95, 0.55), "nacht": Color(0.78, 0.86, 0.95, 0.45), "sturm": Color(0.96, 0.97, 1.0, 0.85), "wehen": Color(0.96, 0.97, 1.0, 0.8)}
 const WIPE_TIME := 1.1             ## einmal hin und zurück (s)
@@ -721,7 +722,7 @@ func _equalizer(p: PixelCanvas) -> void:
 ## Bordcomputer: Uhrzeit und Außentemperatur
 func _computer(p: PixelCanvas) -> void:
 	var o := Vector2i(SLOTS.Obc.position)
-	const COLD := {"winter": -6, "sturm": -11, "wehen": -9, "polar": -17, "sommer": 24, "regen": 12, "nebel": 7, "nacht": 9, "sternnacht": 4, "sandsturm": 38, "nachtsturm": 16,
+	const COLD := {"winter": -6, "sturm": -11, "wehen": -9, "polar": -17, "sommer": 24, "regen": 12, "nebel": 7, "nacht": 9, "sternnacht": 4, "hafennacht": 15, "kirschabend": 17, "sandsturm": 38, "nachtsturm": 16,
 		"klar": -8, "abend": -12, "hitze": 44, "abendrot": 31}
 	p.box(o.x, o.y, 62, 12, Color("1c0d04"))
 	var now := Time.get_time_dict_from_system()

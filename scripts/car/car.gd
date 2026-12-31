@@ -223,6 +223,17 @@ var assists_used := Vector2.ZERO
 @export var steer_high_speed_kmh: float = 135.0
 ## Beim Gegenlenken darf der Einschlag bis Schwimmwinkel + Rand gehen (Grad).
 @export var countersteer_margin_deg: float = 6.0
+## Drift-Auto: Bei langsamer Fahrt schlagen die Vorderräder höchstens so viele Grad weiter ein, als die engste mögliche Kurve
+## braucht. Sonst rutschen sie bei vollem Stick nur noch, und mehr Lenken lenkt weniger. 0 = aus.
+@export var steer_slip_limit_deg: float = 0.0
+## Drift-Auto: so viel mehr Grip haben die Hinterräder bei langsamer Fahrt (Anteil), damit das Heck nicht von allein kommt.
+@export var slow_rear_grip: float = 0.0
+## So viel davon nimmt Gas wieder weg (Anteil bei Vollgas): Wer quer will, gibt Gas.
+@export_range(0.0, 1.0) var slow_grip_throttle: float = 0.8
+## Drift-Auto: Bei langsamer Fahrt ist der Driftwinkel so viel stärker gedämpft (Vielfaches von power_slide_damping).
+@export var slow_slide_damping: float = 0.0
+## Bis zu diesem Tempo gelten beide ganz, ab dem zweiten nicht mehr (km/h).
+@export var slow_kmh := Vector2(55.0, 85.0)
 ## Tastatur: Einlenk-Geschwindigkeit (Eingabe pro Sekunde).
 @export var key_steer_speed: float = 3.0
 ## Tastatur: Rueckstell-Geschwindigkeit.
@@ -700,6 +711,7 @@ func _physics_process(delta: float) -> void:
 		# Gegenlenken (in Richtung des Rutschens) darf ueber das Tempo-Limit hinaus.
 		if input_steer != 0.0 and signf(input_steer) == signf(beta_fwd_deg):
 			max_angle = maxf(max_angle, minf(absf(beta_fwd_deg) + lerpf(countersteer_margin_deg, power_slide_countersteer_deg, _slide_power), max_steer_low_deg))
+	max_angle = _limit_front_slip(max_angle, fwd_speed)
 	max_angle *= 1.0 - steering_lock_loss * float(damage["steering"])
 	var steer_deg := input_steer * max_angle
 	var driver_steer_rad := deg_to_rad(steer_deg)
@@ -848,6 +860,7 @@ func _physics_process(delta: float) -> void:
 				* (1.0 - suspension_grip_loss * float(damage["suspension"])) * (1.0 - wet_tire_loss * w.wet)
 		if not w.front:
 			mu *= 1.0 + hs_rear_grip_bonus * smoothstep(hs_rear_grip_start_kmh, hs_rear_grip_start_kmh + 50.0, speed_kmh)
+			mu *= 1.0 + slow_rear_grip * _slowness() * (1.0 - slow_grip_throttle * smoothstep(0.35, 0.85, drive_input))
 		var fz := minf(w.load, _static_load * max_load_factor)
 		# Lastempfindlichkeit: Grip waechst etwas weniger als linear mit der Last
 		var load_ratio := fz / _static_load
@@ -942,7 +955,7 @@ func _physics_process(delta: float) -> void:
 	var slide := float(_wheels[2].params.get("power_slide", 0.0))
 	_slide_power = drift_power if slide > 0.0 and is_grounded else 0.0
 	if _slide_power > 0.0:
-		var t_slide := -clampf(beta_rate, -3.0, 3.0) * power_slide_damping * drift_power
+		var t_slide := -clampf(beta_rate, -3.0, 3.0) * power_slide_damping * (1.0 + slow_slide_damping * _slowness()) * drift_power
 		apply_torque(up * t_slide)
 		_ext_yaw_torque += t_slide
 
@@ -978,6 +991,22 @@ func _physics_process(delta: float) -> void:
 			_ext_yaw_torque -= signf(beta_fwd_deg) * over * assist_align_torque * assist
 
 	_update_wheel_visuals(delta)
+
+
+## Größter sinnvoller Einschlag beim langsamen Einlenken: So weit rollen die Vorderräder in der engsten Kurve, die der Grip
+## bei diesem Tempo hergibt, plus steer_slip_limit_deg. Mehr Einschlag würde nur schieben. Im Drift gilt das nicht.
+func _limit_front_slip(max_angle: float, fwd_speed: float) -> float:
+	if steer_slip_limit_deg <= 0.0:
+		return max_angle
+	var v := maxf(fwd_speed, 1.0)
+	var tight := rad_to_deg(atan(_wheelbase * _surface_grip() * tire_grip * 9.8 * 0.8 / (v * v)))   # etwas Tempo geht beim Lenken verloren
+	var w := smoothstep(2.0, 4.0, fwd_speed) * _slowness() * (1.0 - smoothstep(10.0, 18.0, absf(slip_angle_deg)))
+	return lerpf(max_angle, minf(max_angle, tight + steer_slip_limit_deg), w)
+
+
+## 1 = langsam, 0 = schnell, für die Hilfen des Drift-Autos (slow_…)
+func _slowness() -> float:
+	return 1.0 - smoothstep(slow_kmh.x, slow_kmh.y, speed_kmh)
 
 
 ## 0 = langsame Kehre, 1 = schneller Drift
@@ -1367,7 +1396,7 @@ func _corner_sag_weight(i: int) -> float:
 ## bzw. verschwinden die Aufkleber im Blech.
 const _DENT_SKIP := ["Hull", "Underbody", "Cabin", "WindowsL", "WindowsR", "Windshield", "RearWindow",
 	"WindshieldCrack", "Wipers", "RoofVent", "RoofVentSlot", "RoofStripe", "HoodStripe", "HoodSeam",
-	"HoodVentL", "HoodVentR", "HoodScoop", "EngineCover", "EngineBlock", "Trumpets", "Cage", "Buttress", "SideStripeL", "SideStripeR", "DoorSeamL", "DoorSeamR", "DoorPanelL",
+	"HoodVentL", "HoodVentR", "HoodScoop", "HoodBulge", "RoofRails", "RearDoorL", "RearDoorR", "RearHandleL", "RearHandleR", "EngineCover", "EngineBlock", "Trumpets", "Cage", "Buttress", "SideStripeL", "SideStripeR", "DoorSeamL", "DoorSeamR", "DoorPanelL",
 	"DoorPanelR", "NumberL", "NumberR", "DoorHandleL", "DoorHandleR"]
 ## Was zusammen verschraubt ist, verrutscht auch zusammen: Name -> [Drehpunkt, größter Versatz nach
 ## innen, größte Schräglage, Teile]. Der Versatz bleibt klein, sonst verschwinden die Teile im Blech.
