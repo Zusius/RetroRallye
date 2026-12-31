@@ -712,6 +712,17 @@ static func upgrade(part: String) -> bool:
 	return true
 
 
+## Innenraum, den dieses Auto in der Karriere hat; liest nur die Datei, wenn die Karriere noch nicht geladen ist
+static func saved_room(model: String) -> String:
+	var all: Variant = cars
+	if not cars.has(model):
+		all = JSON.parse_string(FileAccess.get_file_as_string(path)).get("cars", {}) if FileAccess.file_exists(path) and JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary else {}
+	var own: Variant = all.get(model, {}) if all is Dictionary else {}
+	var look: Variant = own.get("look", {}) if own is Dictionary else {}
+	var pick := str(look.get("room", "serie")) if look is Dictionary else "serie"
+	return pick if Look.ROOMS[model].has(pick) else "serie"
+
+
 static func look_of(part: String) -> String:
 	return cars[car].look.get(part, Look.STOCK[car][part])
 

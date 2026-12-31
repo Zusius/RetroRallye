@@ -1,5 +1,5 @@
 extends RefCounted
-## Optik der Karriere-Autos: Lack, Felgen, Flügel, Dach, Lampen und Tacho. Bringt keine Leistung.
+## Optik der Karriere-Autos: Lack, Felgen, Flügel, Dach, Lampen, Tacho und Innenraum. Bringt keine Leistung.
 ## Gefärbt wird über material_override je Teil. Anbauteile und Lackdesigns kommen aus
 ## scenes/car/<auto>_extras.scn (gebaut von tools/build_extras.gd) und hängen nur am Auto, wenn sie
 ## gebraucht werden.
@@ -21,24 +21,37 @@ const PARTS := {
 	"roofpaint": {"title": "DACHFARBE", "cost": 100, "color": true, "pick": ["wagenfarbe"] + PALETTE},
 	"lamps": {"title": "LAMPEN", "cost": 200, "pick": ["vier", "sechs", "dachbalken", "abgeklebt"]},
 	"dial": {"title": "TACHO", "cost": 150, "pick": ["schwarz", "flammen", "carbon", "zielflagge", "rennuhr", "digital", "neon", "werksteam", "schrauber"]},
+	"room": {"title": "INNENRAUM", "cost": 600, "pick": []},   ## je Auto verschieden, siehe ROOMS
+}
+## Innenräume je Auto: Wahl in der Garage -> scenes/car/cockpit_<raum>.scn, gebaut von tools/build_cockpit.gd.
+## Vorschaubilder in assets/cockpits, gemacht von tools/cockpit_bilder.gd
+const ROOMS := {
+	"falke": {"serie": "falke", "werkswagen": "falke_a", "blech": "falke_c"},
+	"wiesel": {"serie": "wiesel", "erstwagen": "wiesel_a", "bastelbude": "wiesel_b"},
+	"dachs": {"serie": "dachs", "salonwagen": "dachs_a", "werkstatt": "dachs_c"},
+	"luchs": {"serie": "luchs", "sportler": "luchs_a", "digital": "luchs_b", "rennwagen": "luchs_c"},
+	"elch": {"serie": "elch", "tourenwagen": "elch_b"},
+	"kranich": {"serie": "kranich", "clublounge": "kranich_b"},
+	"skorpion": {"serie": "skorpion", "rohrrahmen": "skorpion_b", "expedition": "skorpion_c"},
+	"d36": {"serie": "d36"},
 }
 const STOCK := {
 	"falke": {"body": "rot", "design": "streifen", "stripe": "gelb", "rimstyle": "stern", "rim": "gold", "wing": "gross",
-		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz", "room": "serie"},
 	"wiesel": {"body": "weiss", "design": "streifen", "stripe": "blau", "rimstyle": "vierloch", "rim": "weiss", "wing": "gross",
-		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz", "room": "serie"},
 	"dachs": {"body": "orange", "design": "streifen", "stripe": "schwarz", "rimstyle": "achtspeiche", "rim": "silber", "wing": "bürzel",
-		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz", "room": "serie"},
 	"luchs": {"body": "gelb", "design": "streifen", "stripe": "schwarz", "rimstyle": "stern", "rim": "gold", "wing": "bürzel",
-		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz", "room": "serie"},
 	"elch": {"body": "tannengrün", "design": "streifen", "stripe": "weiss", "rimstyle": "dreispeiche", "rim": "weiss", "wing": "gross",
-		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz", "room": "serie"},
 	"kranich": {"body": "lila", "design": "streifen", "stripe": "weiss", "rimstyle": "ypsilon", "rim": "gold", "wing": "gross",
-		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz", "room": "serie"},
 	"d36": {"body": "türkis", "design": "streifen", "stripe": "weiss", "rimstyle": "kreuzgitter", "rim": "weiss", "wing": "gross",
-		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz"},
+		"roof": "ohne", "roofpaint": "wagenfarbe", "lamps": "vier", "dial": "schwarz", "room": "serie"},
 	"skorpion": {"body": "giftgrün", "design": "streifen", "stripe": "schwarz", "rimstyle": "kreuzgitter", "rim": "gold", "wing": "gross",
-		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "sechs", "dial": "schwarz"},
+		"roof": "hutze", "roofpaint": "wagenfarbe", "lamps": "sechs", "dial": "schwarz", "room": "serie"},
 }
 const LOANER := {"body": "gelb", "stripe": "schwarz", "rim": "silber"}
 const EXTRAS := "res://scenes/car/%s_extras.scn"
@@ -65,8 +78,14 @@ static func full(car: String, look: Dictionary) -> Dictionary:
 	return l
 
 
+static func room_of(car: String, look: Dictionary) -> String:
+	return ROOMS[car].get(look.get("room", "serie"), car)
+
+
 ## Was es für dieses Teil an diesem Auto zu wählen gibt
 static func picks(part: String, car: String) -> Array:
+	if part == "room":
+		return ROOMS[car].keys()
 	return OWN_COLORS.get(car, []) + PARTS[part].pick if part == "body" else PARTS[part].pick
 
 

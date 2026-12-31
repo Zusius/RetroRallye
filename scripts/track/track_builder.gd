@@ -102,6 +102,8 @@ var _noise: FastNoiseLite
 var _rng: RandomNumberGenerator
 var _gen: Node3D
 var _mats := {}
+var change_from := 0.0                   ## Wetterwechsel von hier (m) ...
+var change_to := 0.0                     ## ... bis hier, 0 = keiner
 var lap := 0.0                           ## Länge einer Runde, 0 = keine Runden
 var laps := 1
 var lap_end := 0.0                       ## ab hier verlässt die Strecke den Rundkurs zum Ziel
@@ -168,7 +170,22 @@ func _real_surface(surface: String, road: bool) -> String:
 ## Untergrund der Fahrbahn bei Lauflänge d, so wie ihn das Auto spürt
 func road_at(d: float) -> String:
 	var i := _index_at(d)
-	return _real_surface(sample_special[i] if sample_special[i] != "" else sample_surface[i], true)
+	var s := _real_surface(sample_special[i] if sample_special[i] != "" else sample_surface[i], true)
+	return Stages.CHANGE[condition].ground.get(s, s) if change_at(d) > 0.5 else s
+
+
+## Wetterwechsel (Stages.CHANGE): 0 = noch wie am Start, 1 = ganz umgeschlagen. Hängt nur am Ort
+func change_at(d: float) -> float:
+	return smoothstep(change_from, change_to, d) if change_to > 0.0 else 0.0
+
+
+## Boden zum Wetterwechsel: nass oder zugeschneit
+func show_change(t: float) -> void:
+	for n: String in ["road", "ground"]:
+		if condition == "gewitter":
+			_mats[n].set_shader_parameter("wet", smoothstep(0.1, 1.0, t))
+		else:
+			_mats[n].set_shader_parameter("snow_cover", t * (0.55 if n == "road" else 1.0))
 
 
 ## Rundkurs (def.lap = Länge einer Runde): Die Lauflänge zählt über alle Runden weiter, gebaut wird
@@ -324,6 +341,12 @@ func build() -> void:
 	_hashed_trees = 0
 
 	_compute_centerline()
+	change_to = 0.0
+	if Stages.CHANGE.has(condition):
+		var r := RandomNumberGenerator.new()
+		r.seed = int(def.seed) + 77
+		change_from = finish_dist * r.randf_range(0.28, 0.42)
+		change_to = change_from + 420.0
 	_land = Landscape.new(self)
 	_build_materials()
 	_build_road()
@@ -745,10 +768,11 @@ func _build_materials() -> void:
 		"tex_snow": _tex_snow_road(false) if snowy else _tex_asphalt(false),
 		"tex_dirty": _tex_snow_road(true) if snowy else _tex_asphalt(true),
 		"ground_forest": _tex_ground("forest"), "ground_mud": _tex_ground("mud"),
-		"ground_snow": _tex_ground("snow" if snowy else "forest"), "far_grain": Landscape.grain(self)}
+		"ground_snow": _tex_ground("snow" if snowy or condition == "einbruch" else "forest"), "far_grain": Landscape.grain(self)}
 	for n: String in ["road", "ground"]:
 		_mats[n].set_shader_parameter("wet", {"regen": 1.0, "nebel": 0.55, "nacht": 1.0}.get(condition, 0.0))
 		_mats[n].set_shader_parameter("snow_cover", 0.0 if condition != "sturm" and not (snowy and def.has("alps")) else (0.42 if n == "road" else 1.0))
+		_mats[n].set_shader_parameter("splat_snow", 0.0 if condition == "einbruch" else 1.0)
 	for n: String in tex:
 		_mats.road.set_shader_parameter(n, tex[n])
 		_mats.ground.set_shader_parameter(n, tex[n])

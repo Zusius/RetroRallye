@@ -556,6 +556,13 @@ func _paint_center(p: PixelCanvas) -> void:
 		p.text("ERST WEGPUNKT %d" % (_main.checkpoints.next + 1), 240, 74, 2, p.RED, true, 1)
 	elif is_instance_valid(_main) and "sunk_t" in _main and _main.sunk_t > 0.0:
 		p.text(_track.fall_text(), 240, 74, 2, p.RED, true, 1)
+	elif Rally.wrecked:
+		if fmod(_t, 0.5) < 0.36:
+			p.text("TOTALSCHADEN", 240, 74, 3, p.RED, true, 1)
+		p.text("DIE RALLYE IST VORBEI", 240, 104, 1, p.WHITE, true, 1)
+	elif timer.state == StageTimer.State.READY and Rally.is_hard():
+		p.text("HARDCORE", 200, 230, 2, p.RED, true, 1)
+		p.text("TOTALSCHADEN HEISST RAUS", 200, 250, 1, p.WHITE, true, 1)
 	elif timer.state == StageTimer.State.READY and Rally.testing:
 		p.text("PROBEFAHRT", 200, 230, 2, p.YELLOW, true, 1)
 		p.text("ZÄHLT NICHT, SCHADEN KOSTET NICHTS", 200, 250, 1, p.WHITE, true, 1)

@@ -2,10 +2,10 @@ class_name Haptics
 extends Node
 ## Controller-Rückmeldung (DualSense, Xbox u. a. über SDL):
 ## Vibration für Untergrund, Drift, Drehzahlbegrenzer und Treffer,
-## Lightbar-Farbe nach Drehzahl. Liest das Auto nur über die Gruppe
+## Lightbar-Farbe nach Drehzahl, Widerstand in den Triggern des PS5-Controllers (triggers.gd). Liest das Auto nur über die Gruppe
 ## "player_car" und optionale Felder (rpm, is_drifting) defensiv.
-##
-## Godot 4.8 kann keine adaptiven Trigger ansteuern (siehe GDD, Roadmap).
+
+const Triggers := preload("res://scripts/core/triggers.gd")
 
 @export_group("Allgemein")
 @export var enabled := true
@@ -59,6 +59,7 @@ var _last_light := Color.BLACK
 var _sent := Vector2.ZERO          ## zuletzt gesendet: schwacher, starker Motor
 var _since := 1.0
 var _light_since := 1.0
+var _pulling := false              ## Trigger geben gerade Widerstand
 
 
 func _ready() -> void:
@@ -66,9 +67,11 @@ func _ready() -> void:
 	if not pads.is_empty():
 		_device = pads[0]
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	Triggers.warm_up()
 
 
 func _exit_tree() -> void:
+	Triggers.off()
 	if _device >= 0:
 		Input.stop_joy_vibration(_device)
 
@@ -82,6 +85,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	Triggers.pads_changed()
 	if connected and _device < 0:
 		_device = device
 	elif not connected and device == _device:
@@ -94,6 +98,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED and _device >= 0:
 		_send(0.0, 0.0)
+		Triggers.off()
 
 
 func _send(weak: float, strong: float) -> void:
@@ -149,6 +154,12 @@ func _physics_process(delta: float) -> void:
 	weak = clampf(weak * intensity, 0.0, 1.0)
 	strong = clampf(strong * intensity, 0.0, 1.0)
 	_send(weak, strong)
+	if car.get("use_player_input"):
+		_pulling = true
+		Triggers.drive(car, _sent.x, _sent.y)
+	elif _pulling:   # nur einmal, im Menü probiert man sie auf der Seite STEUERUNG aus
+		_pulling = false
+		Triggers.off(_sent.x, _sent.y)
 
 	_update_light(rpm_ratio)
 

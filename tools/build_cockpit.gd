@@ -1,8 +1,8 @@
 extends SceneTree
 ## Baut die Innenräume für die Sicht vom Fahrersitz (scenes/car/cockpit_<raum>.scn). Nach Änderungen:
 ##   godot --headless --path . -s res://tools/build_cockpit.gd
-## Gebaut wird je Auto der Raum, der so heißt wie das Auto. Die übrigen in rooms() sind Entwürfe und kommen nur auf Wunsch:
-##   … -- [ordner=C:/…] raum=dachs raum=luchs_b
+## Gebaut werden alle Räume, oder nur einzelne:   … -- [ordner=C:/…] raum=dachs raum=luchs_b
+## Ein neuer Raum braucht einen Eintrag in ROOMS (scripts/car/car_look.gd) und ein Bild (tools/cockpit_bilder.gd).
 ## Die Räume stehen in tools/cockpits/<auto>.gd, der gemeinsame Baukasten in kit.gd. "Mängel" muss leer sein (siehe flaws()).
 
 const CARS := ["falke", "wiesel", "dachs", "elch", "luchs", "kranich", "skorpion", "d36"]
@@ -21,7 +21,7 @@ func _initialize() -> void:
 		var script := load("res://tools/cockpits/%s.gd" % car) as GDScript
 		var rooms: Dictionary = script.new().rooms()
 		for room: String in rooms:
-			if not room in only and not (only.is_empty() and room == car):
+			if not only.is_empty() and not room in only:
 				continue
 			var kit: RefCounted = script.new()   # frischer Baukasten je Raum
 			var path := "%s/cockpit_%s.scn" % [folder, room]

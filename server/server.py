@@ -44,7 +44,7 @@ PASSWORD_MIN, PASSWORD_MAX = 8, 64
 # Strecken und ihre Länge in Metern
 STAGES = {"forstweg": 2970, "talrunde": 3165, "moorpfad": 2935, "seestrasse": 3020,
           "passstrasse": 3305, "talfahrt": 2905, "test_track": 1710}
-CONDITIONS = ("sommer", "regen", "nebel", "sturm")  # Winter hat keinen Zusatz
+CONDITIONS = ("sommer", "regen", "nebel", "sturm", "gewitter", "einbruch")  # Winter hat keinen Zusatz
 # Strecken der Karriere in der Zeitjagd: Länge und das Wetter, das es dort gibt (aus tools/zeitjagd_daten.gd)
 CAREER = {
     "k_hirschwald": (5185, "sommer regen"), "k_kaltenmoor": (5005, "regen sommer"),
@@ -107,7 +107,7 @@ CAREER = {
 # davor bei time_ms: So sortiert, begrenzt und löscht dieselbe Tabelle alles, ohne Umbau.
 DRIFT = {"d_ring": 2794, "d_hafen": 2300, "d_kirsch": 2601}
 DRIFT_POINTS = 120            # mehr Punkte je Meter gibt das Spiel nicht her
-RALLY = "rallye_1"
+RALLIES = ("rallye_1", "rallye_1_hart")   # hart = dieselben Etappen mit Hardcore-Regeln, eigene Liste
 RALLY_LEGS = ("forstweg", "moorpfad", "seestrasse", "talrunde", "talfahrt", "passstrasse")
 DAILY_RE = re.compile(r"daily1_(\d{4})(\d\d)(\d\d)")
 DAILY_MIN = 2500
@@ -196,7 +196,7 @@ def stage_length(stage, today=None):
     """Länge einer bekannten Strecke. today gesetzt = es soll eingereicht werden."""
     if not isinstance(stage, str) or len(stage) > 40:
         raise Refused(400, "bad_stage")
-    if stage == RALLY:
+    if stage in RALLIES:
         return sum(STAGES[s] for s in RALLY_LEGS)
     if stage in DRIFT:
         return DRIFT[stage]
@@ -609,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
         time_ms = whole(run.get("time_ms"), 1, 6 * 3_600_000)
         penalty_ms = whole(run.get("penalty_ms"), 0, time_ms - 1)
         ghost = None
-        if stage == RALLY:
+        if stage in RALLIES:
             check_rally(run, time_ms)
         else:
             if time_ms - penalty_ms < length / MAX_MEAN_SPEED * 1000:

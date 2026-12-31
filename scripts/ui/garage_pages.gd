@@ -31,7 +31,7 @@ const LOOKS := [
 	["design", Vector3(0.85, 0.02, 0.3)], ["body", Vector3(0.90, 0.02, -0.75)], ["stripe", Vector3(0.15, 0.17, -1.2)],
 	["rimstyle", Vector3(0.95, -0.36, 1.25)], ["rim", Vector3(0.95, -0.36, -1.3)],
 	["wing", Vector3(-0.5, 0.88, 1.85)], ["roof", Vector3(0.0, 0.62, 0.05)], ["roofpaint", Vector3(-0.35, 0.58, 0.5)],
-	["dial", Vector3(0.2, 0.38, -0.55)], ["lamps", Vector3(-0.36, 0.0, -2.08)],
+	["room", Vector3(0.55, 0.36, -0.35)], ["dial", Vector3(0.2, 0.38, -0.55)], ["lamps", Vector3(-0.36, 0.0, -2.08)],
 ]
 const GROUND := {"asphalt": Color("7d828c"), "gravel": Color("a89068"), "mud": Color("6e4a2c"), "sand": Color("e4d096"), "planks": Color("b0602c"), "ice": Color("6fc0ea"), "ash": Color("5a5464"),
 	"piste": Color("cf9348"), "fels": Color("a34a26"), "salz": Color("f2eeea")}
@@ -45,6 +45,7 @@ static var _shares := {}             ## Etappe -> {km, dazu je Untergrund aus GR
 var pages: RefCounted                ## career_pages.gd
 var room := Room.new()
 var _car := ""                       ## in der Garage gezeigtes Auto, vielleicht noch nicht gekauft
+var _shot: Texture2D                 ## Bild des angesehenen Innenraums; bleibt hier, bis es gezeichnet ist
 var _pick := ""                      ## in der Optik gezeigte Wahl
 var _tires := "schotter"
 var _before_start := false           ## Reifenwahl direkt nach der Anmeldung
@@ -72,7 +73,7 @@ func rect(page: String, i: int) -> Rect2:
 			return [Rect2(150, 4, 180, 21), Rect2(358, 202, 112, 20), Rect2(358, 224, 112, 20), Rect2(358, 246, 112, 20)][i - 8]
 		"LOOK":
 			if i < LOOKS.size():
-				return Rect2(12 if i < 5 else 366, 42 + (i % 5) * 30, 102, 27)
+				return Rect2(12, 42 + i * 30, 102, 27) if i < 5 else Rect2(366, 42 + (i - 5) * 25, 102, 23)
 			return Rect2(358, 246, 112, 20)
 	return Rect2(40 + i * 101, 153, 97, 74) if i < 4 else Rect2(178 if i == 4 else 313, 238, 124, 21)
 
@@ -307,8 +308,8 @@ func _call(p: PixelCanvas, r: Rect2, on: bool, title: String, sub: String, c: Co
 		p.box(r.position.x - 2, r.position.y - 2, r.size.x + 4, r.size.y + 4, p.YELLOW)
 	p.box(r.position.x, r.position.y, r.size.x, r.size.y, p.INK)
 	p.box(r.position.x, r.position.y, 3, r.size.y, c)
-	p.text(title, int(r.position.x) + 8, int(r.position.y) + 4, 1, p.WHITE)
-	p.text(sub, int(r.position.x) + 8, int(r.position.y) + 16, 1, c)
+	p.text(title, int(r.position.x) + 8, int(r.position.y) + (4 if r.size.y > 25.0 else 3), 1, p.WHITE)
+	p.text(sub, int(r.position.x) + 8, int(r.end.y) - 11, 1, c)
 
 
 func _paint_garage(p: PixelCanvas) -> void:
@@ -384,7 +385,7 @@ func _garage_text(p: PixelCanvas, own: bool) -> void:
 		cost = 0 if own else int(Kit.CARS[_car].price)
 	elif sel == 9:
 		title = "OPTIK"
-		lines = ["LACK, FELGEN, FLÜGEL", "UND TACHO"]
+		lines = ["LACK, FELGEN, FLÜGEL,", "TACHO UND INNENRAUM"]
 	elif sel == 10:
 		cost = Career.repair_total()
 		title = "REPARATUR"
@@ -462,6 +463,10 @@ func _paint_picks(p: PixelCanvas, part: String) -> void:
 	if part == "dial":
 		Dials.rpm(p, Vector2(240, 118), _pick, 0.66, 0.91, "4", 128)
 		Dials.boost(p, Vector2(168, 144), _pick, 0.6, 0.8)
+	elif part == "room":   # Vorschau in der Mitte, dahinter das Auto
+		_shot = load("res://assets/cockpits/%s.png" % Look.room_of(Career.car, {"room": _pick}))
+		p.box(131, 58, 218, 124, p.INK)
+		p.g.draw_texture_rect(_shot, Rect2(133, 60, 214, 120), false)
 	var cost := Career.look_price(part, _pick)
 	if cost > 0:
 		pages.money(p, Career.money_text(cost), 468, 206, 1, p.WHITE if cost <= Career.money else p.RED)

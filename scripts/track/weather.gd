@@ -3,6 +3,7 @@ extends Node3D
 ## Winter lässt die Grundeinstellung aus main.tscn unverändert.
 
 const SynthUtil := preload("res://scripts/audio/synth_util.gd")
+const Stages := preload("res://scripts/track/stages.gd")
 const LOOK := {
 	"hitze": {"top": Color(0.22, 0.46, 0.80), "horizon": Color(0.95, 0.85, 0.68), "fog": Color(0.94, 0.82, 0.64),
 		"density": 0.62, "far": 2200.0, "sun": Color(1.0, 0.92, 0.74), "energy": 1.35, "ambient": 0.95},
@@ -61,6 +62,12 @@ var _env: Environment              ## nur beim Wechsel unterwegs (DAWN)
 var _sun: DirectionalLight3D
 var _fog := Vector2.ZERO           ## Nebelanfang und Anteil am Himmel ohne dichten Nebel
 var _shown := -1.0
+var _line: Array = DAWN            ## Himmel über die Strecke verteilt
+var _onset := DAWN_STORM           ## Anteil der Strecke, auf dem Regen oder Sturm loslegt
+var _flash := 0.0                  ## Blitz: 1 -> 0
+var _next_flash := 6.0             ## s
+var _thunder: AudioStreamPlayer
+var _lit := false                  ## Scheinwerfer beim Umschlagen eingeschaltet
 var _storm := 1.0                  ## 0..1 wie stark der Sturm gerade ist
 
 
@@ -77,11 +84,59 @@ func _ready() -> void:
 		_build_storm()
 	elif condition == "kirschabend":
 		_build_petals()
+	elif Stages.CHANGE.has(condition):
+		_build_change()
 	elif condition == "nachtsturm":
 		_storm = 0.0
 		_apply_look.call_deferred(LOOK["sternnacht"])
 		_build_storm()
 		gusts = gusts.filter(func(e: Dictionary) -> bool: return float(e.from) > DAWN_STORM.x * track.finish_dist)
+
+
+## Wetterwechsel unterwegs, siehe Stages.CHANGE
+func _build_change() -> void:
+	var c: Dictionary = Stages.CHANGE[condition]
+	_storm = 0.0
+	_onset = Vector2(track.change_from, track.change_to) / float(track.finish_dist)
+	_line = [[0.0, c.from], [maxf(_onset.x - 0.04, 0.01), c.from], [_onset.y, c.to], [1.0, c.to]]
+	_apply_look.call_deferred(LOOK[c.from])
+	if condition == "gewitter":
+		_build_rain()
+		_thunder = AudioStreamPlayer.new()
+		_thunder.stream = _thunder_sound()
+		_thunder.bus = &"Surface"
+		_thunder.volume_db = 1.5
+		add_child(_thunder)
+	else:
+		_build_storm()
+		gusts = gusts.filter(func(e: Dictionary) -> bool: return float(e.from) > track.change_to)
+	_rain.emitting = false
+
+
+## Boden, Grip und Licht zum Wechsel; Blitze, sobald es schüttet
+func _change(delta: float) -> void:
+	var t: float = track.change_at(track.project_distance(_car.global_position))
+	track.show_change(t)
+	if (t > 0.35) != _lit:
+		_lit = t > 0.35
+		_car.set_lights(_lit, 1.9 if condition == "gewitter" else 1.0)
+	var sound := get_node_or_null("RainSound") as AudioStreamPlayer
+	if sound:
+		sound.volume_db = lerpf(-55.0, RAIN_DB, sqrt(t))
+	if condition != "gewitter":
+		return
+	_flash = maxf(_flash - delta * 3.2, 0.0)
+	_next_flash -= delta * float(t > 0.5)
+	if _next_flash <= 0.0:
+		_next_flash = randf_range(9.0, 19.0)
+		_flash = 1.0
+		_thunder.pitch_scale = randf_range(0.85, 1.1)
+		get_tree().create_timer(randf_range(0.5, 1.6), false).timeout.connect(_thunder.play)
+	if _env and _sun:
+		var now: Dictionary = LOOK.regen
+		if t > 0.99:
+			_env.ambient_light_energy = float(now.ambient) + 1.1 * _flash
+			_sun.light_energy = float(now.energy) + 0.9 * _flash
 
 
 func _apply_look(look: Dictionary) -> void:
@@ -121,18 +176,18 @@ func _dawn() -> void:
 	if _env == null or _sun == null or _car == null:
 		return
 	var at: float = track.project_distance(_car.global_position) / float(track.finish_dist)
-	_storm = smoothstep(DAWN_STORM.x, DAWN_STORM.y, at)
+	_storm = smoothstep(_onset.x, _onset.y, at)
 	_rain.amount_ratio = _storm
 	_rain.emitting = _storm > 0.01
 	if absf(at - _shown) < 0.002:
 		return
 	_shown = at
 	var k := 0
-	while k < DAWN.size() - 2 and at > float(DAWN[k + 1][0]):
+	while k < _line.size() - 2 and at > float(_line[k + 1][0]):
 		k += 1
-	var a: Dictionary = LOOK[DAWN[k][1]]
-	var b: Dictionary = LOOK[DAWN[k + 1][1]]
-	var t := smoothstep(float(DAWN[k][0]), float(DAWN[k + 1][0]), at)
+	var a: Dictionary = LOOK[_line[k][1]]
+	var b: Dictionary = LOOK[_line[k + 1][1]]
+	var t := smoothstep(float(_line[k][0]), float(_line[k + 1][0]), at)
 	var sky := _env.sky.sky_material as ProceduralSkyMaterial
 	sky.sky_top_color = (a.top as Color).lerp(b.top, t)
 	sky.sky_horizon_color = (a.horizon as Color).lerp(b.horizon, t)
@@ -188,8 +243,10 @@ func _build_rain() -> void:
 
 
 func _process(delta: float) -> void:
-	if condition == "nachtsturm":
+	if condition == "nachtsturm" or Stages.CHANGE.has(condition):
 		_dawn()
+		if _car and condition != "nachtsturm":
+			_change(delta)
 	if _wind_sound:
 		_wind_sound.volume_db = lerpf(lerpf(-34.0, -15.0, _storm), -2.0, _gust.length())
 		_wind_sound.pitch_scale = 0.9 + 0.35 * _gust.length()
@@ -260,6 +317,9 @@ func _build_petals() -> void:
 
 ## Böen drücken das Auto zur Seite, abhängig nur vom Ort auf der Strecke.
 func _physics_process(delta: float) -> void:
+	if Stages.CHANGE.has(condition) and is_instance_valid(_car):
+		_car.turn = track.change_at(track.project_distance(_car.global_position))
+		_car.turn_to = Stages.CHANGE[condition].ground
 	if gusts.is_empty():
 		return
 	if not is_instance_valid(_car):
@@ -360,6 +420,24 @@ static func _wind_loop() -> AudioStreamWAV:
 	for i in fade:
 		raw[i] = lerpf(raw[n + i], raw[i], float(i) / fade)
 	return to_wav(raw.slice(0, n), true)
+
+
+## Donner: tiefes Grollen, das in ein paar Stößen ausläuft
+static func _thunder_sound() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 33
+	var n := 77000
+	var raw := PackedFloat32Array()
+	raw.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := i / 22050.0
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * (0.10 * exp(-t * 1.3) + 0.012)
+		lp2 += (lp - lp2) * 0.14
+		var swell := exp(-t * 1.5) + 0.55 * exp(-pow((t - 0.75) * 3.2, 2.0)) + 0.4 * exp(-pow((t - 1.6) * 2.4, 2.0))
+		raw[i] = lp2 * swell * 2.4 * minf(t * 60.0, 1.0) * minf((3.49 - t) * 3.0, 1.0)
+	return to_wav(raw, false)
 
 
 ## 3 s Regenrauschen mit einzelnen Tropfen, nahtlos.

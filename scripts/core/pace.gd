@@ -4,6 +4,8 @@ extends RefCounted
 ## Damit stehen die Richtzeiten der Karriere (career.gd, PAR) und die Zwischenzeiten der Gegner.
 ## Die Zahlen sind an echten Bestzeiten geeicht, nicht aus der Fahrphysik abgeleitet.
 
+const Stages := preload("res://scripts/track/stages.gd")
+
 const STEP := 5.0                    ## m
 const GRIP := {"asphalt": 1.5, "gravel": 1.33, "mud": 1.02, "snow": 1.04, "asphalt_wet": 1.1, "gravel_wet": 1.12,
 	"sand": 1.06, "sand_wet": 1.10, "cobble": 1.34, "cobble_wet": 1.06, "planks": 1.20, "planks_wet": 0.97, "ice": 0.98, "ash": 1.22,
@@ -23,6 +25,7 @@ static func profile(track: Node3D, grip := 1.0, power := 1.0) -> PackedFloat32Ar
 	var finish: float = track.finish_dist
 	var n := int(ceil(finish / STEP))
 	var sight: float = SIGHT.get(track.condition, 1.0)
+	var later: float = SIGHT.get(Stages.CHANGE[track.condition].to, 1.0) if Stages.CHANGE.has(track.condition) else sight
 	var v := PackedFloat32Array()
 	var mu := PackedFloat32Array()
 	for i in n + 1:
@@ -32,7 +35,7 @@ static func profile(track: Node3D, grip := 1.0, power := 1.0) -> PackedFloat32Ar
 			k = maxf(k, absf(track.curvature[track._index_at(d + o)]))
 		var g: float = GRIP.get(track.road_at(d), 1.0) * grip
 		mu.append(g)
-		v.append(minf(TOP, sqrt(CORNER * g / maxf(k, 0.0005))) * sight)
+		v.append(minf(TOP, sqrt(CORNER * g / maxf(k, 0.0005))) * lerpf(sight, later, track.change_at(d)))
 	for i in range(n - 1, -1, -1):
 		v[i] = minf(v[i], sqrt(v[i + 1] * v[i + 1] + 2.0 * BRAKE * mu[i] * STEP))
 	v[0] = 0.0

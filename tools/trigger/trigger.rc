@@ -1,0 +1,15 @@
+#include <windows.h>
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+{
+	BLOCK "StringFileInfo" { BLOCK "040704b0" {
+		VALUE "FileDescription", "Group P: Trigger des PS5-Controllers"
+		VALUE "ProductName", "Group P"
+		VALUE "FileVersion", "1.0"
+		VALUE "OriginalFilename", "GroupP-Trigger.exe"
+	} }
+	BLOCK "VarFileInfo" { VALUE "Translation", 0x407, 1200 }
+}

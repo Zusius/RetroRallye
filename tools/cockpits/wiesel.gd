@@ -25,22 +25,22 @@ func _oma() -> void:
 		[0.58, -0.566, 0, -0.236, 0.040, -0.405, 1.0], [0.70, -0.566, 0, -0.238, 0.110, -0.338, 1.0, 1.0], [1.18, -0.560, -8, -0.238, 0.110, -0.338, 1.0, 1.0]])
 	_dashboard({"top": PETROL, "crest": "2a5966", "edge": "17363f", "inside": PAINT, "trim": "16333b", "pad": PETROL, "piping": CHROME})
 	# Bandtacho, darunter Drehzahl und die Uhr mit der echten Zeit
-	place = _on(0.0, -0.257)
+	place = _on(0.0, -0.2620)
 	_frame(Vector2(0.236, 0.046), 0.005, CHROME)
 	screen_on("Band", place, Vector2(0.234, 0.044), 0.008)
-	_dial("Rpm", _on(-0.062, -0.327), 0.048, CHROME)
-	_dial("Clock", _on(0.062, -0.327), 0.044, CHROME)
-	screen_on("Lamps", _on(0.0, -0.295), Vector2(0.044, 0.013))
+	_dial("Rpm", _on(-0.062, -0.3350), 0.0380, CHROME, 0.8)
+	_dial("Clock", _on(0.062, -0.3350), 0.0380, CHROME, 0.8)
+	screen_on("Lamps", _on(0.0, -0.3020), Vector2(0.036, 0.0105))
 	# Mitte: Heizungsschieber, Radio mit Chrom
 	place = _on(0.414, -0.284)
 	box(Vector3(0, 0, 0.001), Vector3(0.25, 0.040, 0.006), "23282e")
 	for i in 3:
 		box(Vector3(0, 0.012 - i * 0.012, 0.005), Vector3(0.21, 0.003, 0.002), ["d8262b", "ffc81e", "2f8fd6"][i])
 		box(Vector3([-0.06, 0.05, -0.02][i], 0.012 - i * 0.012, 0.010), Vector3(0.012, 0.011, 0.012), CHROME)
-	place = _on(0.414, -0.336)
-	_frame(Vector2(0.240, 0.074), 0.006, CHROME)
+	place = _on(0.414, -0.3310)
+	_frame(Vector2(0.230, 0.0640), 0.005, CHROME)
 	box(Vector3(0, 0, 0.002), Vector3(0.236, 0.070, 0.020), "23282e")
-	screen_on("Radio", place, Vector2(0.228, 0.062), 0.0128)
+	screen_on("Radio", place, Vector2(0.206, 0.0568), 0.0128)
 	# Ablage links: gefaltete Karte, Pfefferminzdose, Sonnenbrille
 	place = _shelf(-0.52, 0.55, 14)
 	box(Vector3(0, 0.008, 0), Vector3(0.115, 0.014, 0.070), "e9eef2")
@@ -93,9 +93,7 @@ func _bastel() -> void:
 		[-0.19, -0.548, 0, -0.194, 0.066, -0.43, 0.8], [0.19, -0.548, 0, -0.194, 0.066, -0.43, 0.8], [0.25, -0.562, -4, -0.224, 0.060, -0.41, 0.8],
 		[0.60, -0.552, -8, -0.224, 0.060, -0.40, 0.8], [0.68, -0.570, 0, -0.238, 0.110, -0.338, 0.8, 1.0], [1.18, -0.562, -8, -0.238, 0.110, -0.338, 0.8, 1.0]], {"fat": 1.4})
 	_dashboard({"top": PLASTIC, "crest": "3b3f49", "edge": "202228", "inside": "1c1e23", "trim": "15161a", "pad": "343842"})
-	for g: Array in [["Rpm", -0.075], ["Speed", 0.075]]:
-		_dial(g[0], _on(g[1], -0.314), 0.070, "4a4d57")
-	screen_on("Lamps", _on(0.0, -0.250), Vector2(0.062, 0.018))
+	_cluster("4a4d57")
 	# Kassettenrekorder steckt im Radioschacht: Lautsprecher, Tasten, Antenne
 	place = _on(0.405, -0.314)
 	box(Vector3(0, 0, 0.012), Vector3(0.352, 0.118, 0.045), "7d838e")

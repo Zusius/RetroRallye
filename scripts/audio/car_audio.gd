@@ -73,6 +73,9 @@ var _time := 0.0
 var _duck := 0.0
 
 
+var _dead := 0.0                   ## dB, abgestorbener Motor
+
+
 func _ready() -> void:
 	add_to_group("car_audio")
 	_players["engine"] = _make_player("Engine", BUS_ENGINE)
@@ -106,7 +109,7 @@ func _make_player(node_name: String, bus: String) -> AudioStreamPlayer:
 func _apply_volumes() -> void:
 	if _players.is_empty():
 		return
-	_players["engine"].volume_db = engine_volume_db + _duck
+	_players["engine"].volume_db = engine_volume_db + _duck + _dead
 	_players["surface"].volume_db = surface_volume_db + _duck
 	_players["impacts"].volume_db = impact_volume_db
 
@@ -166,6 +169,10 @@ func _process(delta: float) -> void:
 		state.speed_kmh = 0.0
 		state.throttle = 0.0
 	_update_duck(delta)
+	var dead := move_toward(_dead, -60.0 if _car and _car.engine_dead else 0.0, 32.0 * delta)
+	if dead != _dead:   # Totalschaden: Der Motor stirbt ab
+		_dead = 0.0 if dead > _dead else dead
+		_apply_volumes()
 	_scrape_hold = maxf(_scrape_hold - delta, 0.0)
 	state.scrape = 1.0 if _scrape_hold > 0.0 else 0.0
 

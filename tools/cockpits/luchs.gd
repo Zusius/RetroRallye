@@ -116,9 +116,7 @@ func _sport() -> void:
 		[-0.17, -0.545, 0, -0.188, 0.070, -0.430, 1.2], [0.17, -0.545, 0, -0.188, 0.070, -0.430, 1.2], [0.29, -0.565, -6, -0.198, 0.050, -0.420, 1.2],
 		[0.44, -0.560, -14, -0.196, 0.040, -0.415, 1.2], [0.57, -0.545, -14, -0.212, 0.032, -0.405, 1.3], [0.74, -0.582, 0, -0.248, 0.028, -0.366, 1.4], [1.18, -0.565, -12, -0.250, 0.028, -0.360, 1.4]], {"fat": 2.2})
 	_dashboard({"top": BLACK, "crest": "2a2a30", "edge": "141418", "inside": "221611", "trim": ALU, "pad": TAN, "piping": YELLOW, "seam": [YELLOW, "7a3a1a"], "knee": "5e2c14"})
-	for g: Array in [["Rpm", -0.075], ["Speed", 0.075]]:
-		_dial(g[0], _on(g[1], -0.317), 0.072, ALU)
-	screen_on("Lamps", _on(0.0, -0.250), Vector2(0.062, 0.018))
+	_cluster(ALU)
 	# Satelliten: zwei Tastenträger links und rechts der Uhren
 	for e: float in [-1.0, 1.0]:
 		place = Transform3D(Basis(Vector3.UP, deg_to_rad(-e * 24)) * Basis(Vector3.RIGHT, deg_to_rad(-10)), Vector3(e * 0.238, -0.262, -0.560))
@@ -131,11 +129,11 @@ func _sport() -> void:
 		place = _on(x, -0.310)
 		_vent(0.036, ALU, YELLOW)
 	for i in 3:
-		_dial(["Boost", "Oil", "Volt"][i], _on(0.328 + i * 0.090, -0.268), 0.037, ALU)
-	place = _on(0.418, -0.339)
-	_frame(Vector2(0.226, 0.064), 0.005, ALU)
+		_dial(["Boost", "Oil", "Volt"][i], _on(0.334 + i * 0.086, -0.2820), 0.0295, ALU, 0.8)
+	place = _on(0.418, -0.3440)
+	_frame(Vector2(0.186, 0.0495), 0.004, ALU)
 	box(Vector3(0, 0, 0.002), Vector3(0.222, 0.060, 0.022), "17171b")
-	screen_on("Radio", place, Vector2(0.214, 0.058), 0.0138)
+	screen_on("Radio", place, Vector2(0.168, 0.0463), 0.0138)
 	# Rechts: Lüfter, geprägtes Leder mit Zierleiste
 	place = _on(1.215, -0.312)
 	_vent(0.036, ALU, YELLOW)
@@ -185,15 +183,15 @@ func _digital() -> void:
 				place = _on(e * (0.172 + i * 0.026), -0.262 - k * 0.022)
 				_button(Vector2(0.022, 0.017), "25204a", CYAN if (i + k) % 2 == 0 else PINK)
 	# Mitte: tanzende Balken, Ladedruck, Kassettenradio
-	place = _on(0.345, -0.254)
-	_frame(Vector2(0.150, 0.056), 0.004, "3a2f6a")
-	box(Vector3(0, 0, 0.001), Vector3(0.148, 0.054, 0.004), "080612")
-	screen_on("Eq", place, Vector2(0.144, 0.048), 0.005)
-	_dial("Boost", _on(0.478, -0.258), 0.034, "3a2f6a")
-	place = _on(0.396, -0.313)
-	_frame(Vector2(0.226, 0.062), 0.005, "3a2f6a")
-	box(Vector3(0, 0, 0.002), Vector3(0.222, 0.058, 0.022), "15122a")
-	screen_on("Radio", place, Vector2(0.212, 0.0565), 0.0138)
+	place = _on(0.348, -0.2570)
+	_frame(Vector2(0.136, 0.046), 0.004, "3a2f6a")
+	box(Vector3(0, 0, 0.001), Vector3(0.134, 0.044, 0.004), "080612")
+	screen_on("Eq", place, Vector2(0.126, 0.042), 0.005)
+	_dial("Boost", _on(0.474, -0.2600), 0.0290, "3a2f6a")
+	place = _on(0.400, -0.3180)
+	_frame(Vector2(0.186, 0.0495), 0.004, "3a2f6a")
+	box(Vector3(0, 0, 0.002), Vector3(0.182, 0.0465, 0.022), "15122a")
+	screen_on("Radio", place, Vector2(0.168, 0.0463), 0.0138)
 	# Links: Schlitzlüfter mit Leuchtrand, Lichttasten
 	place = _on(-0.500, -0.309)
 	_louvre(Vector2(0.150, 0.062), "3a2f6a", "2a2550", 4)
@@ -250,21 +248,21 @@ func _renn() -> void:
 	_around([[-0.62, -0.555, 12, -0.248, 0.012, -0.378, 0.4], [-0.27, -0.570, 0, -0.248, 0.012, -0.400, 0.4], [-0.20, -0.550, 0, -0.192, 0.040, -0.425, 0.4],
 		[0.0, -0.550, 0, -0.190, 0.040, -0.425, 0.4], [0.20, -0.552, 0, -0.192, 0.038, -0.420, 0.4], [0.38, -0.552, -4, -0.192, 0.036, -0.418, 0.4], [0.56, -0.550, -5, -0.194, 0.034, -0.415, 0.4], [0.63, -0.572, 0, -0.248, 0.012, -0.385, 0.4], [1.18, -0.565, -8, -0.248, 0.012, -0.378, 0.4]], {"fat": 0.6})
 	_dashboard({"top": "2a2c32", "crest": "383b43", "edge": "1a1b1f", "inside": ALU, "trim": "15161a", "pad": "868e98", "piping": YELLOW, "knee": "6a727c"})
-	_dial("Rpm", _on(0.0, -0.309), 0.071, "15161a")
+	_dial("Rpm", _on(0.0, -0.3060), 0.0660, "15161a")
 	place = Transform3D(Basis.looking_at(Vector3(0, -0.166, -0.60).normalized()), Vector3(0, -0.166, -0.60))
 	box(Vector3(0, 0, 0.001), Vector3(0.250, 0.028, 0.010), "15161a")
 	screen_on("Shift", place, Vector2(0.238, 0.026), 0.007)
-	_dial("Speed", _on(0.292, -0.271), 0.047, "15161a")
-	_dial("Boost", _on(0.390, -0.266), 0.040, "15161a")
-	_dial("Oil", _on(0.482, -0.266), 0.040, "15161a")
+	_dial("Speed", _on(0.296, -0.2780), 0.0370, "15161a", 0.8)
+	_dial("Boost", _on(0.390, -0.2760), 0.0330, "15161a", 0.8)
+	_dial("Oil", _on(0.474, -0.2760), 0.0330, "15161a", 0.8)
 	screen_on("Lamps", _on(0.518, -0.332), Vector2(0.036, 0.0105))
 	# Not-Aus und Funk
 	place = _on(0.690, -0.312)
 	cylinder(Vector3(0, 0, 0.002), 0.026, 0.004, YELLOW, Vector3(90, 0, 0), 14)
 	cylinder(Vector3(0, 0, 0.012), 0.017, 0.020, "e8291c", Vector3(90, 0, 0), 12)
-	place = _on(0.374, -0.340)
+	place = _on(0.374, -0.3440)
 	box(Vector3(0, 0, 0.004), Vector3(0.236, 0.058, 0.018), "15161a")
-	screen_on("Radio", place, Vector2(0.210, 0.054), 0.0138)
+	screen_on("Radio", place, Vector2(0.186, 0.0478), 0.0138)
 	for i in 4:   # Nieten entlang der Uhrentafel
 		for y: float in [-0.236, -0.395]:
 			place = _on(-0.17 + i * 0.225, y)

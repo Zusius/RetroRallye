@@ -23,18 +23,16 @@ func _salon() -> void:
 		[-0.12, -0.546, 0, -0.194, 0.068, -0.430, 1.1], [0.12, -0.546, 0, -0.194, 0.068, -0.430, 1.1], [0.26, -0.558, -2, -0.202, 0.052, -0.415, 1.1],
 		[0.44, -0.566, -5, -0.200, 0.046, -0.410, 1.1], [0.60, -0.566, -3, -0.214, 0.040, -0.405, 1.1], [0.78, -0.580, 0, -0.236, 0.034, -0.376, 1.1], [1.18, -0.572, -10, -0.236, 0.034, -0.366, 1.1]])
 	_dashboard({"top": LEATHER, "crest": "3a2d27", "edge": "1c1512", "inside": ["6b3a1c", "7c4824", "5e3218", "744220", "653719", "7a4622", "5a2f16"], "trim": CHROME, "pad": COGNAC, "piping": CHROME, "seam": ["c8702c", "8a4a20"]})
-	for g: Array in [["Rpm", -0.075], ["Speed", 0.075]]:
-		_dial(g[0], _on(g[1], -0.319), 0.072, CHROME)
-	screen_on("Lamps", _on(0.0, -0.252), Vector2(0.062, 0.018))
+	_cluster(CHROME)
 	for i in 3:
-		_dial(["Boost", "Clock", "Oil"][i], _on(0.320 + i * 0.104, -0.273), 0.041, CHROME)
-	place = _on(0.424, -0.350)
-	_frame(Vector2(0.222, 0.058), 0.005, CHROME)
-	box(Vector3(0, 0, 0.002), Vector3(0.218, 0.054, 0.022), "1a1614")
-	screen_on("Radio", place, Vector2(0.196, 0.054), 0.0138)
+		_dial(["Boost", "Clock", "Oil"][i], _on(0.328 + i * 0.092, -0.2790), 0.0290, CHROME, 0.8)
+	place = _on(0.420, -0.3440)
+	_frame(Vector2(0.186, 0.0495), 0.004, CHROME)
+	box(Vector3(0, 0, 0.002), Vector3(0.182, 0.0465, 0.022), "1a1614")
+	screen_on("Radio", place, Vector2(0.168, 0.0463), 0.0138)
 	# Links: Lüfter in Chrom, drei Zugknöpfe, Zündschloss mit Schlüssel
-	place = _on(-0.520, -0.308)
-	_vent(0.041, CHROME, CHROME)
+	place = _on(-0.535, -0.3220)
+	_vent(0.033, CHROME, CHROME)
 	for i in 3:
 		place = _on(-0.428 + i * 0.052, -0.296)
 		cylinder(Vector3(0, 0, 0.003), 0.019, 0.006, CHROME, Vector3(90, 0, 0), 14)
@@ -149,20 +147,20 @@ func _werk() -> void:
 		[0.12, -0.548, 0, -0.194, 0.064, -0.430, 0.5], [0.24, -0.560, -4, -0.192, 0.034, -0.415, 0.5], [0.56, -0.552, -9, -0.192, 0.030, -0.410, 0.5],
 		[0.70, -0.570, 0, -0.238, 0.022, -0.385, 0.5], [0.84, -0.572, 0, -0.222, 0.026, -0.385, 0.5], [1.08, -0.572, 0, -0.222, 0.026, -0.380, 0.5], [1.20, -0.570, -10, -0.242, 0.018, -0.372, 0.5]], {"fat": 0.7})
 	_dashboard({"top": FELT, "crest": "232429", "edge": "121317", "inside": "17181c", "trim": ORANGE, "pad": "232429", "knee": "3a3d46"})
-	_dial("Rpm", _on(-0.068, -0.320), 0.076, "3a3d46")
-	_dial("Speed", _on(0.085, -0.312), 0.060, "3a3d46")
-	screen_on("Lamps", _on(0.014, -0.246), Vector2(0.050, 0.0145))
+	_dial("Rpm", _on(-0.0720, -0.3130), 0.0665, "3a3d46")
+	_dial("Speed", _on(0.0800, -0.3130), 0.0600, "3a3d46")
+	screen_on("Lamps", _on(0.006, -0.2485), Vector2(0.050, 0.0145))
 	# Mitte: Wegmesser, Zusatzuhren, Bordfunk
 	place = _on(0.335, -0.262)
 	_plate(Vector2(0.176, 0.072), "3a3d46", "8d929c")
 	screen_on("Trip", place, Vector2(0.158, 0.057), 0.007)
 	for i in 2:
-		_dial(["Boost", "Oil"][i], _on(0.450 + i * 0.071, -0.262), 0.034, "3a3d46")
+		_dial(["Boost", "Oil"][i], _on(0.460 + i * 0.070, -0.2640), 0.0270, "3a3d46")
 	place = _on(0.386, -0.334)
 	box(Vector3(0, 0, 0.004), Vector3(0.300, 0.078, 0.020), "24262c")
 	screen_on("Radio", place.translated_local(Vector3(-0.030, 0, 0)), Vector2(0.226, 0.062), 0.0148)
 	for i in 2:
-		place = _on(0.386, -0.334).translated_local(Vector3(0.118, 0.018 - i * 0.036, 0.013))
+		place = _on(0.386, -0.334).translated_local(Vector3(0.118, 0.022 - i * 0.034, 0.013))
 		_knob(0.012, "8d929c", "15161a", -40.0 + i * 90.0)
 	# Links: Sicherungsautomaten in zwei Reihen, Beschriftung auf Klebeband
 	place = _on(-0.420, -0.306)
@@ -195,7 +193,7 @@ func _werk() -> void:
 	_cage(ORANGE, "17171b", "y", 0.022)
 	_mirror(Vector3(0.45, 0.175, -0.55), Vector2(0.25, 0.050), "101114")
 	_codriver(Vector3(0.80, -0.365, -0.43), Vector3(-38, -28, 0), ORANGE, "17181c")
-	rod(Vector3(0, -0.40, -0.64), Vector3(0, -0.355, -0.49), 0.038, "3a3d46", 12)
+	rod(Vector3(0, -0.40, -0.64), Vector3(0, -0.392, -0.49), 0.034, "3a3d46", 12)
 	add("Room")
 	_wheel({"rim": "26252a", "thick": 0.0185, "spokes": [[200.0, 0.030], [340.0, 0.030], [270.0, 0.032]], "spoke": "15161a", "mark": ORANGE, "hub": "3a3d46", "hub_r": 0.036, "pads": [[200.0, "e8291c"], [340.0, "5fd35a"]]})
 	_hands("17181c", ORANGE, "e4e9ed", {"knuckles": ORANGE, "stripe": ORANGE})

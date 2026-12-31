@@ -54,6 +54,12 @@ var boost: float = 0.0
 var damage := {"steering": 0.0, "engine": 0.0, "suspension": 0.0, "body": 0.0}
 ## true waehrend eines Zuendaussetzers (Motorschaden >= 0.5, fuer Sound/Fehlzuendungs-Effekte).
 var is_misfiring: bool = false
+var turn := 0.0                     ## Wetterwechsel (weather.gd): 0 = Untergrund wie am Start, 1 = ganz umgeschlagen
+var turn_to := {}                   ## Untergrund vorher -> nachher
+var _turned := {}                   ## gemischte Werte für _turned_step
+var _turned_step := -1
+var _base_surface := "gravel"       ## current_surface ohne Wetterwechsel
+var engine_dead := false            ## Totalschaden (Hardcore): Motor aus, das Auto rollt nur noch
 
 # Eingabe. Bei use_player_input = false koennen KI/Tests die input_*-Werte direkt setzen.
 ## Wenn false, werden die Input-Actions nicht gelesen; input_* werden von aussen gesetzt.
@@ -66,6 +72,7 @@ var input_throttle: float = 0.0
 var input_brake: float = 0.0
 ## Handbremse 0..1.
 var input_handbrake: float = 0.0
+var brake_limit := false            ## Fußbremse an der Haftgrenze, mehr geht auf diesem Boden nicht (triggers.gd)
 
 # ---------------------------------------------------------------------------
 # Tuning
@@ -510,6 +517,7 @@ func set_kit(k: Dictionary) -> void:
 	var v := Kit.values(_stock, k)
 	for p: String in v:
 		set(p, v[p])
+	_turned_step = -1
 	inertia = custom_inertia
 	center_of_mass = center_of_mass_offset
 	max_rpm = redline_rpm
@@ -836,6 +844,7 @@ func _physics_process(delta: float) -> void:
 		tc_keep -= tc_cut_max * inverse_lerp(tc_cut_from, 1.0, traction_control) * (1.0 - hb) \
 				* smoothstep(tc_cut_start_deg, tc_cut_full_deg, absf(beta_fwd_deg))
 		drift_power *= tc_keep
+	brake_limit = false
 	for w in _wheels:
 		if not w.grounded:
 			w.spinning = false
@@ -882,6 +891,7 @@ func _physics_process(delta: float) -> void:
 		var brake_max := fmax * lerpf(float(surf.get("brake", brake_grip_limit)), brake_grip_limit_steering, brake_steer)
 		if drive * vx < 0.0:
 			brake_max -= absf(drive) * brake_steer   # Motorbremse zaehlt mit
+		brake_limit = brake_limit or brake > maxf(brake_max, 0.0) and brake > 0.0
 		brake = clampf(brake, 0.0, maxf(brake_max, 0.0))
 		if not w.front and hb > 0.0:
 			brake += hb * handbrake_force * 0.5
@@ -1203,6 +1213,7 @@ func _emit_pending_collisions() -> void:
 # ---------------------------------------------------------------------------
 ## Repariert alles (Werte und Optik). Main ruft das beim Neustart der Etappe.
 func repair_all() -> void:
+	engine_dead = false
 	for k in damage:
 		damage[k] = 0.0
 	for i in 4:
@@ -1730,7 +1741,18 @@ func _read_player_input(delta: float) -> void:
 	input_handbrake = hb_raw
 
 
+## Totalschaden: Motor aus, dunkler Qualm
+func kill_engine() -> void:
+	engine_dead = true
+	damage["engine"] = 1.0
+	_update_damage_visuals()
+
+
 func _update_drivetrain(delta: float, fwd_speed: float, drive_input: float) -> float:
+	if engine_dead:
+		boost = 0.0
+		rpm = lerpf(rpm, 0.0, 1.0 - exp(-2.5 * delta))
+		return 0.0
 	var n_gears := gear_ratios.size()
 	if _reversing:
 		gear = -1
@@ -1827,7 +1849,7 @@ func _grip_curve(alpha_deg: float, peak_deg: float, tail: float) -> float:
 
 
 func _blend_surface(w: Wheel, old_surface: String, road: bool, moved: float) -> void:
-	var target: Dictionary = surfaces[w.surface]
+	var target := _surface_now(w.surface)
 	if not (road and w.on_road):
 		w.blend_from = {}
 	elif w.surface != old_surface:
@@ -1846,6 +1868,24 @@ func _blend_surface(w: Wheel, old_surface: String, road: bool, moved: float) -> 
 	for key: String in ["grip", "brake", "rolling", "drag", "peak_slip", "tail", "peak_slip_rear", "tail_rear", "power_slide"]:
 		mixed[key] = lerpf(_surface_value(w.blend_from, key), _surface_value(target, key), k)
 	w.params = mixed
+
+
+## Werte eines Untergrunds, beim Wetterwechsel zwischen vorher und nachher gemischt
+func _surface_now(s: String) -> Dictionary:
+	if turn <= 0.0 or not turn_to.has(s):
+		return surfaces[s]
+	if turn >= 1.0:
+		return surfaces[turn_to[s]]
+	var step := int(turn * 60.0)
+	if step != _turned_step:
+		_turned_step = step
+		_turned.clear()
+	if not _turned.has(s):
+		var mixed := {}
+		for key: String in ["grip", "brake", "rolling", "drag", "peak_slip", "tail", "peak_slip_rear", "tail_rear", "power_slide"]:
+			mixed[key] = lerpf(_surface_value(surfaces[s], key), _surface_value(surfaces[turn_to[s]], key), turn)
+		_turned[s] = mixed
+	return _turned[s]
 
 
 func _surface_value(s: Dictionary, key: String) -> float:
@@ -1872,7 +1912,7 @@ func _surface_grip() -> float:
 			blending = blending or not w.blend_from.is_empty()
 	if blending:
 		return sum / n
-	return float((surfaces[current_surface] as Dictionary).get("grip", 1.0))
+	return float(_surface_now(_base_surface).get("grip", 1.0))
 
 
 func _update_current_surface(counts: Dictionary) -> void:
@@ -1895,7 +1935,8 @@ func _update_current_surface(counts: Dictionary) -> void:
 			if w.front and w.grounded:
 				best = w.surface
 				break
-	current_surface = best
+	_base_surface = best
+	current_surface = turn_to.get(best, best) if turn > 0.5 else best
 
 
 func _update_wheel_visuals(delta: float) -> void:

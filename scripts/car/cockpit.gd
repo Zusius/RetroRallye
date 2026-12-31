@@ -10,10 +10,7 @@ const Dials := preload("res://scripts/ui/dials.gd")
 const Stages := preload("res://scripts/track/stages.gd")
 const Music := preload("res://scripts/audio/music.gd")
 
-## Autos mit eigenem Innenraum
-const ROOMS := {"wiesel": "res://scenes/car/cockpit_wiesel.scn", "dachs": "res://scenes/car/cockpit_dachs.scn", "luchs": "res://scenes/car/cockpit_luchs.scn",
-	"elch": "res://scenes/car/cockpit_elch.scn", "kranich": "res://scenes/car/cockpit_kranich.scn", "d36": "res://scenes/car/cockpit_d36.scn",
-	"falke": "res://scenes/car/cockpit_falke.scn", "skorpion": "res://scenes/car/cockpit_skorpion.scn"}
+const Look := preload("res://scripts/car/car_look.gd")
 const LAYER := 2
 const OUTSIDE := 4                 ## Ebene für Dach und Scheiben des Autos, solange man drin sitzt
 const HAND_TURN := deg_to_rad(46.0)   ## so weit gehen die Hände mit, danach rutscht der Kranz durch
@@ -24,9 +21,10 @@ const MIRROR_SIZE := Vector2i(96, 26)
 const MIRROR_EVERY := 3            ## der Spiegel zeichnet nur jedes dritte Bild neu
 const GLASS := Vector2i(320, 92)
 ## Innenlicht je Wetter: So stark leuchten die Farben von selbst, damit der Schatten nicht absäuft
-const FILL := {"nacht": 0.03, "sternnacht": 0.03, "hafennacht": 0.05, "polar": 0.06, "nachtsturm": 0.10, "sturm": 0.30, "nebel": 0.34, "sandsturm": 0.34, "regen": 0.34}
+const FILL := {"nacht": 0.03, "sternnacht": 0.03, "hafennacht": 0.05, "polar": 0.06, "nachtsturm": 0.10, "sturm": 0.30, "nebel": 0.34, "sandsturm": 0.34, "regen": 0.34, "gewitter": 0.37, "einbruch": 0.37}
 const FILL_DAY := 0.42
-const WET := {"regen": Color(0.78, 0.86, 0.95, 0.55), "nacht": Color(0.78, 0.86, 0.95, 0.45), "sturm": Color(0.96, 0.97, 1.0, 0.85), "wehen": Color(0.96, 0.97, 1.0, 0.8)}
+const WET := {"regen": Color(0.78, 0.86, 0.95, 0.55), "nacht": Color(0.78, 0.86, 0.95, 0.45), "sturm": Color(0.96, 0.97, 1.0, 0.85), "wehen": Color(0.96, 0.97, 1.0, 0.8),
+	"gewitter": Color(0.78, 0.86, 0.95, 0.55), "einbruch": Color(0.96, 0.97, 1.0, 0.8)}
 const WIPE_TIME := 1.1             ## einmal hin und zurück (s)
 const WIPE_REST := 1.6             ## bei Regen danach Pause (s), im Schneetreiben nicht
 const WIPE := [deg_to_rad(4.0), deg_to_rad(112.0)]
@@ -90,13 +88,13 @@ var _track: Node
 
 
 static func has_room(model: String) -> bool:
-	return ROOMS.has(model)
+	return Look.ROOMS.has(model)
 
 
 func setup(car: RigidBody3D, model: String, look: Dictionary) -> void:
 	_car = car
 	name = "Cockpit"
-	_model = (load(ROOMS[model]) as PackedScene).instantiate()
+	_model = (load("res://scenes/car/cockpit_%s.scn" % Look.room_of(model, look)) as PackedScene).instantiate()
 	add_child(_model)
 	room = _model.get_meta("room")
 	position = room.eye
@@ -241,8 +239,8 @@ func _physics_process(delta: float) -> void:
 	acc = acc.limit_length(25.0)
 	_swing_v += (Vector2(-acc.z, acc.x) * 1.6 - _swing * 70.0 - _swing_v * 3.0) * delta
 	_swing = (_swing + _swing_v * delta).limit_length(0.9)
-	if WET.has(Stages.condition):
-		_wipe_t = fmod(_wipe_t + delta, WIPE_TIME + (WIPE_REST if Stages.condition in ["regen", "nacht"] else 0.0))
+	if WET.has(Stages.condition) and (_rain() > 0.1 or _wipe_t > 0.0 and _wipe_t < WIPE_TIME):
+		_wipe_t = fmod(_wipe_t + delta, WIPE_TIME + (WIPE_REST if Stages.condition in ["regen", "nacht", "gewitter"] else 0.0))
 	_pose()
 
 
@@ -270,6 +268,11 @@ func _pose() -> void:
 		for w: String in ["WiperL", "WiperR"]:
 			var n := _model.get_node(w) as Node3D
 			n.basis = (_model.get_node("Glass") as Node3D).basis * Basis(Vector3.BACK, _wiper_angle())
+
+
+## 0..1 wie stark es gerade regnet oder schneit; beim Wetterwechsel erst nach und nach
+func _rain() -> float:
+	return _car.turn if Stages.CHANGE.has(Stages.condition) else 1.0
 
 
 func _wiper_angle() -> float:
@@ -317,7 +320,7 @@ func _update_fill(delta: float) -> void:
 func _update_glass(delta: float) -> void:
 	if _glass == null:
 		return
-	var wet := WET.has(Stages.condition)
+	var wet := WET.has(Stages.condition) and (_rain() > 0.02 or not _drops.is_empty())
 	var cracked: bool = float(_car.damage.body) >= 0.5
 	var pane := _model.get_node("Glass") as MeshInstance3D
 	pane.visible = wet or cracked
@@ -326,7 +329,7 @@ func _update_glass(delta: float) -> void:
 		return
 	var dry: bool = is_instance_valid(_track) and _track.def.has("alps") and _track.roofed(_track.nearest(_car.global_position.x, _car.global_position.z).along)
 	if not dry:
-		var rate := 70.0 + _speed * 0.8
+		var rate := (70.0 + _speed * 0.8) * _rain()
 		for i in int(rate * delta) + int(randf() < fmod(rate * delta, 1.0)):
 			_drops.append(Vector3(randf() * GLASS.x, randf() * GLASS.y, 1 + randi() % 2))
 	# Wischer räumen ihre Bahn frei
@@ -723,7 +726,7 @@ func _equalizer(p: PixelCanvas) -> void:
 func _computer(p: PixelCanvas) -> void:
 	var o := Vector2i(SLOTS.Obc.position)
 	const COLD := {"winter": -6, "sturm": -11, "wehen": -9, "polar": -17, "sommer": 24, "regen": 12, "nebel": 7, "nacht": 9, "sternnacht": 4, "hafennacht": 15, "kirschabend": 17, "sandsturm": 38, "nachtsturm": 16,
-		"klar": -8, "abend": -12, "hitze": 44, "abendrot": 31}
+		"klar": -8, "abend": -12, "hitze": 44, "abendrot": 31, "gewitter": 19, "einbruch": 0}
 	p.box(o.x, o.y, 62, 12, Color("1c0d04"))
 	var now := Time.get_time_dict_from_system()
 	p.text("%02d:%02d" % [now.hour, now.minute], o.x + 2, o.y + 3, 1, _ink("mark"))

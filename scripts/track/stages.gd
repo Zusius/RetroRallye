@@ -31,8 +31,15 @@ const ORDER := ["forstweg", "talrunde", "moorpfad", "seestrasse", "passstrasse",
 ## Zustände: Winter wie gebaut, Sommer = trockener Asphalt statt Schnee, Regen = alles nass.
 ## Der Verlauf ist immer gleich; jeder Zustand hat eigene Bestenliste und Ghosts.
 ## Schwer: Nebel = kaum Sicht, Straße feucht; Sturm = Winter mit Böen, Verwehungen und wenig Sicht.
-const CONDITIONS := ["winter", "sommer", "regen", "nebel", "sturm"]
-const HARD := ["nebel", "sturm"]
+## Mit Wechsel unterwegs (CHANGE): "gewitter" = erst trocken, dann Regen; "einbruch" = erst trocken, dann Schneetreiben.
+const CONDITIONS := ["winter", "sommer", "regen", "nebel", "sturm", "gewitter", "einbruch"]
+const HARD := ["nebel", "sturm", "einbruch"]
+## Wetterwechsel: Himmel vorher und nachher, und was aus jedem Untergrund wird. Wo er kommt, steht in track_builder.gd
+## (change_at); es ist immer dieselbe Stelle, sonst wären die Zeiten nicht vergleichbar.
+const CHANGE := {
+	"gewitter": {"from": "sommer", "to": "regen", "ground": {"asphalt": "asphalt_wet", "gravel": "gravel_wet", "mud": "mud_wet"}},
+	"einbruch": {"from": "wind", "to": "wehen", "ground": {"asphalt": "snow", "gravel": "gravel_snow", "mud": "mud_snow"}},
+}
 ## Nur in der Karriere: "wind" = trocken mit Seitenböen, "nacht" = Regen im Dunkeln
 const WET := ["regen", "nebel", "nacht"]
 ## Im Norden: "klar" = Sonne auf Schnee, "abend" = tiefe Sonne, "polar" = Nacht mit Polarlicht, "wehen" = Schneetreiben mit Böen
@@ -43,11 +50,13 @@ const DESERT := ["hitze", "abendrot", "sternnacht", "sandsturm", "nachtsturm"]
 
 ## So heißt das Wetter in den Menüs, wenn die Kennung nicht reicht
 const WORDS := {"polar": "POLARLICHT", "wehen": "SCHNEETREIBEN", "abendrot": "ABENDSONNE", "abend": "ABENDSONNE", "klar": "SONNE",
-	"sternnacht": "STERNENNACHT", "nachtsturm": "NACHT UND STURM"}
+	"sternnacht": "STERNENNACHT", "nachtsturm": "NACHT UND STURM", "einbruch": "SCHNEEFRONT"}
 
 const Daily := preload("res://scripts/track/daily.gd")
 const CareerStages := preload("res://scripts/track/career_stages.gd")
 const DriftTracks := preload("res://scripts/track/drift_tracks.gd")
+
+const RANDOM := "zufall_"            ## Kennung der gewürfelten Strecken, siehe random_rally.gd
 
 static var current := "forstweg"
 static var condition := "winter"
@@ -88,6 +97,8 @@ static func run_title(run: String) -> String:
 static func get_def(id: String) -> Dictionary:
 	if Daily.is_daily(id):
 		return Daily.data(id)
+	if id.begins_with(RANDOM):
+		return _add_service(Daily.data(id)) if with_service else Daily.data(id)
 	if DriftTracks.has(id):
 		return DriftTracks.data(id)
 	var def: Dictionary = CareerStages.data(id) if CareerStages.has(id) else DATA[id]
@@ -111,7 +122,7 @@ static func _add_service(base: Dictionary) -> Dictionary:
 
 
 static func title(id: String) -> String:
-	if Daily.is_daily(id):
+	if Daily.is_daily(id) or id.begins_with(RANDOM):
 		return Daily.data(id).title
 	if CareerStages.has(id):
 		return CareerStages.LIST[id].title

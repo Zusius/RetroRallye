@@ -99,7 +99,7 @@ static func _make(id: String) -> Dictionary:
 		else:
 			g.forest()
 		var tr := _trace(g)
-		if _check(g, tr) != "":
+		if (_check(g, tr) if is_daily(id) else _check(g, tr, MIN_LENGTH, MAX_LENGTH, 270.0)) != "":   # Zufalls-Rallye: hinter dem Ziel ist Platz fürs Teamzelt
 			continue
 		var def := _dress(r, g, tr)
 		def["seed"] = int(id.get_slice("_", 1)) % 1000000 + 17

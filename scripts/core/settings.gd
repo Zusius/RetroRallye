@@ -15,6 +15,8 @@ const VOLUMES := {
 }
 
 const Controls := preload("res://scripts/core/controls.gd")
+const Triggers := preload("res://scripts/core/triggers.gd")
+const TRIGGER_NAMES := ["AUS", "LEICHT", "MITTEL", "STARK"]   ## Widerstand der PS5-Trigger
 ## Wie der Beifahrer ansagt, siehe Codriver.MODES
 const CODRIVER_MODES := ["both", "babble", "symbols", "off"]
 const CODRIVER_NAMES := ["BEIDES", "NUR STIMME", "NUR SYMBOLE", "AUS"]
@@ -79,6 +81,8 @@ func _init() -> void:
 	var how := str(cf.get_value("codriver", "mode", "both"))
 	codriver = how if how in CODRIVER_MODES else "both"
 	Controls.load_from(cf)
+	var pull: Variant = cf.get_value("controller", "triggers", Triggers.level)
+	Triggers.level = clampi(int(pull), 0, TRIGGER_NAMES.size() - 1) if (pull is int or pull is float) else Triggers.level
 	for key: String in ASSISTS:
 		var raw: Variant = cf.get_value("assists", key, ASSIST_BASE)
 		assists[key] = clampi(int(raw), 0, ASSIST_NAMES.size() - 1) if (raw is int or raw is float) else ASSIST_BASE
@@ -114,6 +118,7 @@ func save() -> void:
 	cf.set_value("video", "view", view)
 	cf.set_value("codriver", "mode", codriver)
 	Controls.save_to(cf)
+	cf.set_value("controller", "triggers", Triggers.level)
 	for key: String in music:
 		cf.set_value("music", key, music[key])
 	for key: String in video:

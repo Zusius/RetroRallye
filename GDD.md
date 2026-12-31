@@ -86,7 +86,7 @@ Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
 - **PS5-Controller (DualSense)** wird voll unterstützt (Referenz-Controller):
   - *Vibration:* feines Rauschen je Untergrund und Tempo, Drift, stotternder Drehzahlbegrenzer, harte Stöße bei Treffern
   - *Lightbar:* zeigt die Drehzahl (Orange → Gelb → Rot), blinkt weiß als Schaltblitz
-  - *Adaptive Trigger* (z. B. Widerstand im Gaspedal, Rattern beim Blockieren der Bremse): von Godot 4.8 nicht unterstützt, kommt später über eine eigene Erweiterung (siehe Roadmap)
+  - *Adaptive Trigger (gebaut):* Gas mit leichtem, gleichmäßigem Widerstand, die Bremse wird nach hinten schwerer und pulsiert an der Haftgrenze wie bei ABS. Bei Totalschaden wird das Gas locker. Vier Stufen unter Optionen, Steuerung (Grundeinstellung: leicht), dort lässt es sich gleich ausprobieren. Godot kann das nicht selbst, deshalb hilft ein kleines Programm
   - *Gyrosensor/Touchpad:* vorhanden, im Moment ungenutzt
 - **Tastatur:** Lenkeingaben laufen weich an und aus, damit kontrolliertes Driften möglich bleibt.
 - **Tastenbelegung frei änderbar (gebaut):** Optionen, Steuerung. Je Aktion eine Taste und ein Knopf; ist etwas schon vergeben, tauschen die beiden Aktionen. Die Knöpfe heißen wie auf dem angeschlossenen Controller (PlayStation oder Xbox)
@@ -104,7 +104,7 @@ Treffer (Bäume, Felsen, Zäune, Überschläge) beschädigen das Auto. Der Schad
 | Karosserie | rein optisch | Pixel-Dellen, gesprungene Scheibe, fehlender Scheinwerfer |
 
 - **Kein Totalschaden** im Standardspiel: Man kann immer ins Ziel humpeln.
-- **Optional später:** Hardcore-Modus mit Totalschaden und Ausfall.
+- **Hardcore (gebaut, nur Rallye):** Ist Motor, Lenkung oder Federung ganz kaputt, bleibt das Auto liegen und die Rallye ist vorbei (siehe 5.2).
 - **Bäume und Masten:** Nach einem Treffer rutscht man mit Gas daran vorbei; beim Rangieren an derselben Stelle gibt es keinen neuen Schaden.
 - **Fahnentore (gebaut):** An den engsten Kehren stehen zwei hohe Fahnen, mindestens zwei Tore je Strecke, auch im Daily. Wer innen abkürzt, landet mit 5 s Strafe wieder vor dem Tor. Außen vorbeirutschen ist erlaubt. Mehr Tore gibt es nur, wo sich quer durchs Gelände mehr als 60 m sparen ließen
 - **Zurücksetzen:** Wer feststeckt, wird auf die Strecke gesetzt und bekommt eine Zeitstrafe (Vorschlag: 5 s).
@@ -131,7 +131,7 @@ Einstellbar in den Optionen unter Beifahrer (gebaut):
   - **Skarvik 770 T:** Familienkombi mit Käfig. Schiefergraues Brett mit grünen Nähten, große Drehregler, Thermoskanne, Schneebürste, Kinderzeichnung auf der Klappe, Elch mit Wackelkopf
   - **Kazami GT28:** Straßentuner der Neunziger. Schwarz und Lila mit pinkem Käfig, Zusatzuhren im Schwung, Ladedruck an der Säule, Schaltlampen, Turbotimer, tanzende Balken zur Musik, Papierkranich am Spiegel
   - **Zagora T5:** Dakar. Navi mit der Strecke, Roadbook, Kompass, Wegmesser, Sand auf dem Brett. In der freien Fahrt zeigen Navi und Roadbook die nächsten Wegpunkte
-  - Nicht gewählte Entwürfe (`<auto>_vergleich.png`) bleiben im Baukasten und könnten später in der Garage wählbar werden
+  - **Innenraum wählbar (gebaut):** Aus den übrigen Entwürfen sind 13 weitere Innenräume geworden, je Auto ein bis drei. In der Garage beim Aussehen, mit Vorschaubild, je 600 (der eigene kostet nichts). Der gewählte Raum gilt auch in Zeitjagd und Rallye
   - **Lebendig:** Lenkrad und Hände gehen mit, die rechte Hand schaltet und zieht die Handbremse. Drehzahl, Gang, Tempo und Ladedruck stehen auf den Uhren im Auto, dafür verschwinden sie aus dem HUD. Der Rückspiegel ist echt, das Radio zeigt Playlist und Lied, der Beifahrer hat die nächsten Ansagen auf dem Block. Bei Regen und Schnee sammeln sich Tropfen, und die Wischer laufen; bei starkem Schaden reißt die Scheibe
   - Der in der Garage gewählte Tacho färbt auch die Uhren im Auto
   - Der Kopf federt leicht mit, gleicht Nicken und Wanken etwas aus und schaut im Drift dorthin, wo es hingeht
@@ -172,7 +172,8 @@ Einstellbar in den Optionen unter Beifahrer (gebaut):
 - **Zwischenstand** nach jeder Etappe (vor einem Service erst nach der Reparatur): Etappenzeiten, Gesamtzeit, Abstand zur eigenen besten Rallye
 - **Speichern:** Zwischen den Etappen kann man aufhören und später weiterfahren. Wer mitten in einer Etappe abbricht, hat aufgegeben
 - Eigene Bestenliste mit der Gesamtzeit; Zeitjagd-Zeiten und Ghosts bleiben unberührt, in der Rallye fährt kein Ghost mit
-- Idee für später: zufällig gemischte Rallye, passt zum Daily
+- **Zufalls-Rallye (gebaut):** Aus einer Nummer von 1 bis 9999 entstehen sechs Etappen, abwechselnd eine frisch erzeugte Strecke und eine aus drei verschiedenen Regionen der Karriere, jede mit eigenem Wetter. Dieselbe Nummer ergibt überall dieselbe Rallye, man kann sie also weitersagen. Statt einer Bestenliste fahren die elf Gegner der Karriere mit, nach jeder Etappe steht der Platz auf der Tafel
+- **Hardcore (gebaut):** Regeln für beide Arten. Treffer machen 30 % mehr Schaden, Zurücksetzen kostet 10 statt 5 Sekunden, und Totalschaden beendet die Rallye. Die feste Rallye hat dafür eine eigene Bestenliste
 
 ### 5.3 Daily (gebaut)
 
@@ -335,7 +336,8 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
   - **Licht** (gebaut): Bei Regen, Nebel und Sturm ist es düster, das Auto fährt mit Scheinwerfern. Aus jeder Lampe kommt ein eigener weicher Strahl, im Nebel deutlicher als in klarer Nacht. Kaputte Zusatzlampen kosten Licht
   - **Nebel** (gebaut): nach knapp 60 m ist alles weg, Straße feucht wie im Regen. Der Beifahrer zeigt die Kurven früher an
   - **Sturm** (gebaut): Schneetreiben, nach gut 65 m ist alles weg, alles zugeschneit, weniger Grip als im Winter. Böen drücken das Auto spürbar zur Seite, auf der Passhöhe am stärksten. Verwehungen ragen von einer Seite in die Fahrbahn, daneben bleibt eine freie Spur. Böen und Verwehungen liegen immer an denselben Stellen, damit Zeiten vergleichbar sind
-  - **Weitere Ideen:** Gewitter mit Starkregen und tiefen Pfützen (Aquaplaning), Glatteis mit einzelnen spiegelnden Eisplatten, Tauwetter mit Schneematsch, Nacht mit Zusatzscheinwerfern
+  - **Wetterwechsel (gebaut):** *Gewitter* beginnt im Sonnenschein, dann zieht es zu, blitzt und schüttet; die Straße wird nass. *Schneefront* (schwer) beginnt trocken, dann treibt Schnee und deckt alles zu. Umgeschlagen wird auf gut 400 m, immer an derselben Stelle der Strecke, damit Zeiten vergleichbar sind. Grip, Boden, Himmel, Scheinwerfer und Wischer gehen gemeinsam mit. Gibt es auf den Klassikern der Zeitjagd und in der Zufalls-Rallye, nicht im Daily
+  - **Weitere Ideen:** tiefe Pfützen (Aquaplaning), Glatteis mit einzelnen spiegelnden Eisplatten, Tauwetter mit Schneematsch, Nacht mit Zusatzscheinwerfern
   - Regeln: eigene Bestenliste je Zustand, im Menü als „schwer“ gekennzeichnet, im Daily seltener als die normalen Zustände. Die Sicht darf nie so schlecht sein, dass man ohne Beifahrer-Symbole raten muss
 - **Auslauf hinter dem Ziel:** Ein riesiger weicher Heuballen fängt das Auto auf. Er staucht sich, rutscht mit und verursacht keinen Schaden
 - **Wasser** platscht beim Durchfahren und macht die Reifen kurz nass (weniger Grip, trocknet auf rund 45 m)
@@ -418,7 +420,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Hauptmenü: Spielen · Bestenliste · Optionen · Beenden. Schwarze Fläche mit Rallye-Streifen in Rot, Gelb und Weiß, daneben steht das Auto auf der Strecke
 - **Spielen** ist ein eigener Bildschirm mit den Modi Karriere, Zeitjagd, Rallye, Daily und Drift, je mit einer Zeile dazu. Beim Wechsel schwenkt die Kamera um das Auto: vorn im Hauptmenü, schräg von hinten bei Spielen, von der Seite bei der Zeitjagd. Wunsch: Das Menü soll nicht gequetscht sein
 - Zeitjagd: erst die Kategorie, dann Strecke und Wetter, mit Länge und eigener Bestzeit. L1/R1 oder Q/E wechselt die Kategorie
-- Rallye: Übersicht der sechs Etappen, Starten oder Weiterfahren; danach Zwischenstand als Tafel; Service als Liste neben dem Auto im Teamzelt
+- Rallye: Art (klassisch oder Zufall mit Nummer), Regeln (normal oder Hardcore), Übersicht der sechs Etappen, Starten oder Weiterfahren; danach Zwischenstand als Tafel; Service als Liste neben dem Auto im Teamzelt
 - Daily: Datum, Name, Länge und Wetter der Tagesstrecke, erster Versuch und Bestzeit
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
 - Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, für Mitmacher auch online. Reiter oben für jede Kategorie, Rallye, Daily und Drift (L1/R1 oder Q/E)
@@ -438,10 +440,9 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 | Physik | Eigenes, vereinfachtes Fahrzeugmodell auf Basis von Godot-Physik |
 | Speicherung | Lokale JSON-Dateien (Bestzeiten, Ghosts, Einstellungen) |
 
-**Installer und Updates (für das fertige Spiel, bis dahin bleibt es bei der ZIP)**
-- Installer für Windows (Vorschlag: Inno Setup): eigenes Icon, Eintrag im Startmenü, auf Wunsch auf dem Desktop, sauberes Deinstallieren. Installiert nur für den eigenen Nutzer und braucht so keine Administratorrechte
-- **Hinweis auf neue Versionen (gebaut):** Das Spiel fragt beim Start einmal bei GitHub nach der neuesten Version. Gibt es eine, steht im Hauptmenü grün „Neue Version“, und ein Druck öffnet die Seite zum Herunterladen im Browser
-- Später mit dem Installer: Ein Druck lädt ihn, prüft die Datei und startet das Spiel neu. Nie ungefragt und nie während einer Fahrt
+**Installer und Updates (gebaut)**
+- Installer für Windows mit Inno Setup: `GroupP-Setup.exe`, eigenes Icon und Bild, Eintrag im Startmenü, auf Wunsch auf dem Desktop. Installiert nur für den eigenen Nutzer und braucht so keine Administratorrechte. Beim Deinstallieren bleiben Zeiten und Karriere, außer man löscht sie ausdrücklich mit. Gebaut mit `tools/installer/build.py`. Die ZIP gibt es zusätzlich, Linux bleibt beim Archiv
+- **Neue Versionen:** Das Spiel fragt beim Start einmal bei GitHub nach der neuesten. Gibt es eine, steht im Hauptmenü grün „Neue Version“. Ein Druck auf Installieren lädt das Setup, prüft die Datei und startet es; das Spiel geht kurz zu und kommt von selbst wieder. Nie ungefragt und nie während einer Fahrt. Wer aus der ZIP spielt, bekommt das normale Setup, unter Linux öffnet sich die Seite zum Herunterladen
 - **Icon (gebaut):** Entwurf A, ein weißes P auf Schwarz mit den Rallye-Streifen aus dem Menü. Alle Entwürfe: `docs/bilder/icon/entwuerfe.png`, gezeichnet von `tools/entwuerfe/icon.gd`
 - Zeiten, Einstellungen und Anmeldung liegen außerhalb des Spielordners und bleiben erhalten
 - Offen: ob sich eine Signatur lohnt, damit Windows nicht mehr warnt (kostet Geld)
@@ -454,7 +455,9 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 4. **Online:** Bestenliste auf dem VPS (läuft) und Ghosts anderer Spieler (gebaut)
 5. **Daily:** täglich erzeugte Etappe mit zufälligem Zustand (Abschnitt 5.3, lokal gebaut)
 6. **Karriere:** vier Bauschritte, siehe Abschnitt 5.4
-7. **Optional:** Adaptive Trigger für den DualSense (Godot-Erweiterung), Hardcore-Modus mit Totalschaden, weitere Schauplätze, Nachtetappen, Wetterwechsel während der Fahrt
+7. **Extras (gebaut):** adaptive Trigger, Hardcore, Zufalls-Rallye, wählbare Innenräume, Wetterwechsel während der Fahrt
+8. **Version 1.0:** erste Vollversion nach zehn Testversionen, mit allem, was oben als gebaut markiert ist
+9. **Optional:** weitere Schauplätze, Aquaplaning und Glatteis
 
 ## 13. Offene Fragen
 

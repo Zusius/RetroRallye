@@ -32,9 +32,11 @@ const Press := preload("res://scripts/core/press.gd")
 const ServiceShow := preload("res://scripts/track/service_show.gd")
 const Music := preload("res://scripts/audio/music.gd")
 const Drift := preload("res://scripts/core/drift.gd")
+const RandomRally := preload("res://scripts/core/random_rally.gd")
 const TimeTrial := preload("res://scripts/core/time_trial.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
+const WRECK_VIEW := 4.5            ## Hardcore: so lange sieht man das kaputte Auto, dann ist die Rallye vorbei
 const SEA_TIME := 0.9              ## so lange schwimmt das Auto, bevor es zurückgesetzt wird (s)
 ## Nach der Probefahrt etwas länger, damit man noch einen Neustart halten kann
 const TEST_FINISH_VIEW := 5.0
@@ -118,8 +120,10 @@ func _ready() -> void:
 		add_child(_drift)
 		_car().damage_enabled = false
 		_car().add_child(preload("res://scripts/car/tire_fx.gd").new())
-	if _car() and not _stage_kit().is_empty():
-		_car().set_kit(_stage_kit())
+	if _car():
+		_car().damage_changed.connect(_on_damage)
+		if not _stage_kit().is_empty():
+			_car().set_kit(_stage_kit())
 	checkpoints = Checkpoints.new()
 	checkpoints.name = "Checkpoints"
 	checkpoints.missed.connect(_on_gate_missed)
@@ -171,6 +175,8 @@ func _process(delta: float) -> void:
 			else:
 				_show_standing()
 			return
+	if Rally.wrecked:   # Totalschaden: nichts mehr zu machen
+		return
 	if Input.is_action_just_pressed("pause") and not _block_reset:
 		_open_pause()
 		return
@@ -286,7 +292,7 @@ func reset_to_track() -> void:
 	if _drift:   # hier kostet es keine Zeit, nur den laufenden Drift
 		_drift.lose("ZURÜCKGESETZT")
 	elif timer_state == StageTimer.State.RUNNING and timer.has_method("add_penalty"):
-		timer.add_penalty(reset_penalty_sec)
+		timer.add_penalty(Rally.HARD_RESET if Rally.is_hard() else reset_penalty_sec)
 	_sample_accum = 0.0
 
 
@@ -333,6 +339,7 @@ func open_main_menu() -> void:
 		else:
 			Rally.clear()
 	Rally.driving = false
+	Rally.wrecked = false
 	Rally.testing = false
 	Career.test = {}
 	_rally_view = -1.0
@@ -350,7 +357,7 @@ func open_main_menu() -> void:
 				old.append(id)
 		ghosts.leaderboard.drop_ghosts(old)
 		Rally.use_normal()
-		Rally.best = ghosts.leaderboard.best_entry(Rally.RUN)
+		Rally.best = ghosts.leaderboard.best_entry(Rally.run_id())
 		_menu.board_stage = Stages.current if _drift else Stages.run_id(Stages.current, Stages.condition)
 	Online.of(get_tree()).flush()
 	_menu_t = 0.0
@@ -378,8 +385,9 @@ func start_stage() -> void:
 		return
 	_menu.close()
 	get_tree().paused = false
-	if not Rally.driving:   # im Menü stand vielleicht ein anderes Auto da
+	if not Rally.career or not Rally.driving:   # im Menü stand vielleicht ein anderes Auto da
 		_car().set_kit(_stage_kit())
+	_car().damage_scale = Rally.HARD_DAMAGE if Rally.is_hard() else 1.0
 	_set_driving(true)
 	get_tree().call_group("chase_camera", "make_current")
 	restart_stage()
@@ -396,8 +404,16 @@ func _stage_kit() -> Dictionary:
 	if Rally.testing:
 		return Career.test_kit()
 	if Rally.driving:
-		return Career.event_kit() if Rally.career else {}
-	return TimeTrial.kit(Stages.current, Stages.condition)
+		if Rally.career:
+			return Career.event_kit()
+		return _own_room(TimeTrial.kit(Stages.current, Stages.condition) if Rally.random else {})
+	return _own_room(TimeTrial.kit(Stages.current, Stages.condition))
+
+
+## Der Innenraum aus der eigenen Garage gilt auch außerhalb der Karriere
+static func _own_room(k: Dictionary) -> Dictionary:
+	var room := Career.saved_room("falke")
+	return k if room == "serie" else {"car": "falke", "tires": k.get("tires", ""), "look": {"room": room}}
 
 
 func _on_stage_chosen(id: String, condition: String) -> void:
@@ -451,7 +467,7 @@ func _on_rally_leg() -> void:
 		return
 	Rally.leg = Rally.legs.size()
 	_load_stage(Rally.leg_id(), Rally.leg_condition(),
-		"ETAPPE %d/%d  %s" % [Rally.leg + 1, Rally.plan.size(), Rally.leg_condition().to_upper()], Rally.service_after(Rally.leg))
+		"ETAPPE %d/%d  %s" % [Rally.leg + 1, Rally.plan.size(), Stages.weather_word(Rally.leg_condition())], Rally.service_after(Rally.leg))
 
 
 ## Probefahrt vor der Rallye. Danach geht es zurück zur Reifenwahl.
@@ -501,6 +517,10 @@ func _on_run_finished() -> void:
 	var car := _car()
 	Rally.finish_stage(roundi(timer.elapsed_seconds() * 1000.0), roundi(timer.penalty_seconds() * 1000.0),
 		car.get_damage_state(), car.assists_used != Vector2.ZERO)
+	if Rally.random and not Rally.career:
+		var n := Rally.legs.size() - 1
+		Rally.field.append(RandomRally.times(Rally.number, n, Rally.plan[n][0], Rally.plan[n][1], _track()))
+		Rally.save()
 	_menu.rally_place = -1
 	if Rally.career:
 		Career.note_damage()
@@ -510,14 +530,30 @@ func _on_run_finished() -> void:
 			Career.settle()
 	elif Rally.finished():
 		var ghosts := get_node_or_null("GhostSystem")
-		if ghosts:
+		if ghosts and not Rally.random:
 			var entry := Rally.entry(ghosts.player_name)
-			_menu.rally_place = ghosts.leaderboard.add_entry(Rally.RUN, entry)
-			Online.of(get_tree()).submit(Rally.RUN, entry)
+			_menu.rally_place = ghosts.leaderboard.add_entry(Rally.run_id(), entry)
+			Online.of(get_tree()).submit(Rally.run_id(), entry)
 		Rally.active = false
 		DirAccess.remove_absolute(Rally.path)
 	if not Rally.service_due:   # sonst erst ins Zelt, der Zwischenstand kommt nach der Reparatur
 		_rally_view = RALLY_FINISH_VIEW
+
+
+## Hardcore: Ist ein wichtiges Teil ganz kaputt, bleibt das Auto liegen und die Rallye ist vorbei
+func _on_damage(damage: Dictionary) -> void:
+	if not Rally.is_hard() or Rally.wrecked or not Rally.on_stage or _in_main_menu or not Rally.is_wreck(damage):
+		return
+	Rally.wreck()
+	Rally.driving = true   # bis das Ergebnis kommt, sonst zählte der Lauf als Zeitjagd
+	var car := _car()
+	car.kill_engine()
+	car.use_player_input = false
+	car.input_throttle = 0.0
+	car.input_brake = 0.0
+	car.input_handbrake = 0.0
+	_cancel_hold()
+	_rally_view = WRECK_VIEW
 
 
 func _service_park() -> Node3D:

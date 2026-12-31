@@ -174,22 +174,22 @@ func _expedition() -> void:
 		[0.70, -0.572, 0, -0.224, 0.012, -0.400, 0.5], [1.18, -0.566, -8, -0.224, 0.012, -0.390, 0.5]], {"fat": 0.7, "y": 0.012})
 	_dashboard({"top": "424b2f", "crest": "5f6946", "edge": DARK, "inside": OLIVE, "trim": DARK, "pad": "363d25", "knee": "2f3521"})
 	for g: Array in [["Rpm", -0.075], ["Speed", 0.075]]:
-		_dial(g[0], _on(g[1], -0.311), 0.070, "2a2e1e")
-	screen_on("Lamps", _on(0.0, -0.247), Vector2(0.062, 0.018))
+		_dial(g[0], _on(g[1] * 1.02, -0.3070), 0.0650, "2a2e1e", 0.8)
+	screen_on("Lamps", _on(0.0, -0.2440), Vector2(0.050, 0.0143))
 	# Mitte: Höhenmesser, Ladedruck, Öl; darüber der Kompass auf dem Brett
 	for i in 3:
-		_dial(["Alt", "Boost", "Oil"][i], _on([0.310, 0.408, 0.497][i], -0.260), [0.043, 0.038, 0.038][i], "2a2e1e")
-	place = _on(0.402, -0.328)
+		_dial(["Alt", "Boost", "Oil"][i], _on([0.318, 0.404, 0.484][i], -0.2715), [0.0320, 0.0300, 0.0300][i], "2a2e1e", 0.8)
+	place = _on(0.402, -0.3340)
 	box(Vector3(0, 0, 0.006), Vector3(0.250, 0.064, 0.024), "23261c")
-	_frame(Vector2(0.250, 0.064), 0.004, STEEL)
-	screen_on("Radio", place, Vector2(0.216, 0.0595), 0.0188)
+	_frame(Vector2(0.196, 0.0500), 0.004, STEEL)
+	screen_on("Radio", place, Vector2(0.172, 0.0474), 0.0188)
 	place = Transform3D(Basis.looking_at(Vector3(0.400, -0.180, -0.605).normalized()), Vector3(0.400, -0.180, -0.605))
 	cylinder(Vector3(0, -0.016, -0.014), 0.032, 0.012, "15161a", Vector3.ZERO, 14)
 	cylinder(Vector3(0, 0, -0.014), 0.026, 0.100, "23261c", Vector3(0, 0, 90), 14)
 	screen_on("Compass", place, Vector2(0.090, 0.0195), 0.0145)
 	# Links: Drehschalter, Kippschalter, Handlampe in Klammern
 	for i in 3:
-		place = _on(-0.300 - i * 0.056, -0.287)
+		place = _on(-0.300 - i * 0.060, -0.2890)
 		_knob(0.019, "23261c", "eef2f4", [-40.0, 30.0, 90.0][i])
 	for i in 4:
 		place = _on(-0.296 - i * 0.040, -0.340)

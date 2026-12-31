@@ -272,6 +272,21 @@ class Case(unittest.TestCase):
         self.assertEqual(self.post("/v1/runs", {**r, "time_ms": 800000}, k)[0], 400)
         self.assertEqual(self.post("/v1/runs", {**r, "time_ms": 710001, "legs": [{"ms": 1}] + legs[1:]}, k)[0], 400)
 
+    def test_hardcore_rally(self):
+        k = self.join("ANNA")["key"]
+        r = {"stage": "rallye_1_hart", "time_ms": 840000, "penalty_ms": 0, "assisted": False, "legs": [{"ms": 140000}] * 6, "service_ms": [0]}
+        self.assertEqual(self.post("/v1/runs", r, k)[0], 200)
+        self.assertEqual(len(self.raw("GET", "/v1/board?stage=rallye_1_hart")[1]["entries"]), 1)
+        self.assertEqual(self.raw("GET", "/v1/board?stage=rallye_1")[1]["entries"], [])   # zwei getrennte Listen
+        self.assertEqual(self.post("/v1/runs", {**r, "stage": "rallye_2_hart"}, k)[0], 400)
+
+    def test_changing_weather(self):
+        k = self.join("ANNA")["key"]
+        for stage in ("forstweg_gewitter", "test_track_einbruch"):
+            self.assertEqual(self.post("/v1/runs", run(stage=stage), k)[0], 200, stage)
+        for stage in ("k_hirschwald_gewitter", "zufall_48210_gewitter", "gewitter"):
+            self.assertEqual(self.post("/v1/runs", run(stage=stage), k)[0], 400, stage)
+
     def test_ghosts_limited(self):
         for i in range(12):
             k = self.join("P%d" % (10 + i))["key"]

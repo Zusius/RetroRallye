@@ -9,6 +9,9 @@ extends RefCounted
 
 ## Dieselbe Mechanik fährt auch die Rallyes der Karriere: career.gd stellt dafür plan, services
 ## und path um, use_normal() wieder zurück.
+##
+## Vor dem Start wählt man die Art (klassisch oder Zufall, siehe random_rally.gd) und die Regeln. Hardcore: Treffer
+## zählen mehr, Zurücksetzen kostet doppelt, und wer ein Teil ganz zerstört (Karosserie ausgenommen), ist raus.
 
 const Stages := preload("res://scripts/track/stages.gd")
 
@@ -16,6 +19,10 @@ const PATH := "user://rally.json"
 const FORMAT := 1
 ## Kennung in der Bestenliste. Ändern sich Etappen oder Regeln, hochzählen.
 const RUN := "rallye_1"
+const RUN_HARD := RUN + "_hart"      ## dieselben Etappen mit Hardcore-Regeln, eigene Bestenliste
+const HARD_DAMAGE := 1.3             ## Hardcore: so viel mehr Schaden macht jeder Treffer
+const HARD_RESET := 10.0             ## Hardcore: Strafe fürs Zurücksetzen (s)
+const WRECK := 0.995                 ## ab hier ist ein Teil hin
 const LEGS := [["forstweg", "sommer"], ["moorpfad", "regen"], ["seestrasse", "winter"],
 	["talrunde", "nebel"], ["talfahrt", "winter"], ["passstrasse", "sturm"]]
 ## Nach so vielen gefahrenen Etappen ist Service.
@@ -34,6 +41,11 @@ static var plan: Array = LEGS        ## Etappen der gewählten Rallye
 static var services: Array = SERVICE_AFTER
 static var rival_legs: Array = []    ## Karriere: Zeiten des Rivalen je Etappe in ms, -1 = ausgefallen
 static var driving := false          ## gerade läuft eine Etappe der Rallye (statt Zeitjagd)
+static var random := false           ## Zufalls-Rallye statt der klassischen
+static var hard := false             ## Hardcore-Regeln
+static var number := 0               ## Nummer der Zufalls-Rallye
+static var field: Array = []         ## Zufalls-Rallye: je Etappe die Zeiten der Gegner (ms)
+static var wrecked := false          ## Totalschaden: Rallye vorbei, bis das Ergebnis weggeklickt ist
 static var testing := false         ## Probefahrt der Karriere: keine Wertung, kein Schaden, der bleibt
 static var test_best := -1           ## beste Zeit der Probefahrt in ms, -1 = noch keine
 static var leg := 0                  ## Nummer der Etappe, die gerade gefahren wird (ab 0)
@@ -52,7 +64,7 @@ static func use_normal() -> void:
 	if not career:
 		return
 	career = false
-	plan = LEGS
+	wrecked = false
 	services = SERVICE_AFTER
 	rival_legs = []
 	path = PATH
@@ -64,8 +76,30 @@ static func off_board() -> bool:
 	return driving or testing or Stages.DriftTracks.has(Stages.current)
 
 
+## Kennung für die Bestenliste
+static func run_id() -> String:
+	return RUN_HARD if hard else RUN
+
+
+## Gelten für diese Fahrt die Hardcore-Regeln?
+static func is_hard() -> bool:
+	return driving and hard and not career
+
+
+static func is_wreck(damage: Dictionary) -> bool:
+	return PARTS.any(func(p: String) -> bool: return p != "body" and float(damage.get(p, 0.0)) >= WRECK)
+
+
+## Totalschaden: Die Rallye ist zu Ende, der Spielstand weg
+static func wreck() -> void:
+	clear()
+	wrecked = true
+
+
 static func start_new() -> void:
 	active = true
+	wrecked = false
+	field = []
 	on_stage = false
 	service_due = false
 	legs = []
@@ -99,7 +133,9 @@ static func service_after(i: int) -> bool:
 
 
 static func leg_title(i: int) -> String:
-	return Stages.title(plan[i][0]) + " " + String(plan[i][1]).to_upper()
+	var name := Stages.title(plan[i][0])
+	var sky := Stages.weather_word(plan[i][1])
+	return name if name == sky else name + " " + sky   # NACHT UND STURM heißt schon die Strecke
 
 
 static func finished() -> bool:
@@ -197,7 +233,7 @@ static func total() -> int:
 
 
 static func has_best() -> bool:
-	return not career and (best.get("legs", []) as Array).size() == LEGS.size()
+	return not career and not random and (best.get("legs", []) as Array).size() == LEGS.size()
 
 
 ## Abstand zur besten Rallye nach gleich vielen Etappen (ms).
@@ -232,13 +268,32 @@ static func entry(player: String) -> Dictionary:
 static func save() -> void:
 	Leaderboard.write_json_atomic(path, {"format": FORMAT, "run": RUN, "on_stage": on_stage,
 		"service_due": service_due, "legs": legs, "service_ms": service_ms, "car": car_state,
-		"assisted": assisted}, "\t")
+		"assisted": assisted, "random": random, "hard": hard, "number": number, "plan": plan if random else [], "field": field}, "\t")
+
+
+## Art und Regeln der gespeicherten Rallye. false = die Datei passt nicht
+static func _take_kind(d: Dictionary) -> bool:
+	random = d.get("random", false) == true
+	hard = d.get("hard", false) == true
+	number = int(d.get("number", 0))
+	field = d.get("field", []) if d.get("field") is Array else []
+	plan = LEGS
+	if random:
+		var saved: Variant = d.get("plan", [])
+		if not saved is Array or saved.size() != 6 or not saved.all(func(l: Variant) -> bool: return l is Array and l.size() == 2):
+			random = false
+			return false
+		plan = saved
+	return true
 
 
 ## Beim Spielstart: begonnene Rallye laden. Mitten in einer Etappe beendet = vorbei.
 static func load_state() -> void:
 	driving = false
 	active = false
+	field = []
+	if not career and not random:
+		plan = LEGS
 	if not FileAccess.file_exists(path):
 		return
 	var json := JSON.new()
@@ -248,6 +303,7 @@ static func load_state() -> void:
 	var d: Dictionary = json.data
 	if int(d.get("format", 0)) != FORMAT or d.get("run", "") != RUN or d.get("on_stage", true) \
 			or not d.get("legs") is Array or not d.get("service_ms") is Array or not d.get("car") is Dictionary \
+			or not career and not _take_kind(d) \
 			or d.legs.size() >= plan.size():
 		clear()
 		return

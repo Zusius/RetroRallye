@@ -3,7 +3,7 @@ extends "res://tools/cockpits/kit.gd"
 
 
 func rooms() -> Dictionary:
-	return {"elch": _kombi}
+	return {"elch": _kombi, "elch_b": _touren}
 
 
 ## Familienkombi mit Käfig: hellgraues Brett in einem Zug, grüne Nähte, Mittelkonsole mit großen Drehreglern,
@@ -79,6 +79,73 @@ func _kombi() -> void:
 	_tree(Vector3(0.45, 0.145, -0.555), GREEN)
 	_wheel({"rim": "23282d", "thick": 0.0180, "spokes": [[180.0, 0.040], [0.0, 0.040], [270.0, 0.046]], "spoke": "39424b", "hub": "39424b", "hub_r": 0.046, "mark": "eef2f4"})
 	_hands("3a2a20", "eef2f4", "2f6a48", {"stripe": "eef2f4", "knuckles": "2a1e17"})
+	_glass(0.30)
+
+
+## Tourenwagen: vom Familienkombi ist nur der Elch geblieben. Dunkles Flockbrett, grüner Käfig, Digitalanzeige mit
+## Tastenblöcken, Schaltlampen, Alutafel
+func _touren() -> void:
+	const FELT := "20242a"
+	const DEEP := "14171b"
+	const GREEN := "2f8a55"
+	const ALU := "9aa3ad"
+	info = {"eye": Vector3(-0.35, 0.55, 0.12), "fov": 62.0, "badge": "58", "mirror": Vector3(0, 0.95, 2.45), "radio": "9fe8c0", "radio_face": "14171b",
+		"dial": {"mark": "9fe8c0", "num": "9fe8c0", "face": "0c1210", "rim": "9aa3ad", "needle": "ff5a2a", "gear": "ffc81e", "kmh": "eef2f4", "hub": "0a0c0e"}}
+	soft = 0.40
+	smooth = 0.92
+	wheel_r = 0.176
+	wheel_at = Vector3(0, -0.336, -0.452)
+	_shell("262b31", "39424b", 0.30)
+	_around([[-0.62, -0.552, 14, -0.246, 0.020, -0.360, 0.6], [-0.30, -0.572, 0, -0.246, 0.022, -0.372, 0.6], [-0.235, -0.545, 0, -0.190, 0.060, -0.430, 0.6],
+		[0.225, -0.548, 0, -0.190, 0.060, -0.430, 0.6], [0.270, -0.592, -9, -0.192, 0.022, -0.425, 0.6], [0.550, -0.545, -10, -0.192, 0.020, -0.420, 0.6],
+		[0.605, -0.570, 0, -0.246, 0.020, -0.366, 0.6], [1.18, -0.570, -10, -0.246, 0.020, -0.360, 0.6]], {"fat": 1.2})
+	_dashboard({"top": FELT, "crest": "2c3138", "edge": GREEN, "inside": DEEP, "trim": ALU, "pad": "262b31", "piping": GREEN, "seam": [GREEN, "1a1d22"], "knee": "1b1f24"})
+	place = _on(0.0, -0.304)
+	_frame(Vector2(0.276, 0.106), 0.005, ALU)
+	screen_on("Lcd", place, Vector2(0.270, 0.099), 0.006)
+	place = Transform3D(Basis.looking_at(Vector3(0, -0.166, -0.60).normalized()), Vector3(0, -0.166, -0.60))
+	box(Vector3(0, 0, 0.001), Vector3(0.190, 0.024, 0.010), DEEP)
+	screen_on("Shift", place, Vector2(0.180, 0.0197), 0.007)
+	# Mitte: Ladedruck und Öl, darunter das Radio, rechts zwei Regler für Bremskraft und Mischung
+	for i in 2:
+		_dial(["Boost", "Oil"][i], _on(0.332 + i * 0.086, -0.2450), 0.029, ALU, 0.7)
+	for i in 2:
+		place = _on(0.512, -0.234 - i * 0.044)
+		_knob(0.0140, "39424b", ["ffc81e", "ff5a2a"][i], [-30.0, 40.0][i])
+	place = _on(0.390, -0.3110)
+	_frame(Vector2(0.188, 0.049), 0.004, ALU)
+	box(Vector3(0, 0, 0.002), Vector3(0.184, 0.046, 0.022), DEEP)
+	screen_on("Radio", place, Vector2(0.168, 0.0463), 0.0138)
+	# Links: Lüfter, Schalter für Scheinwerfer und Pumpe
+	place = _on(-0.545, -0.3270)
+	_vent(0.029, ALU, GREEN)
+	place = _on(-0.425, -0.3330)
+	_plate(Vector2(0.120, 0.042), ALU, "5a606a")
+	var plate := place
+	for i in 3:
+		place = plate.translated_local(Vector3(-0.038 + i * 0.038, 0.0, 0.004))
+		_toggle("ff5a2a" if i == 2 else "")
+	# Beifahrer: Startnummer auf blankem Alu, Feuerlöscherknopf
+	place = _on(0.90, -0.3240)
+	box(Vector3(0, 0, 0.0025), Vector3(0.260, 0.070, 0.005), ALU)
+	place = _on(0.85, -0.3240)
+	box(Vector3(0, 0, 0.007), Vector3(0.096, 0.060, 0.002), "f7f7f2")
+	screen_on("Badge", place, Vector2(0.076, 0.0485), 0.012)
+	place = _on(0.985, -0.3240)
+	cylinder(Vector3(0, 0, 0.012), 0.020, 0.014, "e8291c", Vector3(90, 0, 0), 14)
+	place = _on(1.170, -0.3210)
+	_vent(0.030, ALU, GREEN)
+	_defrost(0.62, 1.16, 0.28, DEEP, "39424b")
+	_doors(GREEN, DEEP, "bare")
+	_cage(GREEN, "17171b", "x")
+	_mirror(Vector3(0.45, 0.175, -0.55), Vector2(0.26, 0.050), DEEP)
+	_codriver(Vector3(0.80, -0.365, -0.43), Vector3(-38, -28, 0), "e8ecef", GREEN)
+	rod(Vector3(0, -0.43, -0.64), Vector3(0, -0.380, -0.50), 0.034, DEEP, 12)
+	_moose(_ledge(0.700, 0.55).origin)
+	add("Room")
+	_tags(Vector3(0.45, 0.150, -0.555), "c9d3dc")
+	_wheel({"rim": "1a1d21", "thick": 0.0180, "spokes": [[190.0, 0.036], [350.0, 0.036], [270.0, 0.034]], "spoke": "2c3138", "hub": GREEN, "hub_r": 0.034, "mark": "eef2f4", "pads": [[205.0, "ffc81e"], [335.0, "e8291c"]]})
+	_hands("eef2f4", GREEN, "2c3138", {"knuckles": "b9c2cc", "stripe": GREEN})
 	_glass(0.30)
 
 
