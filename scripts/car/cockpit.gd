@@ -17,6 +17,7 @@ const LAYER := 2
 const OUTSIDE := 4                 ## Ebene für Dach und Scheiben des Autos, solange man drin sitzt
 const HAND_TURN := deg_to_rad(46.0)   ## so weit gehen die Hände mit, danach rutscht der Kranz durch
 const WHEEL_RATIO := 5.0           ## Lenkradwinkel je Grad Radeinschlag
+const RADIO_WIDTH := 63            ## so breit ist die Anzeige des Radios (Pixel)
 const HANDS_OFF := 0.28            ## so lange ist die rechte Hand beim Schalten weg (s)
 const MIRROR_SIZE := Vector2i(96, 26)
 const MIRROR_EVERY := 3            ## der Spiegel zeichnet nur jedes dritte Bild neu
@@ -429,7 +430,7 @@ func _gauge(p: PixelCanvas, slot: String, f: float, ticks: int, nums: Array, red
 		p.text(mid, roundi(c.x) + 1, roundi(c.y) - (6 if big and not speed else 3), 2 if big else 1, Color(_dial.kmh if speed else _dial.gear), false, 1)
 
 
-## Kassettenradio: Playlist und Lied laufen durch, die Spulen drehen sich
+## Kassettenradio: Playlist und Lied laufen durch, bei AUX nur der Titel. Was hineinpasst, bleibt stehen
 func _radio(p: PixelCanvas) -> void:
 	var o := Vector2(SLOTS.Radio.position)
 	var amber := Color(room.get("radio", "ff8a1a"))
@@ -439,24 +440,29 @@ func _radio(p: PixelCanvas) -> void:
 	var music := Music.of(get_tree())
 	var list: String = music.settings.music.drive if music.settings else ""
 	var words := "KEINE KASSETTE"
-	if list != "":
+	if list == Music.AUX:
+		words = PixelCanvas.plain(music.link.title) if music.sounds("drive") and music.link.title != "" else music.title("drive")
+	elif list != "":
 		words = "%s: %s" % [Music.LISTS[list].name, music.title("drive")]
 	if words != _words:   # Neues steht erst kurz still: neue Kassette = ihr Name, nur neues Lied = dessen Titel
-		_read = PixelCanvas.text_width(words.get_slice(" ", 0) + " ", 1) + 1.0 if list == _list and list != "" else 0.0
+		_read = PixelCanvas.text_width(words.get_slice(" ", 0) + " ", 1) + 1.0 if list == _list and not list in ["", Music.AUX] else 0.0
 		_read_wait = 1.8
 		_words = words
 		_list = list
-	var width := PixelCanvas.text_width(words + "   ", 1)
-	var shift := fmod(_read, width)
-	for k in 2:
-		p.text(words, int(o.x) + 18 + k * width - int(shift), int(o.y) + 6, 1, amber if list != "" else amber.darkened(0.5))
+	var width := PixelCanvas.text_width(words, 1, true)
+	var runs := width > RADIO_WIDTH
+	width += 10
+	var on: bool = music.settings != null and music.sounds("drive")
+	var shift := fmod(_read, width) if runs else 0.0
+	for k in 2 if runs else 1:
+		p.text(words, int(o.x) + 18 + k * width - int(shift), int(o.y) + 6, 1, amber if on else amber.darkened(0.5), false, 0, true)
 	p.box(o.x - 160, o.y, 176, 27, plate)   # Ränder der Anzeige decken den Lauftext ab
 	p.box(o.x + 82, o.y, 24, 27, plate)
 	p.box(o.x + 22, o.y + 17, 54, 8, Color("05050a"))
 	for x: float in [34.0, 64.0]:
 		var c := o + Vector2(x, 21)
 		p.g.draw_circle(c, 3.0, Color("6b7079"))
-		var d := Vector2.from_angle(_tape * 3.0 if list != "" else 0.4) * 2.5
+		var d := Vector2.from_angle(_tape * 3.0 if on else 0.4) * 2.5
 		p.line(c - d, c + d, 1.0, p.INK)
 	for x: float in [7.0, 90.0]:
 		p.g.draw_circle(o + Vector2(x, 13), 5.5, Color("8d929c"))

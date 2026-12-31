@@ -44,13 +44,24 @@ const FONT := {
 	",": "000 000 000 000 010 010 100", "-": "0000 0000 0000 1111 0000 0000 0000",
 	"<": "001 010 100 100 100 010 001", ">": "100 010 001 001 001 010 100", "+": "00000 00100 00100 11111 00100 00100 00000", "/": "001 001 010 010 010 100 100",
 	"!": "1 1 1 1 1 0 1", " ": "000 000 000 000 000 000 000",
+	"?": "01110 10001 00001 00110 00100 00000 00100", "'": "1 1 0 0 0 0 0", "\"": "101 101 000 000 000 000 000",
+	"(": "01 10 10 10 10 10 01", ")": "10 01 01 01 01 01 10", "&": "01100 10010 10100 01000 10101 10010 01101",
+	"#": "01010 01010 11111 01010 11111 01010 01010", "%": "11001 11001 00010 00100 01000 10011 10011", "$": "00100 01111 10100 01110 00101 11110 00100",
 }
+const PLAIN := {   ## fremde Buchstaben und Zeichen für Liedtitel, siehe plain()
+	"ß": "SS", "ẞ": "SS", "Æ": "AE", "Œ": "OE", "Ő": "Ö", "Ű": "Ü", "Ð": "D", "Þ": "TH", "ÀÁÂÃÅĀĂĄ": "A", "ÇĆČĈĊ": "C", "ĎĐ": "D", "ÈÉÊËĒĖĘĚ": "E", "ĞĢĜĠ": "G",
+	"ÌÍÎÏĪĮİ": "I", "ŁĻĽĹ": "L", "ÑŃŅŇ": "N", "ÒÓÔÕØŌ": "O", "ŘŔ": "R", "ŚŠŞȘ": "S", "ŤŢȚ": "T", "ÙÚÛŪŮŲ": "U", "ÝŸ": "Y", "ŹŻŽ": "Z",
+	"’‘´`": "'", "“”„«»": "\"", "–—−_~=·•": "-", "…": "...", "[{": "(", "]}": ")", "|\\": "/", ";": ",", "*™®©\u200b\ufeff": "", "×": "X", "\u00a0\u3000\t": " "}
 const OUTLINE := [Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1), Vector2(-1, 0), Vector2(1, 0),
 	Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1), Vector2(2, 1), Vector2(1, 2), Vector2(2, 2)]
 
 const THIN := [Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]
 
+const FOREIGN_SIZE := 10    ## Höhe der Ersatzschrift bei einfacher Größe
+
 static var _glyphs := {}
+static var _plain := {}
+static var _foreign: SystemFont
 
 var painter: Callable
 var grid := GRID            ## feiner für kleine Schrift, vor dem Einhängen setzen
@@ -123,29 +134,70 @@ static func _glyph(ch: String) -> ImageTexture:
 	return _glyphs[ch]
 
 
-static func text_width(t: String, s: int) -> int:
+## foreign = Zeichen, die der Pixelschrift fehlen, kommen aus einer Schrift des Rechners (Liedtitel auf Japanisch, Kyrillisch …)
+static func text_width(t: String, s: int, foreign := false) -> int:
 	var w := 0
 	for ch in t:
 		if FONT.has(ch):
 			w += (String(FONT[ch]).find(" ") if ch != " " else 3) * s + s
+		elif foreign:
+			w += _foreign_width(ch, s) + s
 	return maxi(w - s, 0)
 
 
 ## align: 0 links, 1 mittig, 2 rechts von x. outline = dunkler Rand mit Schatten.
-func text(t: String, x: int, y: int, s: int, c: Color, outline := false, align := 0) -> void:
+func text(t: String, x: int, y: int, s: int, c: Color, outline := false, align := 0, foreign := false) -> void:
 	if align == 1:
-		x -= text_width(t, s) / 2
+		x -= text_width(t, s, foreign) / 2
 	elif align == 2:
-		x -= text_width(t, s)
+		x -= text_width(t, s, foreign)
 	if outline:
 		for o: Vector2 in edge:
-			_glyph_run(t, Vector2(x, y) + o, s, INK)
-	_glyph_run(t, Vector2(x, y), s, c)
+			_glyph_run(t, Vector2(x, y) + o, s, INK, foreign)
+	_glyph_run(t, Vector2(x, y), s, c, foreign)
 
 
-func _glyph_run(t: String, p: Vector2, s: int, c: Color) -> void:
+## Beliebiger Text so, dass die Pixelschrift möglichst viel davon kennt
+static func plain(t: String) -> String:
+	if _plain.is_empty():
+		for from: String in PLAIN:
+			for ch in from:
+				_plain[ch] = PLAIN[from]
+	var out := ""
+	for ch in t.to_upper():
+		out += String(_plain.get(ch, ch))
+	return out.strip_edges()
+
+
+## Kürzt auf w Pixel Breite, mit drei Punkten am Ende
+static func fit(t: String, s: int, w: int) -> String:
+	if text_width(t, s, true) <= w:
+		return t
+	while t != "" and text_width(t + "...", s, true) > w:
+		t = t.left(-1)
+	return t.strip_edges() + "..."
+
+
+static func _foreign_font() -> Font:
+	if _foreign == null:
+		_foreign = SystemFont.new()
+		_foreign.font_names = PackedStringArray(["MS Gothic", "Noto Sans CJK JP", "Noto Sans", "sans-serif"])
+		_foreign.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		_foreign.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		_foreign.disable_embedded_bitmaps = false
+	return _foreign
+
+
+static func _foreign_width(ch: String, s: int) -> int:
+	return ceili(_foreign_font().get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, FOREIGN_SIZE * s).x)
+
+
+func _glyph_run(t: String, p: Vector2, s: int, c: Color, foreign := false) -> void:
 	for ch in t:
 		if not FONT.has(ch):
+			if foreign:
+				g.draw_string(_foreign_font(), p + Vector2(0, 8 * s), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, FOREIGN_SIZE * s, c)
+				p.x += _foreign_width(ch, s) + s
 			continue
 		var tex := _glyph(ch)
 		g.draw_texture_rect(tex, Rect2(p, tex.get_size() * s), false, c)

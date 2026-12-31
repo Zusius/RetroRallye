@@ -315,8 +315,13 @@ func _paint_music(p: PixelCanvas) -> void:
 	if list == "":
 		p.text("MUSIK AUS", 180, 238, 2, p.GREY, true, 1)
 		return
-	p.text(Music.LISTS[list].name, 180, 227, 1, Music.LISTS[list].color, true, 1)
-	p.text(_music.title("drive"), 180, 240, 2, p.WHITE, true, 1)
+	var words: String = _music.title("drive")
+	if list == Music.AUX and _music.link.artist != "" and _music.sounds("drive"):   # Interpret zu AUX, Titel groß darunter
+		p.text(PixelCanvas.fit("AUX: " + PixelCanvas.plain(_music.link.artist), 1, 276), 180, 227, 1, Music.LISTS[list].color, true, 1, true)
+		words = PixelCanvas.plain(_music.link.title)
+	else:
+		p.text(Music.LISTS[list].name, 180, 227, 1, Music.LISTS[list].color, true, 1)
+	p.text(PixelCanvas.fit(words, 2, 276), 180, 240, 2, p.WHITE, true, 1, true)
 
 
 ## Hinter dem Ziel weiter ins Teamzelt: wohin und wie weit noch

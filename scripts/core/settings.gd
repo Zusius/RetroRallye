@@ -15,7 +15,7 @@ const VOLUMES := {
 }
 
 ## Playlists aus music.gd in der Reihenfolge zum Durchschalten, "" = keine Musik
-const PLAYLISTS := ["", "nachtfahrt", "pixel", "eurobeat", "vollgas"]
+const PLAYLISTS := ["", "nachtfahrt", "pixel", "eurobeat", "vollgas", "aux"]   ## aux = eigener Player, siehe music.gd
 const MUSIC_PLACES := {"menu": "nachtfahrt", "drive": ""}   ## Grundwert je Platz: beim Fahren bleibt es still
 
 ## Stufen der Fahrhilfen: aus, leicht, mittel, stark. LEICHT ist das abgestimmte Fahrgefühl.

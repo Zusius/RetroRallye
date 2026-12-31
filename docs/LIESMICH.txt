@@ -52,10 +52,10 @@ Daily      Jeden Tag eine neue Strecke, für alle dieselbe.
 Rallye     Sechs Etappen, der Schaden bleibt. Zweimal geht es hinter dem
            Ziel direkt in den Service: 12 Minuten, die du verteilst.
 
-Karriere   Du startest mit dem kleinen Wiesel und fährst in der Region
+Karriere   Du startest mit dem kleinen Marena und fährst in der Region
            Heimat sieben Rallyes gegen elf Fahrer. In der Garage
            reparierst, verbesserst und lackierst du dein Auto oder sparst
-           auf den Falken. Vor der Rallye und nach jedem Service wählst
+           auf den Kessler B8. Vor der Rallye und nach jedem Service wählst
            du die Reifen; der Wetterbericht kann danebenliegen. Ist das
            Konto leer, fährst du mit dem Leihwagen.
            Mit genug Ruf öffnen sich Küste, Gebirge, Norden und Wüste.
@@ -80,6 +80,12 @@ merkt sie sich. Jedes Auto hat seinen eigenen Innenraum.
 Musik beim Fahren? Einfach das Steuerkreuz nach rechts oder M drücken. Es gibt
 vier Playlists: Nachtfahrt, Pixel, Eurobeat und Vollgas. Unter Optionen,
 Musik stellst du Menü und Fahren getrennt ein und regelst die Lautstärke.
+
+Lieber deine eigene Musik? Wähl AUX, das kommt nach Vollgas. Starte sie wie
+immer, zum Beispiel in Spotify oder im Browser. Das Autoradio zeigt den Titel,
+und mit dem Steuerkreuz hoch/runter oder N schaltest du dort weiter. Lauter und
+leiser geht es im Player. Dafür liegt bei Windows GroupP-Radio.exe im Ordner.
+Unter Linux ist das noch nicht ausprobiert.
 
 Zu pixelig, oder lieber Vollbild? Unter Optionen, Bild umstellen.
 
@@ -119,6 +125,7 @@ WAS UNS INTERESSIERT
 GUT ZU WISSEN
 -------------
 Solange du online nicht mitmachst, sendet das Spiel nichts ins Internet.
+AUX schaut nur auf deinem Rechner nach, welches Lied läuft.
 Neue Version: alten Ordner GroupP ersetzen, Zeiten und Name bleiben.
 Löschen: den Ordner GroupP löschen. Zeiten und Einstellungen liegen in
 Windows: %APPDATA%\Godot\app_userdata\Group P

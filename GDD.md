@@ -124,11 +124,11 @@ Einstellbar in den Optionen:
 - **Verfolgerkamera** hinter dem Auto (Standard)
 - **Motorhaube**
 - **Cockpit:** jedes Auto hat seinen eigenen Innenraum, Bilder in `docs/bilder/cockpit/gebaut_alle.png`
-  - **Falke:** Straßensportler der 80er mit weißem Überrollkäfig: rote Nähte, orange Uhren, Kassettenradio, Würfel am Spiegel. Das Armaturenbrett ist ein durchgehender Schwung von Tür zu Tür, Uhren, runde Lüfter und Schalter sind darin eingelassen. Entwürfe in `docs/bilder/cockpit/`
-  - **Wiesel:** Slalom-Umbau. Nacktes weißes Blech, blauer Käfig, großer Drehzahlmesser, Schaltlampen, Fensternetz, Medaille am Spiegel
-  - **Dachs:** Schaltzentrale. Kantig und dunkel, Mittelkonsole zum Fahrer gedreht, Bordcomputer mit Uhrzeit und Außentemperatur, kleine Uhren, Autotelefon, Duftkrone
-  - **Luchs:** Rennwagen mit Straßenzulassung. Leder, weiße Uhren und goldener Luchs auf dem Brett, dazu Alublech, gelber Käfig, Schaltlampen und Kippschalter
-  - **Skorpion:** Dakar. Navi mit der Strecke, Roadbook, Kompass, Wegmesser, Sand auf dem Brett. In der freien Fahrt zeigen Navi und Roadbook die nächsten Wegpunkte
+  - **Kessler B8:** Straßensportler der 80er mit weißem Überrollkäfig: rote Nähte, orange Uhren, Kassettenradio, Würfel am Spiegel. Das Armaturenbrett ist ein durchgehender Schwung von Tür zu Tür, Uhren, runde Lüfter und Schalter sind darin eingelassen. Entwürfe in `docs/bilder/cockpit/`
+  - **Marena 130 S:** Slalom-Umbau. Nacktes weißes Blech, blauer Käfig, großer Drehzahlmesser, Schaltlampen, Fensternetz, Medaille am Spiegel
+  - **Warneck 624:** Schaltzentrale. Kantig und dunkel, Mittelkonsole zum Fahrer gedreht, Bordcomputer mit Uhrzeit und Außentemperatur, kleine Uhren, Autotelefon, Duftkrone
+  - **Corvara M37:** Rennwagen mit Straßenzulassung. Leder, weiße Uhren und goldener Luchs auf dem Brett, dazu Alublech, gelber Käfig, Schaltlampen und Kippschalter
+  - **Zagora T5:** Dakar. Navi mit der Strecke, Roadbook, Kompass, Wegmesser, Sand auf dem Brett. In der freien Fahrt zeigen Navi und Roadbook die nächsten Wegpunkte
   - Nicht gewählte Entwürfe (`<auto>_vergleich.png`) bleiben im Baukasten und könnten später in der Garage wählbar werden
   - **Lebendig:** Lenkrad und Hände gehen mit, die rechte Hand schaltet und zieht die Handbremse. Drehzahl, Gang, Tempo und Ladedruck stehen auf den Uhren im Auto, dafür verschwinden sie aus dem HUD. Der Rückspiegel ist echt, das Radio zeigt Playlist und Lied, der Beifahrer hat die nächsten Ansagen auf dem Block. Bei Regen und Schnee sammeln sich Tropfen, und die Wischer laufen; bei starkem Schaden reißt die Scheibe
   - Der in der Garage gewählte Tacho färbt auch die Uhren im Auto
@@ -226,15 +226,16 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 
 | Auto | Region | Preis | Charakter |
 |---|---|---|---|
-| Wiesel (gebaut) | Heimat | Startauto, Leihwagen | klein, leicht, giftig |
-| Dachs (gebaut) | Küste | 12.000 | lange Limousine, schiebt von hinten, driftet lang und gutmütig, zieht im Matsch am schlechtesten an |
-| Luchs (gebaut) | Gebirge | 28.000 | flacher Keil mit Mittelmotor, schnell und nervös, geht eher kaputt |
-| Falke B8 (gebaut) | Norden | 60.000 | Allrad-Monster, das Nonplusultra vor der Wüste |
-| Skorpion (gebaut) | Wüste | 95.000 | breiter Buggy mit riesigen Rädern, offenem Motor und großem Flügel: stark auf Sand und Matsch, rutscht auf Asphalt früher weg |
+| Marena 130 S (gebaut) | Heimat | Startauto, Leihwagen | klein, leicht, giftig |
+| Warneck 624 (gebaut) | Küste | 12.000 | lange Limousine, schiebt von hinten, driftet lang und gutmütig, zieht im Matsch am schlechtesten an |
+| Corvara M37 (gebaut) | Gebirge | 28.000 | flacher Keil mit Mittelmotor, schnell und nervös, geht eher kaputt |
+| Kessler B8 (gebaut) | Norden | 60.000 | Allrad-Monster, das Nonplusultra vor der Wüste |
+| Zagora T5 (gebaut) | Wüste | 95.000 | breiter Buggy mit riesigen Rädern, offenem Motor und großem Flügel: stark auf Sand und Matsch, rutscht auf Asphalt früher weg |
 
+- **Namen:** erfundene Marke und Modellcode. Die alten Arbeitsnamen leben im Code, in Dateinamen und in manchen Abschnitten hier weiter: Wiesel = Marena 130 S, Dachs = Warneck 624, Luchs = Corvara M37, Falke = Kessler B8, Skorpion = Zagora T5, Elch = Skarvik 770 T, Kranich = Kazami GT28
 - Die Region sagt nur, wann der Preis ungefähr erreichbar ist. Kaufen kann man jedes Auto, sobald das Geld reicht
 - Dachs und Luchs haben 20 und 18 Prozent Antrieb vorn. Als reine Hecktriebler kamen sie in Testfahrten im nassen Matsch kaum durch
-- **Ideen für später:** der Elch als Rallye-Kombi und der Kranich als JDM-Coupé (beide vom Auftraggeber ausdrücklich gewünscht, noch ohne Platz und Preis). Skizzen in `docs/bilder/karriere/autos/`
+- **Ideen für später:** der Skarvik 770 T (Elch) als Rallye-Kombi und der Kazami GT28 (Kranich) als JDM-Coupé (beide vom Auftraggeber ausdrücklich gewünscht, noch ohne Platz und Preis). Skizzen in `docs/bilder/karriere/autos/`
 - Schon das Startauto muss Spaß machen und darf sich nicht lahm anfühlen
 - Teile in je drei Stufen: Motor, Turbo, Getriebe, Fahrwerk, Bremsen, Reifen. Bessere Stufen haben auch Nachteile (mehr Turbo = größeres Loch)
 - Optik einzeln je Teil: acht Lackdesigns mit frei wählbarer Wagen- und Zweitfarbe, sieben Felgen mit eigener Farbe, Flügel, Dachaufbauten, Lampen, dazu neun Tachos (Flammen, Carbon, Digital, Neon und mehr). Kostet wenig, bringt keine Leistung
@@ -285,7 +286,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 
 ### 6.1 Auto
 
-- **Falke B8**: ein fiktives Auto im Stil der Group-B-Monster der 80er: kantige Karosserie, riesiger Heckflügel, Turbo-Zischen, Fehlzündungen, Flammen aus dem Auspuff
+- **Kessler B8** (Falke): ein fiktives Auto im Stil der Group-B-Monster der 80er: kantige Karosserie, riesiger Heckflügel, Turbo-Zischen, Fehlzündungen, Flammen aus dem Auspuff
 - Aussehen: klobig mit klaren Konturen, Rot mit gelben Streifen, Verbreiterungen in Wagenfarbe, vier runde Zusatzscheinwerfer, goldene Fünfspeichenfelgen, Startnummer 8
 - Lackierung: Rot/Gelb ist gesetzt. Ideen für später, z. B. als Freischaltung im Karriere-Modus: Weiß/Rot/Gelb, Blau/Gelb (Achtung: Ghost ist auch blau), Schwarz/Gold, Gelb/Schwarz, Grün/Weiß mit Orange
 - Keine echten Modelle oder Marken
@@ -349,6 +350,8 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
   | Eurobeat | schnell und bunt | Sutututu, Herz aus Boost, Funkenflug |
   | Vollgas | Eurobeat mit verzerrten Gitarren | Handbremse, Voller Einschlag, Schottergewitter |
 
+  - **AUX (gebaut):** Statt einer Playlist die eigene Musik vom Rechner, zum Beispiel aus Spotify oder dem Browser. Sie läuft im Player weiter, das Spiel zeigt den Titel im Autoradio, dazu den Interpreten in der Einblendung und unter Optionen, und das Steuerkreuz schaltet dort weiter. Wer von AUX wegschaltet, hält den Player an, zurück auf AUX läuft er weiter. Kein Konto, nichts geht ins Internet
+  - Bewusst nicht: das Spiel als Lautsprecher in Spotify. Spotifys Entwickler-Regeln schließen Spiele aus, und nachgebaute Empfänger werden gerade abgeschaltet
   - Unter Optionen, Musik hat das Menü und das Fahren je eine eigene Playlist. Grundeinstellung: Nachtfahrt im Menü, beim Fahren **aus** (nur Motor und Beifahrer)
   - Beim Fahren schaltet das Steuerkreuz um, ohne Pause; der Titel steht kurz unten im Bild
   - Alle Stücke sind selbst geschrieben und vollständig im Code berechnet (`tools/music`), ohne fremde Aufnahmen
@@ -429,11 +432,11 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 
 ## 13. Offene Fragen
 
-- Prüfen, ob die Namen „Group P“ und „Falke B8“ schon vergeben sind (z. B. Steam-Suche)
+- Prüfen, ob der Name „Group P“ und die erfundenen Automarken schon vergeben sind (z. B. Steam-Suche)
 - Reparaturkosten und Zeitbudget im Service nach Playtests nachstellen
 - Höhe der Zeitstrafe beim Zurücksetzen
 - Beifahrer-Stimme: selbst eingesprochen oder beauftragt?
-- Karriere: endgültiger Name fürs Startauto (bisher Wiesel); wo Elch und Kranich hineinpassen; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
+- Karriere: wo Elch und Kranich hineinpassen; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
 
 ## 14. Entscheidungsprotokoll
 
@@ -456,8 +459,9 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Karriere mit Ruf, Geld, Tuning und Optik, von lokalen Rallyes bis zur Wüste. Geld ist spürbar, aber ohne Pleite dank Leihwagen; Etappen etwa 5 km; viele Rallyes je Ruf-Level; Oberfläche wie in 5.4
 - Autos der Karriere: Wiesel, Dachs, Luchs, Falke als Spitze, danach der Skorpion für die Wüste; Elch (Rallye-Kombi) und Kranich vorgemerkt
 - Sicht vom Fahrersitz mit eigenem Innenraum je Auto; der Falke ist ein Straßensportler mit Käfig. Uhren nie als aufgesetzter Kasten, sondern ins Brett eingearbeitet; keine großen kahlen Flächen, lieber Schwünge und Details; alle Uhren sind vom Sitz aus ganz zu sehen, nichts überlappt
-- Musik in mehreren thematischen Playlists, zwischen denen man wechseln kann
-- Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
+- Musik in mehreren thematischen Playlists, zwischen denen man wechseln kann, dazu AUX für die eigene Musik
+- Spielname **Group P** (Wortspiel aus Group B und Pixel)
+- Autos heißen wie echte: erfundene Marke und Modellcode, keine Tiernamen mehr
 
 **Vorschläge des Designers (änderbar)**
 - Godot 4 als Engine

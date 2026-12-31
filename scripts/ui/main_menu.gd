@@ -45,6 +45,7 @@ const VIDEO_KEYS := ["window", "pixels", "ghosts"]
 const VOLUME_STEP := 23
 const VOLUME_KEYS := ["master", "engine", "world", "codriver"]
 const MUSIC_KEYS := ["", "menu", "drive"]   ## Zeilen der Seite MUSIK mit einer Playlist
+const AUX_WIDTH := 150         ## so breit darf ein fremder Liedtitel im Menü sein
 const ASSIST_KEYS := ["steering", "traction"]
 ## Was die Stufe beim Fahren macht, je zwei Zeilen
 const ASSIST_TEXTS := {
@@ -974,13 +975,30 @@ func _paint_music(p: PixelCanvas) -> void:
 			p.box(SLIDER_X + n * 24, y + 28, 22, 4, info.color if Settings.PLAYLISTS[n] == key else COL_OFF)
 		p.text(info.text, SLIDER_X, y + 35, 1, p.GREY)
 	var list: String = settings.music[_music_row]
-	if list != "":
+	if list == Music.AUX:
+		_paint_aux(p)
+	elif list != "":
 		for n in Music.LISTS[list].songs.size():
 			var here: bool = n == music.song_index(_music_row)
 			if here:
 				p.text(">", SLIDER_X, 180 + n * 11, 1, Music.LISTS[list].color)
 			p.text(Music.LISTS[list].songs[n][1], SLIDER_X + 8, 180 + n * 11, 1, p.WHITE if here else p.GREY)
 	_item(p, 3, 230)
+
+
+## Was der eigene Player gerade spielt
+func _paint_aux(p: PixelCanvas) -> void:
+	var lines := ["STARTE DEINE MUSIK, DANN", "STEHT HIER UND IM AUTORADIO,", "WAS GERADE LÄUFT."]
+	match music.link.state:
+		Music.PlayerLink.State.BROKEN:
+			lines = ["AUF DIESEM RECHNER GEHT DAS", "LEIDER NICHT."]
+		Music.PlayerLink.State.PLAYING, Music.PlayerLink.State.PAUSED:
+			p.text(">", SLIDER_X, 180, 1, Music.LISTS[Music.AUX].color)
+			p.text(PixelCanvas.fit(PixelCanvas.plain(music.link.title), 1, AUX_WIDTH), SLIDER_X + 8, 180, 1, p.WHITE, false, 0, true)
+			p.text(PixelCanvas.fit(PixelCanvas.plain(music.link.artist), 1, AUX_WIDTH), SLIDER_X + 8, 191, 1, p.GREY, false, 0, true)
+			lines = ["", "", "LAUTER GEHT ES IM PLAYER" if music.sounds(_music_row) else "PAUSE"]
+	for i in lines.size():
+		p.text(lines[i], SLIDER_X, 180 + i * 11, 1, p.GREY)
 
 
 ## Punkte unter den Lautstärken
