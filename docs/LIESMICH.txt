@@ -31,6 +31,8 @@ Bremse, rückwärts     L2 / LT                  S oder Pfeil runter
 Lenken                linker Stick             A D oder Pfeile
 Handbremse            X / A                    Leertaste
 Kamera                Dreieck / Y              C
+Playlist wechseln     Steuerkreuz links/rechts M
+Lied wechseln         Steuerkreuz hoch/runter  N
 Zurück auf die        Create / View            R
 Strecke (+5 s)
 Neustart              Create / View halten     R halten
@@ -71,6 +73,13 @@ Oben im Bild sagt der Beifahrer die Kurven an: 1 ist sehr eng,
 
 Online angemeldet? Dann fahren die Ghosts der Spieler mit, die auf der
 Strecke knapp vor dir liegen. Abschalten unter Optionen, Bild.
+
+Lieber vom Fahrersitz? Dreieck, Y oder C schaltet die Kamera um, das Spiel
+merkt sie sich. Jedes Auto hat seinen eigenen Innenraum.
+
+Musik beim Fahren? Einfach das Steuerkreuz nach rechts oder M drücken. Es gibt
+vier Playlists: Nachtfahrt, Pixel, Eurobeat und Vollgas. Unter Optionen,
+Musik stellst du Menü und Fahren getrennt ein und regelst die Lautstärke.
 
 Zu pixelig, oder lieber Vollbild? Unter Optionen, Bild umstellen.
 

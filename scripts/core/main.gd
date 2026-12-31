@@ -30,6 +30,7 @@ const Kit := preload("res://scripts/car/car_kit.gd")
 const Podium := preload("res://scripts/track/podium.gd")
 const Press := preload("res://scripts/core/press.gd")
 const ServiceShow := preload("res://scripts/track/service_show.gd")
+const Music := preload("res://scripts/audio/music.gd")
 ## So lange sieht man in der Rallye das Auto im Heuballen, dann kommt der Zwischenstand (s).
 const RALLY_FINISH_VIEW := 3.5
 const SEA_TIME := 0.9              ## so lange schwimmt das Auto, bevor es zurückgesetzt wird (s)
@@ -70,6 +71,7 @@ var _hold_active := false
 var _hold_consumed := false
 var _sample_accum := 0.0
 var _menu: MainMenu
+var _music: Music
 var _menu_cam: Camera3D
 var _menu_t := 0.0
 var _show: ServiceShow            ## Reparatur läuft
@@ -153,6 +155,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("pause") and not _block_reset:
 		_open_pause()
 		return
+	_radio()
 	if _block_reset:
 		_block_reset = Input.is_action_pressed("restart_stage") or Input.is_action_pressed("reset_car") or Input.is_action_pressed("pause")
 		return
@@ -178,6 +181,17 @@ func _process(delta: float) -> void:
 		_cancel_hold()
 	restart_hold_progress = 0.0 if (_hold_consumed or not _hold_active) \
 			else clampf(_hold_time / restart_hold_time, 0.0, 1.0)
+
+
+## Musik beim Fahren umschalten: Steuerkreuz links/rechts = Playlist, hoch/runter = Lied (Tasten M und N)
+func _radio() -> void:
+	var list := int(Input.is_action_just_pressed("music_list_next")) - int(Input.is_action_just_pressed("music_list_prev"))
+	var song := int(Input.is_action_just_pressed("music_song_next")) - int(Input.is_action_just_pressed("music_song_prev"))
+	if list != 0:
+		_music.step_list("drive", list)
+		_menu.settings.save()
+	elif song != 0:
+		_music.step_song("drive", song)
 
 
 func _physics_process(delta: float) -> void:
@@ -511,6 +525,9 @@ func _setup_menu() -> void:
 	_menu.name = "MainMenu"
 	_menu.settings = Settings.new()
 	_menu.online = Online.of(get_tree())
+	_music = Music.of(get_tree())   # läuft über den Wechsel der Etappe hinweg weiter
+	_music.settings = _menu.settings
+	_menu.music = _music
 	add_child(_menu)
 	_menu.start_requested.connect(_on_stage_chosen)
 	_menu.rally_leg_requested.connect(_on_rally_leg)
@@ -531,6 +548,12 @@ func _setup_menu() -> void:
 	_apply_name()
 	_apply_assists()
 	_apply_video()
+	var cam := get_tree().get_first_node_in_group("chase_camera") as ChaseCamera
+	if cam:   # die gewählte Kamera gilt auch auf der nächsten Etappe
+		cam.set_mode(_menu.settings.view)
+		cam.mode_changed.connect(func(m: int) -> void:
+			_menu.settings.view = m
+			_menu.settings.save())
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	for pad in Input.get_connected_joypads():
 		_log_pad(pad)
@@ -558,6 +581,7 @@ func _resume() -> void:
 ## Schaltet zwischen Fahren und Menuekulisse um.
 func _set_driving(on: bool) -> void:
 	_in_main_menu = not on
+	_music.place = "drive" if on else "menu"
 	_cancel_hold()
 	var car := _car()
 	if car:

@@ -22,6 +22,7 @@ signal mode_changed(mode: int)
 
 enum Mode { CHASE, HOOD, COCKPIT }
 
+const Cockpit := preload("res://scripts/car/cockpit.gd")
 const MODE_NAMES := ["Verfolger", "Motorhaube", "Cockpit"]
 
 @export var mode: Mode = Mode.CHASE
@@ -76,6 +77,19 @@ const MODE_NAMES := ["Verfolger", "Motorhaube", "Cockpit"]
 @export var cockpit_offset: Vector3 = Vector3(-0.35, 1.0, 0.15)
 @export var cockpit_look_offset: Vector3 = Vector3(-0.35, 0.95, -20.0)
 @export var cockpit_fov: float = 72.0
+## Autos mit Innenraum: so weit schaut der Kopf im Drift dorthin, wo es hingeht (Anteil am Driftwinkel, Grenze in Grad).
+@export_range(0.0, 1.0) var head_drift_look: float = 0.45
+@export var head_drift_max_deg: float = 26.0
+## Nicken und Wanken des Autos gleicht der Kopf kurz aus (größter Winkel in Grad, Rücklauf 1/s).
+@export var head_level_max_deg: float = 3.0
+@export var head_level_return: float = 7.0
+## Federung des Kopfes: Weg je m/s² (m), Grenze (m), Steifigkeit und Dämpfung.
+@export var head_give: float = 0.0011
+@export var head_max: float = 0.03
+@export var head_stiffness: float = 260.0
+@export var head_damping: float = 22.0
+## Blick leicht nach unten, dann passen Straße und Uhren ins Bild (Grad).
+@export var head_pitch_deg: float = -2.6
 
 @export_group("Sprung")
 ## Springt das Auto in einem Tick weiter als das (m), wird sofort gesnappt.
@@ -88,6 +102,11 @@ var _yaw := 0.0
 var _anchor := Vector3.ZERO
 var _look := Vector3.ZERO
 var _col_dist := INF
+var _head := Vector3.ZERO          ## Auslenkung des Kopfes im Auto (m)
+var _head_v := Vector3.ZERO
+var _head_tilt := Vector2.ZERO     ## Ausgleich von Nicken und Wanken (rad)
+var _head_yaw := 0.0
+var _head_vel := Vector3.ZERO
 ## Anzahl Snaps seit Start (fuer Tests/Debug).
 var snap_count := 0
 
@@ -142,12 +161,19 @@ func _physics_process(delta: float) -> void:
 		velocity = (car_pos - _last_target_pos) / delta
 	_last_target_pos = car_pos
 
+	var inside := mode == Mode.COCKPIT and is_current() and _target.has_method("set_cockpit")
+	if _target.has_method("set_cockpit"):
+		_target.set_cockpit(inside)
+	inside = inside and _target.in_cockpit()
+	cull_mask = 0xFFFFF & ~Cockpit.OUTSIDE if inside else 0xFFFFF
 	match mode:
 		Mode.CHASE:
 			_update_chase(car_xf, velocity, delta)
 		Mode.HOOD:
 			_update_attached(car_xf, hood_offset, hood_look_offset)
 			fov = hood_fov
+		Mode.COCKPIT when inside:
+			_update_head(car_xf, snapped, delta)
 		Mode.COCKPIT:
 			_update_attached(car_xf, cockpit_offset, cockpit_look_offset)
 			fov = cockpit_fov
@@ -244,6 +270,34 @@ func _update_attached(car_xf: Transform3D, offset: Vector3, look_offset: Vector3
 		look_dir = Vector3.FORWARD
 	var local := Transform3D(Basis.looking_at(look_dir, Vector3.UP), offset)
 	global_transform = car_xf * local
+
+
+## Fahrersitz: Kopf federt mit, gleicht Nicken und Wanken etwas aus und schaut im Drift dorthin, wo es hingeht
+func _update_head(car_xf: Transform3D, snapped: bool, delta: float) -> void:
+	var room: Dictionary = _target.cockpit_room()
+	fov = room.fov
+	var body := _target as RigidBody3D
+	var inv := car_xf.basis.inverse()
+	var vel := body.linear_velocity
+	if snapped:
+		_head = Vector3.ZERO
+		_head_v = Vector3.ZERO
+		_head_tilt = Vector2.ZERO
+		_head_yaw = 0.0
+	elif delta > 0.0:
+		var acc := (inv * (vel - _head_vel) / delta).limit_length(60.0)
+		_head_v += (-acc * head_give * head_stiffness - _head * head_stiffness - _head_v * head_damping) * delta
+		_head = (_head + _head_v * delta).limit_length(head_max)
+		var spin := inv * body.angular_velocity
+		var top := deg_to_rad(head_level_max_deg)
+		_head_tilt = ((_head_tilt - Vector2(spin.x, spin.z) * delta) * exp(-head_level_return * delta)).clamp(Vector2(-top, -top), Vector2(top, top))
+		var local := inv * vel
+		var slip := atan2(-local.x, -local.z) if -local.z > 4.0 else 0.0
+		var most := deg_to_rad(head_drift_max_deg)
+		_head_yaw = lerpf(_head_yaw, clampf(slip * head_drift_look, -most, most), _alpha(5.0, delta))
+	_head_vel = vel
+	var look := Basis(Vector3.UP, _head_yaw) * Basis(Vector3.RIGHT, deg_to_rad(head_pitch_deg) + _head_tilt.x) * Basis(Vector3.BACK, _head_tilt.y)
+	global_transform = car_xf * Transform3D(look, (room.eye as Vector3) + _head)
 
 
 func _raycast(from: Vector3, to: Vector3) -> Dictionary:

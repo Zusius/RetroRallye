@@ -222,7 +222,7 @@ func _front() -> void:
 	add("LightPod", "black")
 	var xs := [-0.375, -0.125, 0.125, 0.375]
 	for i in 4:
-		tube(Vector3(xs[i], -0.015, 0), 0.112, 0.085, -2.02, -2.15, 10)
+		tube(Vector3(xs[i], -0.015, 0), 0.112, 0.085, -2.02, -2.15, 10, true)
 	add("PodHousing", "black")
 	for i in 4:
 		disc_z(Vector3(xs[i], -0.015, -2.135), 0.09, 10, -1.0)
@@ -510,9 +510,11 @@ func disc_z(c: Vector3, r: float, seg: int, dir: float) -> void:
 	face(p, Vector3(0, 0, dir))
 
 
-## Rohr entlang Z, vorne (z1) offen mit Rand
-func tube(c: Vector3, ro: float, ri: float, z0: float, z1: float, seg: int) -> void:
+## Rohr entlang Z, vorne (z1) offen mit Rand. closed = hinten zu: Lampentöpfe sieht man vom Fahrersitz von hinten
+func tube(c: Vector3, ro: float, ri: float, z0: float, z1: float, seg: int, closed := false) -> void:
 	var dir := signf(z1 - z0)
+	if closed:
+		disc_z(Vector3(c.x, c.y, z0), ro, seg, -dir)
 	for i in seg:
 		var a := TAU * (i + 0.5) / seg
 		var b := TAU * (i + 1.5) / seg

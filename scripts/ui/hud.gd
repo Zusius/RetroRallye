@@ -9,8 +9,9 @@ extends Control
 ##   Mitte        y 204-492  Klapptafel mit Bestenliste            (frei lassen)
 ##   y 502-520               Tastenhinweis im Ziel
 ##   rechter Rand Streckenlinie S-Z mit Auto und Ghost
-##   unten rechts Drehzahlmesser (Gang, Tempo) und Ladedruck
+##   unten rechts Drehzahlmesser (Gang, Tempo) und Ladedruck; vom Fahrersitz aus stecken sie im Auto
 ##   unten links  Schaden, nur wenn etwas beschaedigt ist
+##   unten mittig y 460-506  Playlist und Lied, kurz nach jedem Wechsel
 ##   links ab y 116 Debug (F3)
 ## Farben: Weiss/Gelb = normal, Rot = Gefahr, Blau = Turbo und Ghost.
 ## Pflichtfelder am Auto: speed_kmh, current_surface. Optional (defensiv
@@ -23,6 +24,7 @@ const PixelCanvas := preload("res://scripts/ui/pixel_canvas.gd")
 const Pace := preload("res://scripts/core/pace.gd")
 const Dials := preload("res://scripts/ui/dials.gd")
 const Notes := preload("res://scripts/codriver/notes_display.gd")
+const Music := preload("res://scripts/audio/music.gd")
 
 const COL_CYAN := Color("4cc9ff")
 const COL_WHITE := Color("f4f4f4")
@@ -52,6 +54,7 @@ var _main: Node
 var _track: Node
 var _ghosts: Node
 var _audio: Node
+var _music: Music
 var _debug_panel: PanelContainer
 var _debug_label: Label
 
@@ -115,6 +118,7 @@ func _process(delta: float) -> void:
 	_track = _lookup(_track, "track")
 	_ghosts = _lookup(_ghosts, "ghost_system")
 	_audio = _lookup(_audio, "car_audio")
+	_music = Music.of(get_tree())
 	_penalty_flash_t = maxf(0.0, _penalty_flash_t - delta)
 	if timer.state == StageTimer.State.FINISHED:
 		_finish_t += delta
@@ -253,6 +257,7 @@ func _paint(p: PixelCanvas) -> void:
 	_paint_damage(p)
 	if timer.state != StageTimer.State.FINISHED and is_instance_valid(_main) and _main.checkpoints and _main.checkpoints.is_open():
 		_paint_compass(p)
+	_paint_music(p)
 	_paint_center(p)
 
 
@@ -300,6 +305,18 @@ func _symbol(p: PixelCanvas, key: String, cells: Callable, center: Vector2i, s: 
 	var pos := Vector2(center - Vector2i(_symbols[key][0].get_size()) / 2)
 	p.g.draw_texture(_symbols[key][0], pos)
 	p.g.draw_texture(_symbols[key][1], pos, c)
+
+
+## Was gerade läuft, nach jedem Wechsel ein paar Sekunden lang
+func _paint_music(p: PixelCanvas) -> void:
+	if _music == null or _music.settings == null or _music.notice_t <= 0.0 or _inside():   # im Auto zeigt es das Radio
+		return
+	var list: String = _music.settings.music.drive
+	if list == "":
+		p.text("MUSIK AUS", 180, 238, 2, p.GREY, true, 1)
+		return
+	p.text(Music.LISTS[list].name, 180, 227, 1, Music.LISTS[list].color, true, 1)
+	p.text(_music.title("drive"), 180, 240, 2, p.WHITE, true, 1)
 
 
 ## Hinter dem Ziel weiter ins Teamzelt: wohin und wie weit noch
@@ -449,7 +466,7 @@ func _dial_kind() -> String:
 
 
 func _paint_rpm(p: PixelCanvas) -> void:
-	if not is_instance_valid(_car):
+	if not is_instance_valid(_car) or _inside():
 		return
 	var rpm := float(_car.get("rpm")) if "rpm" in _car else 0.0
 	var max_rpm := _max_rpm()
@@ -459,7 +476,14 @@ func _paint_rpm(p: PixelCanvas) -> void:
 		"R" if gear < 0 else ("N" if gear == 0 else str(gear)), roundi(kmh), rpm >= max_rpm - 450.0 and fmod(_t, 0.12) < 0.06)
 
 
+## Vom Fahrersitz aus stecken die Uhren im Armaturenbrett
+func _inside() -> bool:
+	return is_instance_valid(_car) and _car.has_method("in_cockpit") and _car.in_cockpit()
+
+
 func _paint_boost(p: PixelCanvas) -> void:
+	if _inside():
+		return
 	Dials.boost(p, BOOST_POS, _dial_kind(), clampf(_boost_shown * BOOST_FULL + _flutter() * 0.3, 0.0, 1.0), BOOST_FULL)
 
 
@@ -472,19 +496,19 @@ func _paint_damage(p: PixelCanvas) -> void:
 	if worst < DAMAGE_MIN:
 		return
 	const X := 12
-	const Y := 208
+	var y := 128 if _inside() else 208   # im Auto über dem Armaturenbrett, sonst läge es auf den Schaltern
 	var body := _damage_color(p, "body")
 	var wheel := _damage_color(p, "suspension")
-	p.box(X + 5, Y, 20, 52, p.INK)
+	p.box(X + 5, y, 20, 52, p.INK)
 	for w: Vector2i in [Vector2i(0, 6), Vector2i(24, 6), Vector2i(0, 35), Vector2i(24, 35)]:
-		p.box(X + w.x - 1, Y + w.y - 1, 7, 13, p.INK)
-		p.box(X + w.x, Y + w.y, 5, 11, wheel)
-	p.box(X + 7, Y + 2, 16, 48, body)
-	p.box(X + 9, Y + 4, 12, 44, p.INK)
-	p.box(X + 5, Y + 10, 20, 3, _damage_color(p, "steering"))
-	p.box(X + 10, Y + 15, 10, 9, _damage_color(p, "engine"))
-	p.box(X + 10, Y + 27, 10, 5, p.GREY)
-	p.box(X + 10, Y + 42, 10, 4, p.GREY)
+		p.box(X + w.x - 1, y + w.y - 1, 7, 13, p.INK)
+		p.box(X + w.x, y + w.y, 5, 11, wheel)
+	p.box(X + 7, y + 2, 16, 48, body)
+	p.box(X + 9, y + 4, 12, 44, p.INK)
+	p.box(X + 5, y + 10, 20, 3, _damage_color(p, "steering"))
+	p.box(X + 10, y + 15, 10, 9, _damage_color(p, "engine"))
+	p.box(X + 10, y + 27, 10, 5, p.GREY)
+	p.box(X + 10, y + 42, 10, 4, p.GREY)
 
 
 func _damage_color(p: PixelCanvas, key: String) -> Color:

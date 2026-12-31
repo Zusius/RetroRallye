@@ -54,6 +54,7 @@ static var _glyphs := {}
 
 var painter: Callable
 var grid := GRID            ## feiner für kleine Schrift, vor dem Einhängen setzen
+var bare := false           ## nur die Textur für 3D-Flächen, nichts auf dem Bildschirm; vor dem Einhängen setzen
 var edge: Array = OUTLINE   ## Rand bei text(outline)
 var g: Node2D
 var _vp: SubViewport
@@ -76,6 +77,8 @@ func _ready() -> void:
 		if painter.is_valid():
 			painter.call(self))
 	vp.add_child(g)
+	if bare:
+		return
 	var view := TextureRect.new()
 	view.texture = vp.get_texture()
 	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -84,6 +87,10 @@ func _ready() -> void:
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(view)
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func texture() -> ViewportTexture:
+	return _vp.get_texture()
 
 
 func _process(_delta: float) -> void:

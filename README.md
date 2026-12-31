@@ -32,6 +32,8 @@ Du brauchst Windows oder Linux (64 Bit, etwa ab Ubuntu 22.04) und eine Grafikkar
 | Lenken | linker Stick | A, D oder Pfeile |
 | Handbremse | X / A | Leertaste |
 | Kamera | Dreieck / Y | C |
+| Playlist wechseln | Steuerkreuz links / rechts | M |
+| Lied wechseln | Steuerkreuz hoch / runter | N |
 | Zurück auf die Strecke (+5 s) | Create / View | R |
 | Neustart | Create / View halten | R halten |
 | Pause | Options / Menu | Esc |
@@ -42,6 +44,8 @@ Du brauchst Windows oder Linux (64 Bit, etwa ab Ubuntu 22.04) und eine Grafikkar
 - **Zeitjagd:** Strecken durch Wald, Moor und Berge, im Winter, Sommer, Regen, Nebel oder Schneesturm
 - **Daily:** jeden Tag eine neue Strecke, für alle dieselbe
 - **Rallye:** sechs Etappen, der Schaden bleibt, dazwischen flickt das Team dein Auto
+- **Fahrersitz:** mit Dreieck / Y oder C ins Cockpit, mit Rückspiegel, Radio und Wischern (jedes Auto mit eigenem Innenraum)
+- **Musik:** vier Playlists von Synthwave über Chiptune bis Eurobeat, fürs Menü und fürs Fahren getrennt wählbar
 - **Online-Bestenliste:** freiwillig, unter Optionen, Online, Neues Konto. Name und Passwort genügen, du bleibst angemeldet. Gesendet werden Name, Bestzeiten und gefahrene Spur, ohne Konto nichts
 
 ![Sechs Tagesstrecken als Karte](docs/bilder/daily.png)
@@ -52,7 +56,7 @@ Das ist eine Testversion. Was nervt, was macht Spaß, wo war es unfair, lief es 
 
 ## Für Entwickler
 
-Gebaut mit Godot 4.8 (GDScript). Projekt öffnen und starten, zusätzliche Dateien braucht es nicht: Geräusche, Texturen und Strecken entstehen im Code.
+Gebaut mit Godot 4.8 (GDScript). Projekt öffnen und starten, zusätzliche Dateien braucht es nicht: Geräusche, Texturen und Strecken entstehen im Code. Auch die Musik ist berechnet, `tools/music/build.py` baut sie neu.
 
 - [GDD.md](GDD.md): Spielkonzept
 - [docs/CONTRACTS.md](docs/CONTRACTS.md): Aufbau und Absprachen im Code

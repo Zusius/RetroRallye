@@ -122,7 +122,7 @@ func _front() -> void:
 	add("LightPod", "black")
 	var xs := [-0.36, -0.12, 0.12, 0.36]
 	for i in 4:
-		tube(Vector3(xs[i], -0.02, 0), 0.108, 0.082, NOSE - 0.02, NOSE - 0.14, 10)
+		tube(Vector3(xs[i], -0.02, 0), 0.108, 0.082, NOSE - 0.02, NOSE - 0.14, 10, true)
 	add("PodHousing", "black")
 	for i in 4:
 		disc_z(Vector3(xs[i], -0.02, NOSE - 0.125), 0.087, 10, -1.0)

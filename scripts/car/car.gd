@@ -22,6 +22,8 @@ const WHEEL_NAMES: Array[String] = ["FL", "FR", "RL", "RR"]
 const MS_TO_KMH := 3.6
 const Kit := preload("res://scripts/car/car_kit.gd")
 const Look := preload("res://scripts/car/car_look.gd")
+const Cockpit := preload("res://scripts/car/cockpit.gd")
+const LightBeams := preload("res://scripts/car/light_beams.gd")
 
 # ---------------------------------------------------------------------------
 # Oeffentliche API (Contract)
@@ -464,6 +466,7 @@ var _smoke_level: int = 0
 ## Karriere: Auto, Tuning, Reifen und Lack; leer = Falke im Serienzustand. Setzen mit set_kit().
 var kit := {}
 var _model := "falke"
+var _cockpit: Node3D             ## Innenraum, nur solange man vom Fahrersitz aus fährt
 var _stock := {}                  # Serienwerte aller Felder, die ein Kit ändern kann
 var _rng := RandomNumberGenerator.new()
 
@@ -488,6 +491,7 @@ func _ready() -> void:
 ## Auto der Karriere umbauen, {} = Falke im Serienzustand. Der Schaden bleibt, wie er ist;
 ## bei einem anderen Modell danach set_damage_state() aufrufen.
 func set_kit(k: Dictionary) -> void:
+	set_cockpit(false)   # die Kamera schaltet ihn im nächsten Tick neu ein
 	kit = k
 	var model: String = k.get("car", "falke")
 	if model != _model:
@@ -545,6 +549,79 @@ func eye_lift() -> float:
 	return float(Kit.CARS[_model].shape.get("eye", 0.0))
 
 
+## Radeinschlag (rad), + = rechts
+func steer_angle() -> float:
+	return _steer_angle
+
+
+## Auge des Fahrers, Blickwinkel und Farben, leer = man sitzt nicht im Innenraum
+func cockpit_room() -> Dictionary:
+	return _cockpit.room if in_cockpit() else {}
+
+
+func in_cockpit() -> bool:
+	return is_instance_valid(_cockpit)
+
+
+## Innenraum ein- und aushängen. Dach, Scheiben, Spiegel und Türleisten wechseln dazu auf eine Ebene, die die Kamera auf dem
+## Fahrersitz auslässt (chase_camera.gd); für alle anderen Kameras sieht das Auto aus wie immer.
+func set_cockpit(on: bool) -> void:
+	on = on and Cockpit.has_room(_model)
+	if on == in_cockpit():
+		return
+	var body := get_node("Visual/Body")
+	for n in body.get_children():
+		var mi := n as MeshInstance3D
+		if mi == null or mi.name == "HullOpen":
+			continue
+		var c := mi.position + mi.get_aabb().get_center()
+		if mi.name == "Hull" or ((c.y > 0.2 or absf(c.x) > 0.7) and c.z > -0.9 and c.z < 1.45):
+			mi.layers = Cockpit.OUTSIDE if on else 1
+			if mi.name != "Hull":   # der Innenraum wirft den Schatten selbst, so fällt Licht durch die Scheiben
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if not on:
+		_cockpit.queue_free()
+		_cockpit = null
+		if body.has_node("HullOpen"):
+			body.get_node("HullOpen").free()
+		return
+	body.add_child(_open_hull(body.get_node("Hull")))
+	_cockpit = Cockpit.new()
+	add_child(_cockpit)
+	_cockpit.setup(self, _model, kit.get("look", {}))
+
+
+## Karosserie ohne Seitenwände und das Blech unter dem Dachaufbau, das sonst quer durch den Innenraum liefe
+func _open_hull(hull: MeshInstance3D) -> MeshInstance3D:
+	var arr := hull.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	for t in range(0, v.size(), 3):
+		var z := (v[t].z + v[t + 1].z + v[t + 2].z) / 3.0
+		if n[t].y > 0.5 and z > -0.86 and z < 1.45:
+			continue
+		if absf(n[t].x) > 0.5 and maxf(v[t].z, maxf(v[t + 1].z, v[t + 2].z)) > -0.6:   # Seitenwände: innen sind die Türverkleidungen
+			continue
+		for i in 3:
+			vs.append(v[t + i])
+			ns.append(n[t + i])
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = vs
+	out[Mesh.ARRAY_NORMAL] = ns
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	var mi := MeshInstance3D.new()
+	mi.name = "HullOpen"
+	mi.mesh = m
+	mi.material_override = hull.get_active_material(0)
+	mi.layers = Cockpit.LAYER
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
 func _repaint() -> void:
 	if not kit.is_empty():
 		Look.apply(get_node("Visual"), _model, kit.get("look", {}))
@@ -553,6 +630,7 @@ func _repaint() -> void:
 			_break_lamp(l)
 	elif _body_parts.has("Hull") and (_body_parts["Hull"]["node"] as MeshInstance3D).material_override != null:
 		_set_model(_model)   # frisches Modell: Lack und ausgeblendete Teile sind wieder wie gebaut
+	_update_lights()   # die Strahlen kommen aus den Lampen, die jetzt am Auto sind
 
 
 func _setup_wheels() -> void:
@@ -1481,6 +1559,11 @@ const LIGHT_ENERGY := 7.0
 var _lights: Node3D
 var _light_strength := 1.0
 var _beams: Array[SpotLight3D] = []
+var _rays: LightBeams
+
+
+func lights_on() -> bool:
+	return _lights != null
 
 
 func set_lights(on: bool, strength := 1.0) -> void:
@@ -1497,65 +1580,35 @@ func set_lights(on: bool, strength := 1.0) -> void:
 	$Visual.add_child(_lights)
 	# Fernlicht schmal und weit, Zusatzlampen breit auf den Straßenrand
 	for e: Array in [[Vector3(-0.45, 0.05, -2.0), 19.0, 110.0, 1.0], [Vector3(0.45, 0.05, -2.0), 19.0, 110.0, 1.0],
-			[Vector3(0.0, 0.3, -1.95), 58.0, 45.0, 0.45]]:
+			[Vector3(0.0, 0.3, -1.95), 70.0, 45.0, 0.85]]:
 		var s := SpotLight3D.new()
 		s.position = e[0] * Vector3(1.0, 1.0, float(Kit.CARS[_model].shape.nose)) + Vector3.UP * eye_lift()
 		s.rotation_degrees = Vector3(0.5 if float(e[3]) == 1.0 else -4.0, -4.0 * signf(s.position.x), 0.0)
 		s.spot_angle = e[1]
 		s.spot_range = e[2]
 		s.spot_attenuation = 0.35
-		s.spot_angle_attenuation = 0.8
+		s.spot_angle_attenuation = 0.8 if float(e[3]) == 1.0 else 3.2   # die breiten laufen am Rand weich aus
 		s.light_color = Color(1.0, 0.90, 0.68)
 		s.light_specular = 0.3
 		s.set_meta("share", e[3])
 		_lights.add_child(s)
 		_beams.append(s)
-		if float(e[3]) == 1.0:
-			_lights.add_child(_light_cone(s.position))
 	var tail := OmniLight3D.new()
 	tail.position = Vector3(0.0, -0.1, 3.1)
 	tail.omni_range = 3.0
 	tail.light_energy = 0.25
 	tail.light_color = Color(1.0, 0.12, 0.08)
 	_lights.add_child(tail)
+	_rays = LightBeams.new()
+	_lights.add_child(_rays)
 	_update_lights()
 
 
 func _update_lights() -> void:
 	for s in _beams:
 		s.light_energy = LIGHT_ENERGY * _light_strength * float(s.get_meta("share")) * (1.0 - 0.2 * _lamps_out.size())
-
-
-## Sichtbarer Lichtkegel in der trüben Luft
-func _light_cone(at: Vector3) -> MeshInstance3D:
-	var c := CylinderMesh.new()
-	c.top_radius = 0.09
-	c.bottom_radius = 2.4
-	c.height = 13.0
-	c.radial_segments = 12
-	c.rings = 1
-	c.cap_top = false
-	c.cap_bottom = false
-	var img := Image.create(1, 16, false, Image.FORMAT_RGBA8)
-	for y in 16:
-		img.set_pixel(0, y, Color(1.0, 0.92, 0.72, 0.07 * pow(1.0 - y / 15.0, 1.5)))
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.disable_fog = true
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.uv1_scale = Vector3(1.0, 2.0, 1.0)   # der Mantel nutzt nur die obere Hälfte der Textur
-	m.texture_repeat = false
-	c.material = m
-	var mi := MeshInstance3D.new()
-	mi.mesh = c
-	mi.layers = 2   # der Pressefotograf (press.gd) lässt die Kegel weg
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.basis = Basis(Vector3.RIGHT, deg_to_rad(86.5))
-	mi.position = at + mi.basis * Vector3(0.0, -6.5, 0.0)
-	return mi
+	if is_instance_valid(_rays):
+		_rays.refresh(get_node("Visual/Body"), _lamp_off_mat)
 
 
 func _update_damage_visuals() -> void:

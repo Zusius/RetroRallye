@@ -1,5 +1,5 @@
 extends RefCounted
-## Spieleinstellungen (user://settings.cfg). Spielername, Lautstaerken je Audio-Bus und Fahrhilfen.
+## Spieleinstellungen (user://settings.cfg). Spielername, Lautstaerken je Audio-Bus, Playlists und Fahrhilfen.
 ## Stufe 7 entspricht der Grundmischung aus default_bus_layout.tres bzw. codriver.gd.
 
 const PATH := "user://settings.cfg"
@@ -11,7 +11,12 @@ const VOLUMES := {
 	"engine": ["Engine"],
 	"world": ["Surface", "Impacts"],
 	"codriver": ["CoDriver"],
+	"music": ["Music"],
 }
+
+## Playlists aus music.gd in der Reihenfolge zum Durchschalten, "" = keine Musik
+const PLAYLISTS := ["", "nachtfahrt", "pixel", "eurobeat", "vollgas"]
+const MUSIC_PLACES := {"menu": "nachtfahrt", "drive": ""}   ## Grundwert je Platz: beim Fahren bleibt es still
 
 ## Stufen der Fahrhilfen: aus, leicht, mittel, stark. LEICHT ist das abgestimmte Fahrgefühl.
 const ASSIST_NAMES := ["AUS", "LEICHT", "MITTEL", "STARK"]
@@ -36,7 +41,9 @@ const NAME_CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789-"
 var player := ""                   ## leer = noch nie eingegeben
 var levels := {}
 var assists := {}
+var music := {}                    ## Platz (menu, drive) -> Playlist
 var video := {"window": 0, "pixels": PIXEL_BASE, "ghosts": 2}
+var view := 0                      ## zuletzt gewählte Kamera, siehe ChaseCamera.Mode
 static var in_background := false  ## Fenster nicht im Vordergrund: kein Ton
 static var _base_db := {}          ## statisch: übersteht den Wechsel der Etappe
 
@@ -58,6 +65,11 @@ func _init() -> void:
 		var top: int = VIDEO_NAMES[key].size() - 1
 		var raw: Variant = cf.get_value("video", key, video[key])
 		video[key] = clampi(int(raw), 0, top) if (raw is int or raw is float) else video[key]
+	var cam: Variant = cf.get_value("video", "view", 0)
+	view = clampi(int(cam), 0, 2) if (cam is int or cam is float) else 0
+	for key: String in MUSIC_PLACES:
+		var raw := str(cf.get_value("music", key, MUSIC_PLACES[key]))
+		music[key] = raw if raw in PLAYLISTS else MUSIC_PLACES[key]
 	for key: String in ASSISTS:
 		var raw: Variant = cf.get_value("assists", key, ASSIST_BASE)
 		assists[key] = clampi(int(raw), 0, ASSIST_NAMES.size() - 1) if (raw is int or raw is float) else ASSIST_BASE
@@ -90,6 +102,9 @@ func save() -> void:
 	cf.set_value("player", "name", player)
 	for key: String in assists:
 		cf.set_value("assists", key, assists[key])
+	cf.set_value("video", "view", view)
+	for key: String in music:
+		cf.set_value("music", key, music[key])
 	for key: String in video:
 		cf.set_value("video", key, video[key])
 	var err := cf.save(PATH)

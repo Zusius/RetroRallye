@@ -8,7 +8,7 @@ const Stages := preload("res://scripts/track/stages.gd")
 
 const SIZE := Vector2i(300, 208)
 const KINDS := ["crash", "jump", "drift", "finish"]
-const BEAMS := 2                     ## Ebene der Lichtkegel, siehe Car.set_lights()
+const BEAMS := 2                     ## Ebene der Lichtstrahlen, siehe light_beams.gd
 const PAUSE := 1.2                   ## s zwischen zwei Fotos
 const CRASH_MIN := 7.0               ## m/s
 const AIR_MIN := 0.4                 ## s in der Luft bis zum Foto

@@ -192,8 +192,7 @@ func _pods() -> void:
 
 func _pod_housing(p: Array) -> void:
 	var c := Vector3(p[0], p[1], 0)
-	tube(c, p[2] * 1.22, p[2] * 0.94, p[3] + 0.12, p[3], 12)
-	disc_z(Vector3(p[0], p[1], p[3] + 0.12), p[2] * 1.22, 12, 1.0)
+	tube(c, p[2] * 1.22, p[2] * 0.94, p[3] + 0.12, p[3], 12, true)
 	bx(Vector3(p[0], p[1] - p[2] * 1.25, p[3] + 0.08), Vector3(0.05, p[2] * 0.8, 0.05))
 
 

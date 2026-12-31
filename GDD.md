@@ -1,7 +1,7 @@
 # Group P – Game Design Document
 
 > **Spieltitel:** Group P
-> **Stand:** 28.12.2026 · Version 0.2
+> **Stand:** 31.12.2026 · Version 0.2
 > **Genre:** Rallye-Rennspiel gegen die Zeit (Sim-Arcade)
 > **Plattform:** PC · **Steuerung:** Gamepad (primär), Tastatur (alternativ)
 > **Engine:** Godot 4 (Vorschlag)
@@ -76,6 +76,8 @@ Etappe wählen → Start-Countdown → Fahren (Kurven, Drifts, Risiko)
 | Bremse / Rückwärts | Linker Trigger (analog) | S / ↓ |
 | Handbremse | X (PS) / A (Xbox) | Leertaste |
 | Kamera wechseln | Y / Dreieck | C |
+| Playlist wechseln | Steuerkreuz links / rechts | M |
+| Lied wechseln | Steuerkreuz hoch / runter | N |
 | Zurücksetzen auf Strecke | Select / Back | R |
 | Pause | Start | Esc |
 
@@ -121,7 +123,17 @@ Einstellbar in den Optionen:
 
 - **Verfolgerkamera** hinter dem Auto (Standard)
 - **Motorhaube**
-- **Cockpit**
+- **Cockpit:** jedes Auto hat seinen eigenen Innenraum, Bilder in `docs/bilder/cockpit/gebaut_alle.png`
+  - **Falke:** Straßensportler der 80er mit weißem Überrollkäfig: rote Nähte, orange Uhren, Kassettenradio, Würfel am Spiegel. Das Armaturenbrett ist ein durchgehender Schwung von Tür zu Tür, Uhren, runde Lüfter und Schalter sind darin eingelassen. Entwürfe in `docs/bilder/cockpit/`
+  - **Wiesel:** Slalom-Umbau. Nacktes weißes Blech, blauer Käfig, großer Drehzahlmesser, Schaltlampen, Fensternetz, Medaille am Spiegel
+  - **Dachs:** Schaltzentrale. Kantig und dunkel, Mittelkonsole zum Fahrer gedreht, Bordcomputer mit Uhrzeit und Außentemperatur, kleine Uhren, Autotelefon, Duftkrone
+  - **Luchs:** Rennwagen mit Straßenzulassung. Leder, weiße Uhren und goldener Luchs auf dem Brett, dazu Alublech, gelber Käfig, Schaltlampen und Kippschalter
+  - **Skorpion:** Dakar. Navi mit der Strecke, Roadbook, Kompass, Wegmesser, Sand auf dem Brett. In der freien Fahrt zeigen Navi und Roadbook die nächsten Wegpunkte
+  - Nicht gewählte Entwürfe (`<auto>_vergleich.png`) bleiben im Baukasten und könnten später in der Garage wählbar werden
+  - **Lebendig:** Lenkrad und Hände gehen mit, die rechte Hand schaltet und zieht die Handbremse. Drehzahl, Gang, Tempo und Ladedruck stehen auf den Uhren im Auto, dafür verschwinden sie aus dem HUD. Der Rückspiegel ist echt, das Radio zeigt Playlist und Lied, der Beifahrer hat die nächsten Ansagen auf dem Block. Bei Regen und Schnee sammeln sich Tropfen, und die Wischer laufen; bei starkem Schaden reißt die Scheibe
+  - Der in der Garage gewählte Tacho färbt auch die Uhren im Auto
+  - Der Kopf federt leicht mit, gleicht Nicken und Wanken etwas aus und schaut im Drift dorthin, wo es hingeht
+- Das Spiel merkt sich die zuletzt gewählte Kamera
 
 ## 5. Spielmodi
 
@@ -296,7 +308,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - **Talfahrt** (gebaut, Schneepass, 2,9 km, gut 2 Minuten): Start im Bergdorf auf 96 m, lange schnelle Rampen und drei Kehren hinunter, Bergwald mit Sprung, Matschkehren am Hangfuß
 - **Zustände** (gebaut): Jede Etappe gibt es im Winter (Schnee auf der Landstraße), im Sommer (trockener Asphalt, mehr Grip) und im Regen (nasser Asphalt, alles rutschiger, trüber Himmel). Der Verlauf bleibt gleich. Weitere Zustände (z. B. Nacht, Herbst) sind möglich
 - **Schwere Verhältnisse** (im Menü rot als „schwer“ gekennzeichnet):
-  - **Licht** (gebaut): Bei Regen, Nebel und Sturm ist es düster, das Auto fährt mit Scheinwerfern. Kaputte Zusatzlampen kosten Licht
+  - **Licht** (gebaut): Bei Regen, Nebel und Sturm ist es düster, das Auto fährt mit Scheinwerfern. Aus jeder Lampe kommt ein eigener weicher Strahl, im Nebel deutlicher als in klarer Nacht. Kaputte Zusatzlampen kosten Licht
   - **Nebel** (gebaut): nach knapp 60 m ist alles weg, Straße feucht wie im Regen. Der Beifahrer zeigt die Kurven früher an
   - **Sturm** (gebaut): Schneetreiben, nach gut 65 m ist alles weg, alles zugeschneit, weniger Grip als im Winter. Böen drücken das Auto spürbar zur Seite, auf der Passhöhe am stärksten. Verwehungen ragen von einer Seite in die Fahrbahn, daneben bleibt eine freie Spur. Böen und Verwehungen liegen immer an denselben Stellen, damit Zeiten vergleichbar sind
   - **Weitere Ideen:** Gewitter mit Starkregen und tiefen Pfützen (Aquaplaning), Glatteis mit einzelnen spiegelnden Eisplatten, Tauwetter mit Schneematsch, Nacht mit Zusatzscheinwerfern
@@ -328,10 +340,18 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - **Untergrund:** Matsch, Schnee und Schotter klar unterscheidbar
 - **Treffer:** dumpf und spürbar, Schadensgeräusche (klapperndes Blech, stotternder Motor)
 - **Beifahrer:** Stimme im Funk-Stil (siehe 4.5)
-- **Musik:**
-  - Menü: Chiptune oder Synthwave
-  - Beim Fahren, einstellbar: **aus** (Standard, nur Motor und Beifahrer) oder **Eurobeat**
-  - Nur eigene oder lizenzfreie Stücke
+- **Musik (gebaut):** vier Playlists mit je drei Stücken von rund zwei Minuten
+
+  | Playlist | Klang | Stücke |
+  |---|---|---|
+  | Nachtfahrt | Synthwave | Nebellicht, Letzte Tankstelle, Mitternachtspass |
+  | Pixel | Chiptune, wie aus der alten Konsole | Spielhalle, Bonusrunde, Neuer Rekord |
+  | Eurobeat | schnell und bunt | Sutututu, Herz aus Boost, Funkenflug |
+  | Vollgas | Eurobeat mit verzerrten Gitarren | Handbremse, Voller Einschlag, Schottergewitter |
+
+  - Unter Optionen, Musik hat das Menü und das Fahren je eine eigene Playlist. Grundeinstellung: Nachtfahrt im Menü, beim Fahren **aus** (nur Motor und Beifahrer)
+  - Beim Fahren schaltet das Steuerkreuz um, ohne Pause; der Titel steht kurz unten im Bild
+  - Alle Stücke sind selbst geschrieben und vollständig im Code berechnet (`tools/music`), ohne fremde Aufnahmen
 
 ## 9. Bestenliste
 
@@ -376,7 +396,7 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Pause im gleichen Look: Weiter · Neustart · Optionen · Hauptmenü
 - Bestenliste im Hauptmenü: große Klapptafel, ausführliche Ansicht mit Namen, Strafen und Fahrhilfen-Symbol, für Mitmacher auch online
 - Beim ersten Start fragt das Spiel nach dem Namen für die Bestenliste (bis 11 Zeichen; tippen oder Buchstabenfeld am Controller), später änderbar in den Optionen
-- Optionen: Lautstärken, Fahrhilfen, Bild (Fenster, Vollbild im Fenster, Vollbild; Schärfe) und Name (gebaut); später Steuerung, Beifahrer, Kamera, Musik
+- Optionen: Lautstärken, Fahrhilfen, Bild (Fenster, Vollbild im Fenster, Vollbild; Schärfe), Musik und Name (gebaut); später Steuerung, Beifahrer, Kamera
 - Im Hintergrund ist das Spiel stumm; fällt der Controller aus, geht es in die Pause
 - Wenig Klicks bis zur Strecke
 
@@ -412,7 +432,6 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Prüfen, ob die Namen „Group P“ und „Falke B8“ schon vergeben sind (z. B. Steam-Suche)
 - Reparaturkosten und Zeitbudget im Service nach Playtests nachstellen
 - Höhe der Zeitstrafe beim Zurücksetzen
-- Woher die Eurobeat-Stücke kommen (selbst produzieren, beauftragen, lizenzfrei)
 - Beifahrer-Stimme: selbst eingesprochen oder beauftragt?
 - Karriere: endgültiger Name fürs Startauto (bisher Wiesel); wo Elch und Kranich hineinpassen; Preise, Startgelder und Ruf-Punkte nach Playtests nachstellen
 
@@ -436,6 +455,8 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 - Strecken in mehreren Zuständen (Winter, Sommer, Regen); Daily mit täglich erzeugter Strecke
 - Karriere mit Ruf, Geld, Tuning und Optik, von lokalen Rallyes bis zur Wüste. Geld ist spürbar, aber ohne Pleite dank Leihwagen; Etappen etwa 5 km; viele Rallyes je Ruf-Level; Oberfläche wie in 5.4
 - Autos der Karriere: Wiesel, Dachs, Luchs, Falke als Spitze, danach der Skorpion für die Wüste; Elch (Rallye-Kombi) und Kranich vorgemerkt
+- Sicht vom Fahrersitz mit eigenem Innenraum je Auto; der Falke ist ein Straßensportler mit Käfig. Uhren nie als aufgesetzter Kasten, sondern ins Brett eingearbeitet; keine großen kahlen Flächen, lieber Schwünge und Details; alle Uhren sind vom Sitz aus ganz zu sehen, nichts überlappt
+- Musik in mehreren thematischen Playlists, zwischen denen man wechseln kann
 - Spielname **Group P** (Wortspiel aus Group B und Pixel), Autoname **Falke B8**
 
 **Vorschläge des Designers (änderbar)**

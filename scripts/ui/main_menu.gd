@@ -27,21 +27,24 @@ const Rally := preload("res://scripts/core/rally.gd")
 const ResultPanel := preload("res://scripts/ghost/leaderboard_panel.gd")
 const Career := preload("res://scripts/core/career.gd")
 const CareerPages := preload("res://scripts/ui/career_pages.gd")
+const Music := preload("res://scripts/audio/music.gd")
 
 enum Page { MAIN, PAUSE, OPTIONS, BOARD, STAGES, RALLY, STANDING, SERVICE, DAILY, ASSISTS, NAME, ONLINE, VIDEO, WORK,
-	WORLD, REGION, ENTRY, PODIUM, PAPER, RECEIPT, GARAGE, LOOK, TIRES }
+	WORLD, REGION, ENTRY, PODIUM, PAPER, RECEIPT, GARAGE, LOOK, TIRES, MUSIC }
 
 const ITEMS := {
 	Page.MAIN: ["KARRIERE", "ZEITJAGD", "RALLYE", "DAILY", "BESTENLISTE", "OPTIONEN", "BEENDEN"],
-	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "FAHRHILFEN", "BILD", "NAME", "ZURÜCK"],
+	Page.OPTIONS: ["GESAMT", "MOTOR UND TURBO", "UMGEBUNG", "BEIFAHRER", "MUSIK", "FAHRHILFEN", "BILD", "NAME", "ZURÜCK"],
+	Page.MUSIC: ["LAUTSTÄRKE", "IM MENÜ", "BEIM FAHREN", "ZURÜCK"],
 	Page.VIDEO: ["ANZEIGE", "SCHÄRFE", "GHOSTS", "ZURÜCK"],
 	Page.WORK: ["ÜBERSPRINGEN"],
 	Page.ASSISTS: ["LENKHILFE", "TRAKTION", "ZURÜCK"],
 	Page.DAILY: ["FAHREN", "ZURÜCK"],
 }
 const VIDEO_KEYS := ["window", "pixels", "ghosts"]
-const VOLUME_STEP := 26
+const VOLUME_STEP := 23
 const VOLUME_KEYS := ["master", "engine", "world", "codriver"]
+const MUSIC_KEYS := ["", "menu", "drive"]   ## Zeilen der Seite MUSIK mit einer Playlist
 const ASSIST_KEYS := ["steering", "traction"]
 ## Was die Stufe beim Fahren macht, je zwei Zeilen
 const ASSIST_TEXTS := {
@@ -77,6 +80,7 @@ const NAME_COLS := 8           ## Buchstabenfeld, darunter LEER, LÖSCHEN, FERTI
 
 var settings: Settings
 var online: Online
+var music: Music
 var career := CareerPages.new()
 ## Bestenlisten je Etappe und Zustand (run_id -> sortierte Eintraege).
 var boards := {}
@@ -87,6 +91,7 @@ var _day := ""                             ## Tagesstrecke auf der Daily-Seite
 var _entry := ""                           ## was die Seite NAME gerade abfragt, siehe ENTRIES; leer = Spielername
 var _account := ""                         ## Nutzername für das Passwort, das gerade eingegeben wird
 var _password := ""                        ## erste Eingabe, bis sie wiederholt ist
+var _music_row := "menu"                   ## Seite MUSIK: dieser Platz ist zu hören und seine Lieder stehen da
 var _busy := false                         ## wartet auf den Server
 var _msg := ""                             ## Meldung auf den Seiten NAME und ONLINE
 var _online_view := false                  ## Bestenliste zeigt den Server statt der eigenen Zeiten
@@ -146,6 +151,7 @@ func open(home: Page) -> void:
 
 func close() -> void:
 	visible = false
+	music.preview = ""
 
 
 ## Ladebild; bleibt stehen, bis die neue Szene uebernimmt.
@@ -218,6 +224,9 @@ func _go(p: Page, item := 0) -> void:
 	if p == Page.ONLINE and online.joined():
 		sel = 3 if online.has_password else 0   # nichts Endgültiges vorauswählen
 	_t = 0.0
+	if p == Page.MUSIC:
+		_music_row = music.place
+	music.preview = _music_row if p == Page.MUSIC else ""
 	if CAREER.has(p):
 		career.opened(CAREER[p])
 	_layout()
@@ -271,6 +280,10 @@ func _process(delta: float) -> void:
 		_video_step(1)
 	elif page == Page.VIDEO and Input.is_action_just_pressed("ui_left"):
 		_video_step(-1)
+	elif page == Page.MUSIC and Input.is_action_just_pressed("ui_right"):
+		_music_step(1)
+	elif page == Page.MUSIC and Input.is_action_just_pressed("ui_left"):
+		_music_step(-1)
 	elif page == Page.STAGES and Input.is_action_just_pressed("ui_right"):
 		_cond_step(1)
 	elif page == Page.STAGES and Input.is_action_just_pressed("ui_left"):
@@ -448,6 +461,19 @@ func _video_step(dir: int) -> void:
 	video_changed.emit()
 
 
+## Nächste Playlist für die gewählte Zeile
+func _music_step(dir: int) -> void:
+	if sel in [1, 2]:
+		music.step_list(MUSIC_KEYS[sel], dir)
+
+
+## Wer auf einer Playlist steht, hört sie auch
+func _music_hovered() -> void:
+	if page == Page.MUSIC and sel in [1, 2]:
+		_music_row = MUSIC_KEYS[sel]
+		music.preview = _music_row
+
+
 func _all_fine() -> bool:
 	return Rally.PARTS.all(func(p: String) -> bool: return Rally.minutes_for(p) == 0)
 
@@ -507,7 +533,7 @@ func _days() -> Array:
 
 func _slide_input(delta: float) -> void:
 	var minutes := page == Page.SERVICE and sel < Rally.PARTS.size()
-	if not visible or not (minutes or page == Page.OPTIONS and sel < VOLUME_KEYS.size()):
+	if not visible or not (minutes or _slider_key(sel) != ""):
 		return
 	var dir := int(Input.is_action_pressed("ui_right")) - int(Input.is_action_pressed("ui_left"))
 	if dir == 0:
@@ -523,7 +549,7 @@ func _slide_input(delta: float) -> void:
 	if minutes:
 		_repair_to(Rally.PARTS[sel], int(_repairs.get(Rally.PARTS[sel], 0)) + dir)
 		return
-	_set_volume(sel, int(settings.levels[VOLUME_KEYS[sel]]) + dir)
+	_set_volume(_slider_key(sel), int(settings.levels[_slider_key(sel)]) + dir)
 
 
 func _input(event: InputEvent) -> void:
@@ -556,14 +582,18 @@ func _input(event: InputEvent) -> void:
 		if sel != hit:
 			_confirm = ""
 			sel = hit
+			_music_hovered()
 			if CAREER.has(page):
 				career.hovered(CAREER[page])
-		if page == Page.OPTIONS and hit < VOLUME_KEYS.size() and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		if _slider_key(hit) != "" and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			_volume_at(hit, m.x)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		sel = hit
-		if page == Page.OPTIONS and hit < VOLUME_KEYS.size():
+		_music_hovered()
+		if _slider_key(hit) != "":
 			_volume_at(hit, m.x)
+		elif page == Page.MUSIC and hit in [1, 2]:
+			_music_step(-1 if m.x < SLIDER_X + 14 else 1)
 		elif page == Page.ASSISTS and hit < ASSIST_KEYS.size():
 			_set_assist(hit, int((m.x - SLIDER_X) / ASSIST_STEP))
 		elif page == Page.SERVICE and hit < Rally.PARTS.size() and m.x > 150.0:
@@ -575,6 +605,7 @@ func _input(event: InputEvent) -> void:
 func _move(dir: int) -> void:
 	sel = posmod(sel + dir, _items().size())
 	_confirm = ""
+	_music_hovered()
 	_layout()
 
 
@@ -599,6 +630,9 @@ func _back() -> void:
 		Page.VIDEO:
 			settings.save()
 			_go(Page.OPTIONS, ITEMS[Page.OPTIONS].find("BILD"))
+		Page.MUSIC:
+			settings.save()
+			_go(Page.OPTIONS, ITEMS[Page.OPTIONS].find("MUSIK"))
 		Page.WORK:
 			_activate()
 		Page.BOARD:
@@ -632,6 +666,14 @@ func _activate() -> void:
 		return
 	if page == Page.VIDEO and sel < VIDEO_KEYS.size():
 		_video_step(1)
+		return
+	if page == Page.MUSIC and sel in [1, 2]:   # nächstes Lied, bei AUS die erste Playlist
+		if settings.music[MUSIC_KEYS[sel]] == "":
+			_music_step(1)
+		else:
+			music.step_song(MUSIC_KEYS[sel], 1)
+		return
+	if page == Page.MUSIC and sel == 0:
 		return
 	if page == Page.ASSISTS and sel < ASSIST_KEYS.size():
 		_set_assist(sel, (int(settings.assists[ASSIST_KEYS[sel]]) + 1) % Settings.ASSIST_NAMES.size())
@@ -704,6 +746,7 @@ func _activate() -> void:
 		"ZEITJAGD": _go(Page.STAGES, maxi(0, Stages.ORDER.find(Stages.current)))
 		"BESTENLISTE": _go(Page.BOARD)
 		"OPTIONEN": _go(Page.OPTIONS)
+		"MUSIK": _go(Page.MUSIC)
 		"FAHRHILFEN": _go(Page.ASSISTS)
 		"NAME": _go(Page.NAME)
 		"BILD": _go(Page.VIDEO)
@@ -723,12 +766,18 @@ func _next_leg() -> void:
 		rally_leg_requested.emit()
 
 
+## Lautstärke, die an diesem Menüpunkt hängt, sonst leer
+func _slider_key(i: int) -> String:
+	if page == Page.OPTIONS and i < VOLUME_KEYS.size():
+		return VOLUME_KEYS[i]
+	return "music" if page == Page.MUSIC and i == 0 else ""
+
+
 func _volume_at(i: int, x: float) -> void:
-	_set_volume(i, ceili((x - SLIDER_X) / SLIDER_STEP))
+	_set_volume(_slider_key(i), ceili((x - SLIDER_X) / SLIDER_STEP))
 
 
-func _set_volume(i: int, level: int) -> void:
-	var key: String = VOLUME_KEYS[i]
+func _set_volume(key: String, level: int) -> void:
 	level = clampi(level, 0, Settings.MAX_LEVEL)
 	if level == int(settings.levels[key]):
 		return
@@ -746,7 +795,9 @@ func _layout() -> void:
 			continue
 		match page:
 			Page.OPTIONS:
-				_rects.append(Rect2(0, 58 + i * VOLUME_STEP, 150, VOLUME_STEP) if i < 4 else Rect2(0, _option_y(i) - 4, 144, 17))
+				_rects.append(Rect2(0, 52 + i * VOLUME_STEP, 150, VOLUME_STEP) if i < 4 else Rect2(0, _option_y(i) - 2, 144, 17))
+			Page.MUSIC:
+				_rects.append([Rect2(0, 42, 150, 26), Rect2(0, 74, 190, 46), Rect2(0, 124, 170, 46), Rect2(0, 226, 128, 21)][i])
 			Page.ONLINE:
 				_rects.append(Rect2(0, _rally_y(i) - 4, 170, 20))
 			Page.NAME:
@@ -828,6 +879,8 @@ func _paint(p: PixelCanvas) -> void:
 		_paint_assists(p)
 	elif page == Page.VIDEO:
 		_paint_video(p)
+	elif page == Page.MUSIC:
+		_paint_music(p)
 	elif page == Page.NAME:
 		_paint_name(p)
 	elif page == Page.ONLINE:
@@ -846,6 +899,8 @@ func _paint(p: PixelCanvas) -> void:
 	var hint := "X: OK" if pad else "ENTER: OK"
 	if page == Page.NAME:
 		hint = "X: OK   O: LÖSCHEN" if pad else "TIPPEN, DANN ENTER"
+	elif page == Page.MUSIC and sel in [1, 2] and settings.music[MUSIC_KEYS[sel]] != "":
+		hint = "X: NÄCHSTES LIED" if pad else "ENTER: NÄCHSTES LIED"
 	elif not page in [Page.MAIN, Page.SERVICE, Page.STANDING]:
 		hint += "   O: " if pad else "   ESC: "
 		hint += "WEITER" if page == Page.PAUSE else "ZURÜCK"
@@ -879,27 +934,58 @@ func _button(p: PixelCanvas, i: int) -> void:
 
 func _paint_options(p: PixelCanvas) -> void:
 	p.text("OPTIONEN", 16, 16, 3, p.WHITE)
-	p.text("LAUTSTÄRKE", 16, 44, 1, p.GREY)
+	p.text("LAUTSTÄRKE", 16, 41, 1, p.GREY)
 	for i in VOLUME_KEYS.size():
-		var y := 60 + i * VOLUME_STEP
-		var on := i == sel
-		var level: int = settings.levels[VOLUME_KEYS[i]]
-		if on:
-			p.box(0, y - 1, 8, 25, p.YELLOW)
-		p.text(_items()[i], SLIDER_X, y, 1, p.YELLOW if on else p.WHITE)
-		p.text(str(level) if level > 0 else "AUS", SLIDER_X + SLIDER_STEP * 10, y, 1, p.YELLOW if on else p.GREY, false, 2)
-		for n in Settings.MAX_LEVEL:
-			var c := Color("34353d")
-			if n < level:
-				c = p.RED if n >= 8 else (p.YELLOW if on else p.WHITE)
-			p.box(SLIDER_X + n * SLIDER_STEP, y + 11, SLIDER_STEP - 2, 12, c)
+		_slider(p, i, VOLUME_KEYS[i], 54 + i * VOLUME_STEP)
 	for i in range(4, _items().size()):
-		_item(p, i, _option_y(i), 144, 18)
+		_item(p, i, _option_y(i), 144, 17)
+
+
+func _slider(p: PixelCanvas, i: int, key: String, y: int) -> void:
+	var on := i == sel
+	var level: int = settings.levels[key]
+	if on:
+		p.box(0, y - 1, 8, 20, p.YELLOW)
+	p.text(_items()[i], SLIDER_X, y, 1, p.YELLOW if on else p.WHITE)
+	p.text(str(level) if level > 0 else "AUS", SLIDER_X + SLIDER_STEP * 10, y, 1, p.YELLOW if on else p.GREY, false, 2)
+	for n in Settings.MAX_LEVEL:
+		var c := COL_OFF
+		if n < level:
+			c = p.RED if n >= 8 else (p.YELLOW if on else p.WHITE)
+		p.box(SLIDER_X + n * SLIDER_STEP, y + 10, SLIDER_STEP - 2, 8, c)
+
+
+## Lautstärke, je eine Playlist fürs Menü und fürs Fahren, darunter die Lieder der gerade hörbaren
+func _paint_music(p: PixelCanvas) -> void:
+	p.text("MUSIK", 16, 16, 3, p.WHITE)
+	_slider(p, 0, "music", 44)
+	for i in [1, 2]:
+		var y: int = 26 + i * 50
+		var on: bool = i == sel
+		var key: String = settings.music[MUSIC_KEYS[i]]
+		var info: Dictionary = Music.LISTS.get(key, {"name": "AUS", "text": "NUR MOTOR UND BEIFAHRER" if i == 2 else "ES BLEIBT STILL", "color": p.GREY})
+		if on:
+			p.box(0, y - 2, 8, 46, p.YELLOW)
+		p.text(_items()[i], SLIDER_X, y, 1, p.YELLOW if on else p.WHITE)
+		p.text("<", SLIDER_X, y + 11, 2, p.YELLOW if on else COL_OFF)
+		p.text(info.name, SLIDER_X + 12, y + 11, 2, info.color)
+		p.text(">", SLIDER_X + 16 + p.text_width(info.name, 2), y + 11, 2, p.YELLOW if on else COL_OFF)
+		for n in Settings.PLAYLISTS.size():
+			p.box(SLIDER_X + n * 24, y + 28, 22, 4, info.color if Settings.PLAYLISTS[n] == key else COL_OFF)
+		p.text(info.text, SLIDER_X, y + 35, 1, p.GREY)
+	var list: String = settings.music[_music_row]
+	if list != "":
+		for n in Music.LISTS[list].songs.size():
+			var here: bool = n == music.song_index(_music_row)
+			if here:
+				p.text(">", SLIDER_X, 180 + n * 11, 1, Music.LISTS[list].color)
+			p.text(Music.LISTS[list].songs[n][1], SLIDER_X + 8, 180 + n * 11, 1, p.WHITE if here else p.GREY)
+	_item(p, 3, 230)
 
 
 ## Punkte unter den Lautstärken
 func _option_y(i: int) -> int:
-	return 169 + (i - 4) * 17
+	return 150 + (i - 4) * 17
 
 
 func _paint_video(p: PixelCanvas) -> void:

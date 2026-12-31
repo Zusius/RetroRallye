@@ -98,6 +98,8 @@ Alle Achsen-Actions mit Deadzone 0.1. Analogwert über `Input.get_action_strengt
 | `brake` | Linker Trigger (Achse 4) | S, Pfeil runter |
 | `handbrake` | X / Kreuz (Button 0) | Leertaste |
 | `camera_toggle` | Y / Dreieck (Button 3) | C |
+| `music_list_next` / `music_list_prev` | Steuerkreuz rechts / links | M / - |
+| `music_song_next` / `music_song_prev` | Steuerkreuz hoch / runter | N / - |
 | `reset_car` | Back / Select (Button 4) | R |
 | `pause` | Start (Button 6) | Escape |
 | `restart_stage` | Touchpad-Klick (Button 20) | Rücktaste |
@@ -142,6 +144,11 @@ assets/{textures,fonts,audio}  docs/
 ### Kamera (`ChaseCamera`, Gruppe `chase_camera`)
 
 `cycle_mode()`, `set_mode()`, `get_mode_name()`, `snap()`, Signal `mode_changed`.
+
+
+**Fahrersitz:** Im Modus `COCKPIT` ruft die Kamera jeden Tick `car.set_cockpit(true)`, in allen anderen Fällen (auch im Menü) `false`. Hat das Auto einen Eintrag in `Cockpit.ROOMS` (`scripts/car/cockpit.gd`), hängt `car.gd` den Innenraum ein, sonst bleibt die einfache Sicht mit `cockpit_offset`. Ebenen: 2 = Innenraum und Lichtkegel (Pressefotos lassen sie weg), 4 = Dach, Scheiben und Karosserie des Autos, solange man drin sitzt; nur die Fahrerkamera blendet 4 aus. `HullOpen` ist die Karosserie ohne Seitenwände und ohne das Blech unter dem Dachaufbau; Türleisten wechseln mit auf Ebene 4. Kopfbewegung: Exports `head_*` in `chase_camera.gd`. Gilt `car.in_cockpit()`, lässt das HUD Drehzahlmesser, Ladedruck und Liedtitel weg (steht im Radio) und setzt das Schadensbild über das Armaturenbrett. `settings.view` merkt sich die Kamera.
+
+Neuer Innenraum: Funktion in `tools/cockpits/<auto>.gd`, dort in `rooms()` eintragen, `tools/build_cockpit.gd` ausführen und die fertige Szene in `Cockpit.ROOMS` nennen. Gebaut wird der Raum, der wie das Auto heißt; die übrigen Einträge sind Entwürfe und kommen nur mit `-- raum=luchs_b` (dazu `ordner=…` für einen anderen Ort). Der Bau gibt je Raum `Mängel` aus und die Liste muss leer sein: Geräte, die sich überdecken, unter der Kante stecken oder unten aus dem Bild ragen (`flaws()` in `kit.gd`; Bauteile aus einfachen Kisten meldet man mit `_mark()` an). Der gemeinsame Baukasten ist `kit.gd` (Käfige, Lenkräder, Hände, Uhren, Kleinteile, Anhänger). Auge, Blickwinkel, Uhrenfarben und Spiegel stehen in `info` und landen als Meta `room` im Modell. Ursprung ist das Auge des Fahrers. Das Armaturenbrett entsteht aus einer Tabelle von Querschnitten (eine Zeile je Stelle von Tür zu Tür, `_around()` ergänzt die Türen), `_sweep()` und `_dashboard()` ziehen daraus eine runde Haut samt Naht und Zierleiste. `_on(x, y)`, `_on_top(x, t)` und `_on_door(z, y, rechts)` liefern die Stelle auf dieser Fläche; ihr Ergebnis kommt in `place`, danach sitzt jedes Bauteil (`_dial`, `_vent`, `_rocker`, `_toggle`, …) schräg und tief genug im Brett. Farben mit Deckkraft 0 leuchten nachts von selbst. Geradeaus müssen alle Uhren ganz zu sehen sein (Bildrand bei 16:10, Kranz und Hände in Ruhe), nichts darf ins Brett ragen, und Lampentöpfe am Auto sind hinten zu (`tube(…, true)`), weil man sie von innen sieht. Fehlende Teile (z. B. kein Radio) überspringt `cockpit.gd`. Alle Uhren liegen auf einem gemeinsamen Zeichenblatt (`SLOTS`); die runden (`GAUGES`) werden genau so fein gezeichnet, wie sie im Bild groß sind, sonst fallen Striche aus den Ziffern, der Spiegel zeichnet nur jedes dritte Bild.
 
 ### Zeitmessung (`StageTimer`, Gruppe `stage_timer`)
 
@@ -200,7 +207,9 @@ HUD und Beifahrer-Symbole zeichnen über `scripts/ui/pixel_canvas.gd` im 480x270
 
 ## Fahrzeugsound (scenes/audio/car_audio.tscn, Gruppe `car_audio`)
 Von main.gd als Kind "CarAudio" instanziert; findet das Auto über `player_car`. Prozedural (AudioStreamGenerator), 2D-Wiedergabe. Exports: `enabled`, `engine_volume_db`, `surface_volume_db`, `impact_volume_db`, `codriver_duck_db` (0 = kein Ducking; Motor/Turbo stehen im Vordergrund). F6 = Motor stumm.
-Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6), SFX (−12) ← Engine (+3), Surface (−3), Impacts (−1); CoDriver (−24, Funk ist nebensächlich, Symbole tragen die Info; Pegel setzt codriver.gd) → Master. Menü-Lautstärkeregler regeln diese Busse.
+Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−8), SFX (−12) ← Engine (+3), Surface (−3), Impacts (−1); CoDriver (−24, Funk ist nebensächlich, Symbole tragen die Info; Pegel setzt codriver.gd) → Master. Menü-Lautstärkeregler regeln diese Busse.
+
+Musik: `scripts/audio/music.gd`, ein Knoten an der Wurzel des Baums (`Music.of(tree)`, wie `Online`), läuft beim Szenenwechsel weiter. Zwei Spieler (`menu`, `drive`), `place` setzt `main._set_driving()`, `preview` die Seite MUSIK, `notice_t` ist die Restzeit der Anzeige im HUD. Neue Playlist: Eintrag in `LISTS`, Schlüssel in `Settings.PLAYLISTS`, Dateien `assets/audio/music/<playlist>_<lied>.ogg`. Die Stücke stehen als Akkorde und Melodien in `tools/music/songs.cpp`; `python tools/music/build.py <godot> [Nummern]` berechnet sie neu und wandelt sie um (alle gleich laut, −14 LUFS). Das Programm bricht ab, wenn ein Takt nicht 16 Schritte hat, und meldet lange Töne neben dem Akkord.
 
 ### Hauptmenü und Pause
 `main.gd`: `open_main_menu()`, `start_stage()`, Export `start_in_menu` (false = Tests starten direkt am Start). Im Hauptmenü sind HUD, Beifahrer und Ghost-System aus, das Auto steht als Kulisse. `pause` hält den Baum an. `scripts/ui/main_menu.gd` zeichnet und meldet nur Signale; Bedienung über `ui_*` (X/O werden dort ergänzt) und Maus. `scripts/core/settings.gd` speichert in `user://settings.cfg` Lautstärken (0–10, 7 = Grundmischung) die Stufen der Fahrhilfen (`ASSISTS`, 0–3, 1 = Standard) und den Spielernamen (`player`; leer = Menü öffnet zuerst die Seite `NAME`). `scripts/ui/flip_board.gd`: gemeinsame Klapptafel-Bausteine.
@@ -280,7 +289,7 @@ Busse (default_bus_layout.tres): Master (HardLimiter −0,5 dB) ← Music (−6)
 - Drift = Zeitvorteil, keine Punkte: `slide_push`/`slide_turn` in `car.gd` ziehen das Auto quer mit Gas zur Nase, danach gibt `_update_drift_kick()` je Sekunde Drift `drift_kick_gain` Sekunden Schub (`drift_kick_torque`, höchstens `drift_kick_max`). `slide_loss_slow`/`slide_loss_fast` nehmen im Querstehen Antrieb weg; Verlust, `slide_push` und Schub hängen zwischen `slide_slow_kmh` und `slide_fast_kmh` vom Tempo ab. Anecken und Zurücksetzen löschen ihn.
 - `car.gd`: Schlüssel `brake` in `surfaces` = Anteil des Grips für die Fußbremse. `front_grip_factor` nicht über 1,05: ab 1,1 bricht das Heck beim Lupfen über 90 km/h aus.
 - Baum, Mast, Schild (`bendable`): `_slip_past_pole()` schiebt das langsame Auto mit Gas daran vorbei, `_is_rehit()` verhindert neuen Schaden an derselben Stelle.
-- `car.set_lights(on, strength)`: Scheinwerfer, eingeschaltet von `main.gd` bei Regen, Nebel und Sturm.
+- `car.set_lights(on, strength)`: Scheinwerfer, eingeschaltet von `main.gd` bei Regen, Nebel und Sturm. Die sichtbaren Strahlen macht `scripts/car/light_beams.gd`: einer je leuchtender Lampe am Auto (`Headlight…`, `PodLamp…`, `L_…_lampN`), direkt ab dem Glas; kaputte Lampen strahlen nicht, abgeklebte gelb. Wie deutlich sie sind, steht je Wetter in `HAZE`.
 - `Settings.set_background()` schaltet den Ton ab, wenn das Fenster nicht im Vordergrund ist. F11 wechselt Fenster/Vollbild.
 - `haptics.gd` sendet nur bei Änderungen und höchstens alle `SEND_MIN` Sekunden, damit beim Abreißen der Verbindung keine Pakete offen sind.
 

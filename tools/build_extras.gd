@@ -232,7 +232,7 @@ func _ducktail() -> void:
 # --- Lampen ----------------------------------------------------------------------
 
 func _housing(x: float, at: float, r: float, z: float) -> void:
-	b.tube(Vector3(x, at, 0), r * 1.22, r * 0.94, z + 0.12, z, 12)
+	b.tube(Vector3(x, at, 0), r * 1.22, r * 0.94, z + 0.12, z, 12, true)
 
 
 func _glass(name: String, mat: String, x: float, at: float, r: float, z: float) -> void:
