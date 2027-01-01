@@ -239,7 +239,7 @@ class Case(unittest.TestCase):
         r = lambda stage, ms=200000, length=5200: run(ms, stage=stage, ghost=ghost(ms, length))  # noqa: E731
         good = ["k_hirschwald_sommer", "k_hirschwald_regen", "k_eisjoch", "k_blankeis_klar", "k_blankeis", "k_wuestennacht_nachtsturm"]
         self.assertEqual([self.post("/v1/runs", r(s), k)[0] for s in good], [200] * len(good))
-        for bad in ["k_hirschwald", "k_hirschwald_winter", "k_eisjoch_winter", "k_hirschwald_sommer_regen", "k_probe_sommer", "k_", "k__", "k_mond_sommer"]:
+        for bad in ["k_hirschwald", "k_hirschwald_winter", "k_eisjoch_winter", "k_eisjoch_", "k_eisjoch__", "k_hirschwald_sommer_", "k_hirschwald_sommer_regen", "k_probe_sommer", "k_", "k__", "k_mond_sommer"]:
             self.assertEqual(self.post("/v1/runs", r(bad), k), (400, {"error": "bad_stage"}), bad)
             self.assertEqual(self.raw("GET", "/v1/board?stage=" + bad)[0], 400, bad)
         self.assertEqual(self.post("/v1/runs", r("k_kaltenmoor_regen", 100000), k)[1], {"error": "too_fast"})

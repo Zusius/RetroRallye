@@ -1,19 +1,20 @@
 extends Node3D
-## Reparatur im Teamzelt als kurze Zeitraffer-Szene: Auto hoch, je Teil eine Einstellung
-## (Motorhaube auf, Räder ab, Funken, Ausbeulen), Auto runter. Läuft als Kind des
+## Reparatur im Teamzelt als kurze Zeitraffer-Szene: Auto auf der Hebebühne (car_lift.gd) hoch, je Teil eine
+## Einstellung (Motorhaube auf, Räder ab, Funken, Ausbeulen), Auto runter. Läuft als Kind des
 ## Serviceplatzes, Ursprung = Auto. Alles nur Optik; den Schaden rechnet rally.gd.
 
 signal part_done(part: String)
 signal finished
 
 const Weather := preload("res://scripts/track/weather.gd")
-const Look := preload("res://scripts/car/car_look.gd")
+const EngineBay := preload("res://scripts/car/engine_bay.gd")
 const Kit := preload("res://scripts/car/car_kit.gd")
 const LIFT := 0.34
-const MOVE_TIME := 0.7               ## Heben und Senken
+const MOVE_TIME := 1.1               ## Heben und Senken
+const REACH := 0.35                  ## Anteil davon, bis die Bühne am Auto anliegt
 ## Kamera (Platz, Blickpunkt), Arbeitsstellen für Funken, Mannschaft {Nummer -> Platz}
 const SHOTS := {
-	"engine": {"cam": Vector3(2.5, 1.55, -4.1), "look": Vector3(0.0, 0.15, -1.2), "work": [Vector3(0.2, 0.35, -1.4)],
+	"engine": {"cam": Vector3(1.80, 1.80, -3.25), "look": Vector3(0.02, 0.30, -1.22), "work": [Vector3(0.26, 0.10, -1.35), Vector3(-0.28, 0.10, -1.2)],
 		"crew": {0: Vector3(-1.45, 0, -1.9), 3: Vector3(-1.45, 0, -0.9), 1: Vector3(1.7, 0, 0.4), 2: Vector3(1.7, 0, 1.6)}},
 	"steering": {"cam": Vector3(3.3, 0.35, -3.3), "look": Vector3(0.7, -0.15, -1.1), "work": [Vector3(0.75, -0.2, -1.25), Vector3(-0.75, -0.2, -1.25)],
 		"wheels": [0, 1], "crew": {1: Vector3(1.35, 0, -0.55), 2: Vector3(-1.5, 0, -1.3), 0: Vector3(-0.3, 0, -2.9), 3: Vector3(-1.7, 0, 0.6)}},
@@ -22,6 +23,9 @@ const SHOTS := {
 	"body": {"cam": Vector3(3.5, 0.9, -2.2), "look": Vector3(0.2, 0.0, -0.3), "work": [Vector3(0.85, 0.05, -1.5), Vector3(0.85, 0.05, 0.9)],
 		"crew": {0: Vector3(1.45, 0, 0.9), 3: Vector3(0.2, 0, -2.7), 1: Vector3(-1.6, 0, -1.2), 2: Vector3(-1.6, 0, 1.2)}},
 }
+## Heben und Senken: alle einen Schritt zurück, freier Blick auf die Bühne
+const MOVING := {"cam": Vector3(4.05, 0.40, -2.75), "look": Vector3(0.05, -0.10, -0.25),
+	"crew": {0: Vector3(-1.6, 0, -2.3), 3: Vector3(-1.9, 0, -0.5), 1: Vector3(-1.7, 0, 1.3), 2: Vector3(1.7, 0, 2.3)}}
 
 var part := ""                       ## gerade in Arbeit, "" = Heben oder Senken
 var minutes_done := 0.0              ## Minuten insgesamt, läuft hoch
@@ -35,8 +39,7 @@ var _i := -1                         ## -1 = Heben, steps.size() = Senken
 var _t := 0.0
 var _before := 0
 var _loose: Array = []               ## [Rad im Bild, echtes Rad, Platz am Auto, Seite]
-var _hood: Node3D
-var _off: Array[Node3D] = []        ## Teile des Autos, die bei offener Haube weg sind
+var _bay: EngineBay                  ## offener Motorraum
 var _sparks: CPUParticles3D
 var _sound: AudioStreamPlayer
 var _next_sound := 0.0
@@ -60,9 +63,7 @@ func begin(car: Node3D, park: Node3D, cam: Camera3D, plan: Dictionary) -> void:
 	add_child(_sound)
 	_sparks = _make_sparks()
 	add_child(_sparks)
-	for x: float in [-0.8, 0.8]:
-		for z: float in [-0.45, 0.55]:
-			_stand(Vector3(x, 0, z))
+	_park.place_crew(MOVING.crew)
 	_frame(0.0)
 
 
@@ -81,10 +82,10 @@ func _process(delta: float) -> void:
 	progress = clampf(_t / length, 0.0, 1.0)
 	var up := 1.0
 	if _i < 0:
-		up = smoothstep(0.0, 1.0, progress)
+		up = progress
 	elif _i == steps.size():
-		up = 1.0 - smoothstep(0.0, 1.0, progress)
-	_visual.position.y = LIFT * up
+		up = 1.0 - progress
+	_lift_to(up)
 	if part != "":
 		minutes_done = _before + int(steps[_i][1]) * progress
 		_work(delta)
@@ -109,12 +110,13 @@ func _next() -> void:
 	_sparks.emitting = false
 	if part == "":
 		_play(_clank, 0.7)
-		_park.set_working(false)
+		_park.place_crew(MOVING.crew)
 		return
 	var shot := _shot(part)
 	_park.place_crew(shot.crew)
 	for w: int in shot.get("wheels", []):
 		_take_wheel(w)
+	_sparks.amount = 10 if part == "engine" else 40   # sonst sieht man vor Funken den Motor nicht
 	if part == "engine":
 		_open_hood()
 	_next_sound = 0.0
@@ -122,8 +124,17 @@ func _next() -> void:
 
 func _end() -> void:
 	_i = steps.size() + 1
-	_visual.position.y = 0.0
+	_lift_to(0.0)
 	finished.emit()
+
+
+## t 0..1: erst fahren die Platten ans Auto, dann geht es mit hoch
+func _lift_to(t: float) -> void:
+	_visual.position.y = LIFT * smoothstep(REACH, 1.0, t)
+	if t > 0.0:
+		_park.lift.raise(_visual, smoothstep(0.0, REACH, t))
+	else:
+		_park.lift.rest()
 
 
 ## Funken, Räder und Haube im laufenden Teil
@@ -134,8 +145,8 @@ func _work(delta: float) -> void:
 		var home: Vector3 = e[2]
 		node.position = home + Vector3(float(e[3]) * 0.95 * out, LIFT - 0.36 * out, 0.0)
 		node.rotation.x = 4.0 * out
-	if is_instance_valid(_hood):
-		_hood.rotation.x = deg_to_rad(62.0) * smoothstep(0.0, 0.15, progress) * (1.0 - smoothstep(0.88, 1.0, progress))
+	if is_instance_valid(_bay):
+		_bay.lid.rotation.x = _bay.open_angle(smoothstep(0.0, 0.15, progress) * (1.0 - smoothstep(0.88, 1.0, progress)))
 	var busy := progress > 0.2 and progress < 0.82
 	var spots: Array = _shot(part).work
 	_sparks.position = spots[int(_t * 1.6) % spots.size()] + Vector3.UP * LIFT
@@ -148,12 +159,9 @@ func _work(delta: float) -> void:
 
 
 func _frame(_delta: float) -> void:
-	var key := part if part != "" else (String(steps[0][0]) if _i < 0 else "body")
-	var shot := _shot(key)
+	var shot := _shot(part)
 	var drift := (_t - 1.0) * 0.16
 	var at: Vector3 = shot.cam + Vector3(-drift, 0.05 * drift, drift * 0.5)
-	if part == "":
-		at *= 1.12
 	_cam.global_position = to_global(at)
 	_cam.look_at(to_global(shot.look), Vector3.UP)
 
@@ -171,66 +179,31 @@ func _put_back() -> void:
 		(e[0] as Node3D).queue_free()
 		(e[1] as Node3D).visible = true
 	_loose.clear()
-	if is_instance_valid(_hood):
-		_hood.get_parent().queue_free()
-	_hood = null
-	for n in _off:
-		if is_instance_valid(n):
-			n.visible = true
-	_off.clear()
+	if is_instance_valid(_bay):
+		_bay.restore()
+	_bay = null
+	_smoke(true)
 
 
-## Die Karosserie ist aus einem Stück: Motorraum als dunkle Fläche mit Block obendrauf,
-## darüber klappt eine rote Haube auf.
 func _open_hood() -> void:
-	var bay := Node3D.new()
-	_visual.add_child(bay)
-	var tilt := Node3D.new()
-	tilt.position = Vector3(0, HOOD_Y, HOOD_Z)
-	tilt.rotation.x = -HOOD_SLOPE
-	bay.add_child(tilt)
-	_box(tilt, Vector3(0, 0.012, -0.5), Vector3(1.24, 0.02, 0.94), Color(0.07, 0.07, 0.08))
-	_box(tilt, Vector3(0, 0.05, -0.45), Vector3(0.5, 0.09, 0.62), Color(0.55, 0.57, 0.6))
-	_box(tilt, Vector3(0, 0.1, -0.45), Vector3(0.3, 0.05, 0.56), Color(0.80, 0.13, 0.11))
-	_box(tilt, Vector3(0.44, 0.06, -0.6), Vector3(0.24, 0.12, 0.24), Color(0.75, 0.6, 0.3))
-	_box(tilt, Vector3(-0.44, 0.05, -0.3), Vector3(0.22, 0.1, 0.34), Color(0.18, 0.3, 0.6))
-	_hood = Node3D.new()
-	_hood.position = tilt.position + Vector3.UP * 0.03
-	bay.add_child(_hood)
-	var lid := Node3D.new()
-	lid.rotation.x = -HOOD_SLOPE
-	_hood.add_child(lid)
-	var paint := [Color(0.80, 0.10, 0.10), Color(1.0, 0.80, 0.12)]
-	if not _car.kit.is_empty():
-		var look := Look.full(_car.kit.car, _car.kit.get("look", {}))
-		paint = [Look.color(look.body), Look.color(look.stripe if look.design == "streifen" else look.body)]
-	_box(lid, Vector3(0, 0.0, -0.5), Vector3(1.4, 0.035, 1.0), paint[0])
-	_box(lid, Vector3(0, 0.02, -0.5), Vector3(0.46, 0.012, 1.0), paint[1])
-	var place: Array = _shape().hood
-	bay.scale = place[0]
-	bay.position = place[1]
-	if place[2]:   # Mittelmotor: klappt hinter der Kabine nach hinten auf
-		bay.rotation.y = PI
-		_lift_off("EngineCover")
-	else:   # Hutzen gehen mit der Haube auf
-		_lift_off("HoodScoop")
-		_lift_off("HoodBulge")
+	_smoke(false)   # der Qualm stünde genau vor dem Motor
+	var car: String = _car.kit.get("car", "falke")
+	if EngineBay.has_lid(car):   # beim Skorpion liegt der Motor sowieso offen
+		_bay = EngineBay.new()
+		_bay.open(_visual, car)
 
 
-func _lift_off(part: String) -> void:
-	var n := _visual.get_node_or_null("Body/" + part) as Node3D
-	if n and n.visible:
-		n.visible = false
-		_off.append(n)
+func _smoke(on: bool) -> void:
+	(_visual.get_node("Body/Smoke") as Node3D).visible = on
 
 
 func _shape() -> Dictionary:
 	return Kit.CARS[_car.kit.get("car", "falke")].shape
 
 
-## Einstellung für ein Teil; beim Mittelmotor steht für den Motor alles hinten statt vorn
+## Einstellung für ein Teil, "" = Heben und Senken; beim Mittelmotor steht für den Motor alles hinten statt vorn
 func _shot(p: String) -> Dictionary:
-	var s: Dictionary = SHOTS[p]
+	var s: Dictionary = SHOTS.get(p, MOVING)
 	var up := Vector3.UP * float(_shape().get("eye", 0.0))
 	if up != Vector3.ZERO:   # hohes Auto: alles entsprechend höher
 		s = s.duplicate()
@@ -238,37 +211,13 @@ func _shot(p: String) -> Dictionary:
 		s.look += up
 		if p == "engine" or p == "body":
 			s.work = s.work.map(func(v: Vector3) -> Vector3: return v + up)
-	if p != "engine" or not _shape().hood[2]:
+	if p != "engine" or not _shape().mid:
 		return s
 	var back := Vector3(1, 1, -1)
 	var out := {"cam": s.cam * back + Vector3.UP * 0.35, "look": s.look * back, "work": s.work.map(func(v: Vector3) -> Vector3: return v * back), "crew": {}}
 	for i: int in s.crew:
 		out.crew[i] = s.crew[i] * back
 	return out
-
-
-const HOOD_Z := -0.9
-const HOOD_Y := 0.137
-const HOOD_SLOPE := 0.071
-
-
-func _box(root: Node3D, c: Vector3, s: Vector3, col: Color) -> void:
-	var b := BoxMesh.new()
-	b.size = s
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = 1.0
-	b.material = m
-	var mi := MeshInstance3D.new()
-	mi.mesh = b
-	mi.position = c
-	root.add_child(mi)
-
-
-## Unterstellbock
-func _stand(at: Vector3) -> void:
-	_box(self, at + Vector3(0, -0.44, 0), Vector3(0.12, 0.44, 0.12), Color(0.80, 0.13, 0.11))
-	_box(self, at + Vector3(0, -0.68, 0), Vector3(0.34, 0.06, 0.34), Color(0.4, 0.42, 0.45))
 
 
 func _make_sparks() -> CPUParticles3D:

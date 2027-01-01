@@ -8,41 +8,41 @@ extends RefCounted
 ## Reihenfolge = Reihenfolge in der Garage. Die Schlüssel sind die alten Arbeitsnamen und bleiben, weil sie in Spielständen
 ## und Dateinamen stecken; im Spiel steht nur title (Marke und Modell, alles erfunden). Die Zeitung nimmt das erste Wort.
 ## shape: hull und cabin = Stoßkörper gegenüber dem Falken,
-## lift = so viel höher sitzt der Stoßkörper, eye = Kameras am Auto und Schilder, nose = Lage der Scheinwerfer, signs = Schilder der Garage, hood = Motorraum im Service [Größe, Lage, hinten]
+## lift = so viel höher sitzt der Stoßkörper, eye = Kameras am Auto und Schilder, nose = Lage der Scheinwerfer, signs = Schilder der Garage, mid = Motor hinter der Kabine (Motorraum siehe engine_bay.gd)
 const CARS := {
 	"wiesel": {"title": "MARENA 130 S", "price": 0, "scene": "res://scenes/car/wiesel.scn", "cost": 1.0,
 		"text": ["LEICHT UND GIFTIG,", "DREHT WILLIG EIN"], "bars": [3, 6, 4, 4, 4],
 		"shape": {"hull": Vector3(0.905, 1.0, 0.86), "cabin": [Vector3(1.3, 0.5, 1.7), Vector3(0, 0.4, 0.35)], "nose": 0.87,
-			"signs": Vector3(0.93, 1.0, 0.87), "hood": [Vector3(0.90, 1.0, 0.86), Vector3(0, 0.015, -0.066), false]}},
+			"signs": Vector3(0.93, 1.0, 0.87), "mid": false}},
 	"dachs": {"title": "WARNECK 624", "price": 12000, "scene": "res://scenes/car/dachs.scn", "cost": 1.2,
 		"text": ["SCHIEBT VON HINTEN,", "DRIFTET LANG UND BRAV"], "bars": [4, 5, 4, 4, 5],
 		"shape": {"hull": Vector3(0.92, 1.0, 1.04), "cabin": [Vector3(1.3, 0.48, 1.7), Vector3(0, 0.38, 0.28)], "nose": 1.05,
-			"signs": Vector3(0.94, 1.0, 1.05), "hood": [Vector3(0.95, 1.0, 1.10), Vector3(0, 0.005, 0.19), false]}},
+			"signs": Vector3(0.94, 1.0, 1.05), "mid": false}},
 	"elch": {"title": "SKARVIK 770 T", "price": 20000, "scene": "res://scenes/car/elch.scn", "cost": 1.3,
 		"text": ["SCHWERER ALLRADLER,", "STARK AUF SCHNEE"], "bars": [5, 3, 5, 4, 7],
 		"shape": {"hull": Vector3(0.98, 1.0, 1.04), "cabin": [Vector3(1.35, 0.48, 2.5), Vector3(0, 0.35, 0.72)], "nose": 1.04,
-			"signs": Vector3(0.98, 1.0, 1.04), "hood": [Vector3(0.98, 1.0, 1.0), Vector3(0, 0.0, -0.05), false]}},
+			"signs": Vector3(0.98, 1.0, 1.04), "mid": false}},
 	"luchs": {"title": "CORVARA M37", "price": 28000, "scene": "res://scenes/car/luchs.scn", "cost": 1.4,
 		"text": ["MITTELMOTOR: SCHNELL,", "VERZEIHT WENIG"], "bars": [5, 5, 4, 5, 3],
 		"shape": {"hull": Vector3(0.98, 1.0, 0.87), "cabin": [Vector3(1.3, 0.42, 1.3), Vector3(0, 0.31, 0.15)], "nose": 0.89,
-			"signs": Vector3(0.98, 0.95, 0.88), "hood": [Vector3(0.80, 1.0, 0.80), Vector3(0, 0.13, 0.08), true]}},
+			"signs": Vector3(0.98, 0.95, 0.88), "mid": true}},
 	"kranich": {"title": "KAZAMI GT28", "price": 42000, "scene": "res://scenes/car/kranich.scn", "cost": 1.5,
 		"text": ["VIEL DRUCK OBENRUM,", "WILL QUER FAHREN"], "bars": [6, 4, 5, 5, 4],
 		"shape": {"hull": Vector3(0.99, 1.0, 0.99), "cabin": [Vector3(1.35, 0.45, 1.8), Vector3(0, 0.36, 0.30)], "nose": 1.0,
-			"signs": Vector3(0.99, 1.0, 0.99), "hood": [Vector3(0.98, 1.0, 0.97), Vector3(0, 0.01, 0.0), false]}},
+			"signs": Vector3(0.99, 1.0, 0.99), "mid": false}},
 	"falke": {"title": "KESSLER B8", "price": 60000, "scene": "res://scenes/car/falke_b8.scn", "cost": 1.6,
 		"text": ["VIEL DRUCK, RUHIG", "BEI HOHEM TEMPO"], "bars": [6, 4, 5, 5, 5],
 		"shape": {"hull": Vector3.ONE, "cabin": [Vector3(1.4, 0.45, 1.8), Vector3(0, 0.35, 0.3)], "nose": 1.0,
-			"signs": Vector3.ONE, "hood": [Vector3.ONE, Vector3.ZERO, false]}},
+			"signs": Vector3.ONE, "mid": false}},
 	"skorpion": {"title": "ZAGORA T5", "price": 95000, "scene": "res://scenes/car/skorpion.scn", "cost": 1.9,
 		"text": ["WÜSTENBUGGY: SCHLUCKT", "ALLES, SCHWIMMT AUF SAND"], "bars": [7, 5, 5, 4, 7],
 		"shape": {"hull": Vector3(1.12, 1.25, 0.95), "lift": Vector3(0, 0.24, -0.04), "cabin": [Vector3(1.5, 0.62, 1.7), Vector3(0, 0.68, 0.15)], "nose": 0.96,
-			"signs": Vector3(1.12, 1.0, 0.96), "eye": 0.30, "hood": [Vector3(0.80, 1.0, 0.80), Vector3(0, 0.40, 0.14), true]}},
+			"signs": Vector3(1.12, 1.0, 0.96), "eye": 0.30, "mid": true}},
 	# Nur im Drift-Modus: dort fahren alle dasselbe Auto, in der Garage steht es nicht
 	"d36": {"title": "WARNECK D36", "price": 0, "scene": "res://scenes/car/d36.scn", "cost": 1.0, "drift": true,
 		"text": ["HECKANTRIEB, VIEL LENKWINKEL,", "NUR ZUM QUERFAHREN"], "bars": [6, 5, 4, 4, 5],
 		"shape": {"hull": Vector3(1.0, 1.0, 0.97), "cabin": [Vector3(1.3, 0.45, 1.7), Vector3(0, 0.33, 0.34)], "nose": 0.99,
-			"signs": Vector3(1.0, 1.0, 0.98), "hood": [Vector3(0.96, 1.0, 1.0), Vector3(0, 0.0, 0.0), false]}},
+			"signs": Vector3(1.0, 1.0, 0.98), "mid": false}},
 }
 const BARS := ["LEISTUNG", "ANSPRECHEN", "GRIP", "BREMSEN", "HALTBAR"]
 const BAR_MAX := 10

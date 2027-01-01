@@ -167,6 +167,7 @@ Einstellbar in den Optionen unter Beifahrer (gebaut):
 
 - **Service direkt nach dem Ziel:** Vor einem Service steht kein Heuballen hinter dem Ziel, die Straße geht gerade weiter. Nach rund 160 m hält man im Teamzelt an, ohne neu zu starten; Entfernung und Hinweis stehen groß im Bild. Schaden auf dem Weg zählt mit, Zurücksetzen kostet hier nichts. Wer im Service aufhört, macht später im Zelt weiter
 - **Service-Halt:** 12 Minuten, die man frei auf die Teile verteilt. Ein ganz kaputtes Teil braucht: Motor 18, Lenkung 14, Federung 14, Karosserie 6 Minuten. Jede Minute repariert ihren Anteil, Teile lassen sich also auch nur halb richten. Überziehen geht nicht: Sind Motor und Lenkung beide kaputt, bleibt etwas übrig. Kern-Entscheidung: *Was repariere ich, und womit fahre ich weiter?*
+- **Reparatur-Szene:** Das Auto fährt auf einer Scherenbühne im Zeltboden hoch. Für den Motor klappt die echte Haube auf, darunter hat jedes Auto seinen eigenen Motor (Vier-, Fünf- und Sechszylinder mit Turbo, V8 hinten beim Corvara und offen beim Zagora)
 - **Reparatur als Zeitraffer** (überspringbar): Auto auf Böcke, Räder ab oder Haube auf, Funken, Ausbeulen, dann der Zwischenstand
 - **Jede Etappe zählt beim ersten Versuch:** kein Neustart. Zurücksetzen auf die Strecke geht und kostet Strafzeit
 - **Zwischenstand** nach jeder Etappe (vor einem Service erst nach der Reparatur): Etappenzeiten, Gesamtzeit, Abstand zur eigenen besten Rallye
@@ -457,7 +458,8 @@ Vom Neuling auf der Dorfrallye bis zum Wüstenmarathon. Ruf öffnet neue Regione
 6. **Karriere:** vier Bauschritte, siehe Abschnitt 5.4
 7. **Extras (gebaut):** adaptive Trigger, Hardcore, Zufalls-Rallye, wählbare Innenräume, Wetterwechsel während der Fahrt
 8. **Version 1.0:** erste Vollversion nach zehn Testversionen, mit allem, was oben als gebaut markiert ist
-9. **Optional:** weitere Schauplätze, Aquaplaning und Glatteis
+9. **Version 1.1:** Scherenbühne und echte Motorräume im Service
+10. **Optional:** weitere Schauplätze, Aquaplaning und Glatteis
 
 ## 13. Offene Fragen
 

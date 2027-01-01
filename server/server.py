@@ -210,9 +210,9 @@ def stage_length(stage, today=None):
             raise Refused(400, "day_over")
         return DAILY_MIN
     if stage.startswith("k_"):
-        name, _, cond = stage[2:].partition("_")
+        name, extra, cond = stage[2:].partition("_")
         length, weather = CAREER.get("k_" + name, (0, ""))
-        if (cond or "winter") not in weather.split() or cond == "winter":   # Winter hat keinen Zusatz
+        if (cond if extra else "winter") not in weather.split() or cond == "winter":   # Winter hat keinen Zusatz
             raise Refused(400, "bad_stage")
         return length
     base, _, cond = stage.rpartition("_")

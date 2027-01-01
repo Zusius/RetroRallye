@@ -331,7 +331,7 @@ func _paint_garage(p: PixelCanvas) -> void:
 				sub = "STUFE %d" % n
 				col = p.GREEN if n == Kit.MAX_LEVEL else p.GREY
 			var at: Vector3 = c[3]
-			if Kit.CARS[_car].shape.hood[2] and c[0] in ["MOTOR", "TURBO"]:   # Mittelmotor
+			if Kit.CARS[_car].shape.mid and c[0] in ["MOTOR", "TURBO"]:   # Mittelmotor
 				at = Vector3(0.62, 0.36, 0.95) if c[0] == "MOTOR" else Vector3(0.75, 0.26, 1.45)
 			_call(p, rect("GARAGE", i), i == menu.sel, c[0], sub, col, at, _car)
 	var on: bool = menu.sel == 8

@@ -5,6 +5,7 @@ extends Node3D
 ## vom Fahrbahnrand ans Auto; sie bewegen nur die Arme, zwei Pixelbilder im Wechsel.
 
 const TrackBuilder := preload("res://scripts/track/track_builder.gd")
+const CarLift := preload("res://scripts/track/car_lift.gd")
 const HALF := Vector2(5.4, 4.6)      ## halbe Zeltgröße (quer, längs); die Fahrbahn bleibt frei
 const BOX := Vector2(2.2, 3.4)       ## halbe Größe der Box, in der das Auto stehen muss
 const STOP_KMH := 8.0
@@ -19,6 +20,7 @@ const CREW := [
 ]
 
 var tb: TrackBuilder
+var lift: CarLift                    ## Hebebühne im Boden der Box
 var _crew: Array[Sprite3D] = []
 var _frames: Array = []              ## je Person zwei Bilder
 var _working := false
@@ -151,6 +153,9 @@ func _tent() -> void:
 	mark.mesh = plane
 	mark.position.y = 0.075
 	add_child(mark)
+	lift = CarLift.new()
+	lift.position.y = mark.position.y
+	add_child(lift)
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0, 3.3, -1.5)
 	lamp.omni_range = 9.0

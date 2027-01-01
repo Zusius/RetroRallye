@@ -66,17 +66,30 @@ func _cabin() -> void:
 	add("RoofVentSlot", "black")
 	bx(Vector3(0, y + 0.004, 0.36), Vector3(0.90, 0.012, 0.16))
 	add("RoofStripe", "yellow")
-	# Motordeckel: Wanne, Block, acht goldene Trichter
+	# Wanne mit V8 und acht goldenen Trichtern
 	bx(Vector3(0, 0.37, 1.32), Vector3(1.36, 0.05, 0.80))
 	add("EngineCover", "black")
-	bx(Vector3(0, 0.46, 1.32), Vector3(0.62, 0.18, 0.66))
+	var engine: RefCounted = (load("res://scripts/car/engine_shape.gd") as GDScript).new()
+	engine.at = Transform3D(Basis.from_scale(Vector3.ONE * 1.2), Vector3(0, 0.60, 1.335))
+	engine.vee({"n": 4, "pitch": 0.125, "cover": "c92a22", "rib": "e9d9d4", "leads": "24272d"}, true)
+	engine.at = Transform3D.IDENTITY
+	# Daneben links der Öltank, rechts die Batterie
+	engine.rod(Vector3(-0.56, 0.39, 1.10), Vector3(-0.56, 0.58, 1.10), 0.080, engine.ALU, 0.074, 10)
+	engine.rod(Vector3(-0.56, 0.58, 1.10), Vector3(-0.56, 0.60, 1.10), 0.034, engine.GOLD)
+	engine.rod(Vector3(-0.56, 0.45, 1.10), Vector3(-0.56, 0.47, 1.10), 0.084, engine.BLACK, -1.0, 10)
+	engine.pipe([Vector3(-0.50, 0.43, 1.14), Vector3(-0.44, 0.44, 1.24), Vector3(-0.28, 0.46, 1.26)], 0.018, engine.RUBBER)
+	engine.box(Vector3(0.57, 0.45, 1.12), Vector3(0.16, 0.11, 0.24), engine.BLACK)
+	engine.box(Vector3(0.57, 0.508, 1.12), Vector3(0.145, 0.010, 0.22), Color("3b6fc4"))
 	for s in [-1.0, 1.0]:
-		hexa(Vector3(s * 0.20, 0.42, 1.00), Vector3(s * 0.46, 0.42, 1.00), Vector3(s * 0.46, 0.42, 1.64), Vector3(s * 0.20, 0.42, 1.64),
-			Vector3(s * 0.30, 0.60, 1.02), Vector3(s * 0.52, 0.54, 1.02), Vector3(s * 0.52, 0.54, 1.62), Vector3(s * 0.30, 0.60, 1.62))
-	add("EngineBlock", "grey", Vector3.ZERO)
+		var c := Color("c92a22") if s > 0.0 else engine.BLACK as Color
+		engine.box(Vector3(0.53, 0.518, 1.12 + s * 0.07), Vector3(0.034, 0.016, 0.034), c)
+		engine.pipe([Vector3(0.53, 0.522, 1.12 + s * 0.07), Vector3(0.44, 0.51, 1.12 + s * 0.06), Vector3(0.28, 0.44, 1.12 + s * 0.05)], 0.010, c, 4)
+	var block: MeshInstance3D = engine.node()
+	block.name = "EngineBlock"
+	body.add_child(block)
 	for s in [-1.0, 1.0]:
 		for i in 4:
-			_bar(Vector3(s * 0.13, 0.54, 1.09 + i * 0.155), Vector3(s * 0.15, 0.70, 1.09 + i * 0.155), 0.035, 0.066)
+			_bar(Vector3(s * 0.065, 0.64, 1.335 + (i - 1.5) * 0.150), Vector3(s * 0.085, 0.80, 1.335 + (i - 1.5) * 0.150), 0.035, 0.064)
 	add("Trumpets", "rim", Vector3.ZERO)
 	# Käfig um den Motor
 	for s in [-1.0, 1.0]:
